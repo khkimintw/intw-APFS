@@ -1,5 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { buildWeeklyConsultingXlsx, fridayReportPeriod, isValidReportPeriod, scheduledInPeriod } from '../modules/weeklyConsultingReport';
+import { downloadBlob } from '../modules/exportXlsx';
 import { companyReportLabel, REPORT_STATUSES, sessionLabel } from '../modules/workflow';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
@@ -178,10 +180,46 @@ export function ReviewView({ sessions, companies, peopleById, loading, error, on
   </Frame>;
 }
 
-export function SettlementView({ sessions, companies, loading, error, onPick }) {
+function WeeklyConsultingExport({ sessions, companies, peopleById, disabled }) {
+  const [period, setPeriod] = useState(fridayReportPeriod);
+  const [exporting, setExporting] = useState(false);
+  const [message, setMessage] = useState('');
+  const eligible = companies;
+  const ids = new Set(eligible.map(company => company.id));
+  const valid = isValidReportPeriod(period.start, period.end);
+  const weeklyCount = scheduledInPeriod(sessions, period.start, period.end).filter(session => ids.has(session.company_id)).length;
+
+  async function exportReport() {
+    if (!valid || disabled || exporting) return;
+    setExporting(true);
+    setMessage('');
+    try {
+      const blob = await buildWeeklyConsultingXlsx({ ...period, companies: eligible, sessions, peopleById });
+      downloadBlob(blob, `농금원_주간보고_${period.start}_${period.end}.xlsx`);
+      setMessage('주간 보고 파일을 만들었습니다.');
+    } catch {
+      setMessage('주간 보고 파일을 만들지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return <section className="surface weekly-export">
+    <div className="section-head"><div><h3>농금원 주간 보고</h3><p>기본 기간은 한국 시간 기준 토요일부터 금요일까지입니다. 누적 관리일지와 기간 내 일정이 한 파일에 들어갑니다.</p></div></div>
+    <div className="form-grid">
+      <label>시작일<input type="date" value={period.start} max={period.end || undefined} onChange={event => setPeriod({ ...period, start: event.target.value })}/></label>
+      <label>마감일<input type="date" value={period.end} min={period.start || undefined} onChange={event => setPeriod({ ...period, end: event.target.value })}/></label>
+    </div>
+    <p role="status">{message || (valid ? `누적 경영체 ${eligible.length}개 · 기간 내 회차 ${weeklyCount}건` : '보고 기간을 확인하세요.')}</p>
+    <button type="button" className="primary" disabled={!valid || disabled || !eligible.length || exporting} onClick={exportReport}>{exporting ? '파일 만드는 중…' : '주간 보고 XLSX 내려받기'}</button>
+  </section>;
+}
+
+export function SettlementView({ sessions, companies, peopleById = {}, admin = false, loading, error, onPick }) {
   const rows = useMemo(() => companies.map(company => { const own = sessions.filter(item => item.company_id === company.id); const done = own.filter(item => item.report_status === '제출 완료').length; return { company, total: own.length, done, open: own.length - done }; }).filter(row => row.total).sort((a, b) => b.open - a.open || a.company.business_name.localeCompare(b.company.business_name, 'ko')), [sessions, companies]);
   const total = rows.reduce((sum, row) => sum + row.total, 0), done = rows.reduce((sum, row) => sum + row.done, 0);
   return <Frame title="보고·정산" desc="기업별 보고 제출 현황입니다. 정산 금액·기록은 아직 연결된 데이터가 없습니다." loading={loading} error={error}>
+    {admin && <WeeklyConsultingExport sessions={sessions} companies={companies} peopleById={peopleById} disabled={!!error}/>}
     <div className="stat-grid view-stats"><div className="stat-card"><span>등록 회차</span><strong>{total}<small>회차</small></strong></div><div className="stat-card"><span>보고 제출 완료</span><strong>{done}<small>회차</small></strong></div><div className="stat-card"><span>미완료</span><strong>{total - done}<small>회차</small></strong></div></div>
     {!rows.length ? <Empty>등록된 회차가 없어 보고 제출 현황이 없습니다.</Empty>
       : <div className="table-wrap"><table className="view-table"><caption className="sr-only">기업별 보고 제출 현황</caption><thead><tr><th>기업명</th><th>등록 회차</th><th>제출 완료</th><th>미완료</th><th>상세</th></tr></thead><tbody>{rows.map(row => <tr key={row.company.id}><td><b>{row.company.business_name}</b></td><td className="num">{row.total}</td><td className="num">{row.done}</td><td className="num">{row.open ? <Badge tone="amber">{row.open}</Badge> : <Badge tone="green">0</Badge>}</td><td><button className="row-arrow" aria-label={`${row.company.business_name} 상세 보기`} onClick={() => onPick(row.company)}>→</button></td></tr>)}</tbody></table></div>}

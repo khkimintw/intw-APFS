@@ -22,7 +22,7 @@ function EventDialog({initial,busy,onSave,onClose}){
   async function submit(event){
     event.preventDefault();if(invalid||busy)return;
     const ok=await onSave({kind:draft.kind,round_number:draft.round_number?Number(draft.round_number):null,title:draft.title.trim()||null,
-      note:draft.note.trim()||null,starts_at:timestampFromSeoul(`${draft.date}T${draft.time||'10:00'}`)});
+      note:draft.note.trim()||null,starts_at:timestampFromSeoul(`${draft.date}T${draft.time||'00:00'}`)});
     if(ok)onClose();
   }
   return <div className="modal-backdrop"><form className="edit-modal irc-dialog" role="dialog" aria-modal="true" aria-labelledby="irc-dialog-title" onSubmit={submit}>
@@ -32,7 +32,7 @@ function EventDialog({initial,busy,onSave,onClose}){
       {!meeting&&<label>IR 회차<span className="irc-round-input"><input type="number" min="1" max="999" required value={draft.round_number} onChange={e=>set('round_number',e.target.value)}/>회차</span></label>}
       <label className={meeting?'wide':''}>{meeting?'미팅 이름':'메모 제목 (선택)'}<input maxLength={120} required={meeting} value={draft.title} placeholder={meeting?'예: 투자사 미팅':'예: 농식품 분야'} onChange={e=>set('title',e.target.value)}/></label>
       <label>날짜<input type="date" required value={draft.date} onChange={e=>set('date',e.target.value)}/></label>
-      <label>시간<input type="time" value={draft.time} onChange={e=>set('time',e.target.value)}/></label>
+      <label>시간 (비우면 미정)<input type="time" value={draft.time} onChange={e=>set('time',e.target.value)}/></label>
       <label className="wide">메모<textarea rows={3} maxLength={2000} value={draft.note} onChange={e=>set('note',e.target.value)}/></label>
     </div>
     <p className="irc-preview">달력 표시 · <b>{meeting?(draft.title||'미팅'):`${draft.round_number||'N'}회차 ${KIND_LABEL[draft.kind]}`}</b></p>
@@ -139,7 +139,7 @@ export default function IRCalendarView({companies,rounds,roundsError,month,onMon
       <aside className="irc-side">
         {selected&&<EventPanel key={selected.id} event={selected} companies={companies} received={received} today={today} busy={busy}
           onClose={()=>setSelectedId(null)} onPick={onPick} onMail={onMail} onSetRound={onSetCompanyRound} onEditCompany={onEditCompany}
-          onEdit={round=>setDialog({id:round.id,kind:round.kind,round_number:round.round_number||'',title:round.title||'',note:round.note||'',date:koreaDate(new Date(round.starts_at)),time:inputInSeoul(round.starts_at).slice(11)})}
+          onEdit={round=>setDialog({id:round.id,kind:round.kind,round_number:round.round_number||'',title:round.title||'',note:round.note||'',date:koreaDate(new Date(round.starts_at)),time:inputInSeoul(round.starts_at).slice(11)==='00:00'?'':inputInSeoul(round.starts_at).slice(11)})}
           onDelete={async round=>{if(window.confirm(`'${selected.label}' 일정을 삭제할까요? 기업의 회차 연결은 유지됩니다.`)&&await onDeleteRound(round))setSelectedId(null);}}/>}
         <section className="irc-card irc-month-list"><h3>이번 달 IR 일정</h3>
           {monthEvents.length?<ul>{monthEvents.map(item=><li key={item.id}><button type="button" className={selectedId===item.id?'on':''} onClick={()=>setSelectedId(item.id)}>

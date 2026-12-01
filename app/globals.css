@@ -478,3 +478,4 @@ body{background:var(--fg-bg)}
 @media(max-width:1180px){.irc-grid{grid-template-columns:1fr}.irc-side{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
 @media(max-width:700px){.irc-days,.irc-weekdays{gap:3px}.irc-day{min-height:78px;padding:5px 3px}.irc-event{padding:3px 5px;font-size:10px}.irc-event small{display:none}.irc-card{padding:14px}}
 .irc-event:not(.single) b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all}.irc-event:not(.single){border-radius:10px}
+.weekly-export{margin-bottom:16px}.weekly-export .form-grid{max-width:520px}.weekly-export .primary{background:#2c6856;border-color:#2c6856;color:#fff}

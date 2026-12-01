@@ -48,7 +48,7 @@ export function calendarEvents(companies,rounds,today){
   const active=companies.filter(company=>company.status!=='포기');
   const roundKinds=new Set((rounds||[]).filter(event=>event.round_number).map(event=>event.round_number+':'+event.kind));
   const fromRounds=(rounds||[]).map(event=>({id:'round:'+event.id,source:'round',record:event,type:event.kind,
-    date:koreaDate(new Date(event.starts_at)),time:timeInSeoul(event.starts_at),label:roundLabel(event),
+    date:koreaDate(new Date(event.starts_at)),time:timeInSeoul(event.starts_at)==='00:00'?'':timeInSeoul(event.starts_at),label:roundLabel(event),
     sub:event.kind==='meeting'?'':event.title||'',round:event.round_number,
     companies:event.round_number?active.filter(company=>company.ir_round===event.round_number):[]}));
   const fromCompanies=active.flatMap(company=>irEvents(company,today)
