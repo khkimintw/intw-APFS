@@ -35,3 +35,11 @@ export async function sendPseudoTestEmail(session, body) {
 export function requestPseudoAnalysis(session, body) {
   return liveRequest(session, '/pseudo-ai-analysis', { method: 'POST', body });
 }
+
+export function readAnalysisRuns(session, signal) {
+  return liveRequest(session, '/ai-run-status' + (session.pseudoMode ? '?mode=pseudo' : ''), { signal });
+}
+export function readAnalysisStatus(session, companyId, signal) {
+  const id = encodeURIComponent(companyId);
+  return liveRequest(session, session.pseudoMode ? '/pseudo-ai-status/' + id : '/companies/' + id + '/analysis-status', { signal });
+}

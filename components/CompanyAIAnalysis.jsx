@@ -1,8 +1,8 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { listPseudoFiles, readPseudoFile, PSEUDO_ANALYSIS_MAX_BYTES } from '../modules/pseudoCompanyFiles';
-import { downloadWordReport, downloadPdfReport } from '../modules/aiReportExport';
-import { apiRequest, requestPseudoAnalysis } from '../modules/api';
+import { downloadWordReport, downloadPdfReport, reportMarkdown, publicReport, reportSections } from '../modules/aiReportExport';
+import { apiRequest, requestPseudoAnalysis, readAnalysisStatus } from '../modules/api';
 import { COMPANY_DOCUMENT_CATEGORIES, listCompanyDocuments } from '../modules/companyDocuments';
 import { isAdmin } from '../modules/workflow';
 import { ASSESSMENT_RUBRIC, SURVEY_RESPONSE_COUNT, CRITICAL_AXES, EARLY_STAGE_COMPENSABLE_AXES } from '../modules/assessmentWeights';
@@ -11,14 +11,6 @@ const SUPPORTED = new Set(['pdf','doc','docx','ppt','pptx','xls','xlsx','csv','t
 const extOf = name => (String(name || '').match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
 const label = file => String(file || '').replace(/^[0-9a-f-]{36}__/i, '');
 const fmtDate = value => value ? new Date(value).toLocaleString('ko-KR') : '';
-const escMd = value => String(value || '').replace(/\r/g,'').trim();
-function reportMarkdown(report) {
-  const lines = ['# 사업계획서·IR 검토 참고 보고서','', '- 경영체: '+report.company_name, '- 분석 시각: '+fmtDate(report.created_at), '- 모델: '+report.model, '- 설문 가중 점수: '+(report.overallScore == null ? '산정 불가' : report.overallScore+'/100'),'','> '+(report.disclaimer || '설문 기반 AI 검토 참고자료입니다.'),'','## 요약','',escMd(report.summary),'','## 평가 항목',''];
-  (report.metrics||[]).forEach(item => lines.push('- **'+(item.code||'')+' '+(item.name||'항목')+'** · '+(item.score == null?'점수 보류':item.score+'/4')+' · 축 '+item.axisWeight+'% / 지표 '+item.indicatorWeight+'% / 합산 '+item.combinedWeight+'%\n  - 근거: '+(item.evidence||'확인된 근거 없음')+'\n  - 메모: '+(item.note||'—')));
-  for (const [title,key] of [['강점','strengths'],['주요 위험','risks'],['추가 확인 자료','missingEvidence'],['개선 권고','recommendations']]) { lines.push('','## '+title,''); (report[key]||[]).forEach(item=>lines.push('- '+(typeof item==='string'?item:JSON.stringify(item)))); }
-  lines.push('','## 분석에 사용한 자료','',...(report.sources||[]).map(item=>'- '+item),'','## 산정 기준','',escMd(report.scoreBasis));
-  return lines.join('\n');
-}
 function saveText(filename, text, type) {
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
@@ -31,7 +23,9 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
   const [documents,setDocuments]=useState([]);
   const [selected,setSelected]=useState([]);
   const [loading,setLoading]=useState(true);
-  const [running,setRunning]=useState(false);
+  const [submitting,setSubmitting]=useState(false);
+  const [run,setRun]=useState(null);
+  const running=submitting||run?.status==='queued'||run?.status==='running';
   const [message,setMessage]=useState('');
   const [report,setReport]=useState(null);
   const categories=useMemo(()=>Object.fromEntries(COMPANY_DOCUMENT_CATEGORIES.map(item=>[item.id,item.label])),[]);
@@ -41,45 +35,48 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
   },[company?.id,pseudo,session?.user?.id]);
   useEffect(()=>{refresh();const onDocumentsUpdated=event=>{if(event.detail?.companyId===company?.id)refresh();};window.addEventListener('apfs-company-documents-updated',onDocumentsUpdated);return()=>window.removeEventListener('apfs-company-documents-updated',onDocumentsUpdated);},[refresh,company?.id]);
   useEffect(() => {
-    if (!permitted) return;
-    let active = true;
-    const saved = pseudo ? apiRequest(session,'/pseudo-ai-runs').then(runs=>runs.find(run=>run.company_id===company.id&&run.status==='completed')?.report) :
-      apiRequest(session,'/companies/'+encodeURIComponent(company.id)+'/ai-analysis');
-    saved.then(value=>{
-      if (active && value) setReport(previous=>previous || value);
-    }).catch(()=>{});
-    return ()=>{active=false;};
-  },[company.id,permitted,pseudo,session]);
-  function toggle(path){setSelected(items=>items.includes(path)?items.filter(item=>item!==path):items.concat(path).slice(-5));setReport(null);}
-  async function analyze(){
-    if(!permitted||!selected.length||running||company?.status==='포기')return;
-    setReport(null);
-    const run = pseudo ? {id:crypto.randomUUID(),company_id:company.id,status:'running',started_at:new Date().toISOString()} : null;
-    const logRun = (status, extra={}) => run ? apiRequest(session,'/pseudo-ai-runs',{method:'POST',body:{...run,status,...extra}}).catch(()=>{}) : Promise.resolve();
-    setRunning(true);setMessage('선택한 자료를 안전하게 읽고 분석 요청을 준비합니다.');
-    try{
-      let result;
-      if (pseudo) {
-        await logRun('running');
-        const files = await Promise.all(selected.map(id => readPseudoFile(session, company.id, id)));
-        if (files.reduce((total, file) => total + file.size, 0) > PSEUDO_ANALYSIS_MAX_BYTES) {
-          throw new Error('Pseudo 분석 자료는 합계 4MB 이하로 선택하세요.');
+    if(!permitted)return;
+    const controller=new AbortController();
+    async function poll(){
+      try{
+        const state=await readAnalysisStatus(session,company.id,controller.signal);
+        if(controller.signal.aborted)return;
+        setRun(state.run);
+        setReport(previous=>state.report||previous);
+        if(pseudo&&!state.report){
+          const old=await apiRequest(session,'/pseudo-ai-runs');
+          if(!controller.signal.aborted)setReport(previous=>previous||old.find(item=>item.company_id===company.id&&item.status==='completed')?.report||null);
         }
-        const body = new FormData();
-        files.forEach(file => body.append('files', file));
-        body.set('company_name', company.business_name || '');
-        body.set('business_summary', company.business_summary || '');
-        result = await requestPseudoAnalysis(session, body);
-      } else {
-        result = await apiRequest(session, '/companies/' + encodeURIComponent(company.id) + '/ai-analysis', {
-          method: 'POST', body: { paths: selected },
+      }catch{}
+    }
+    poll();
+    const timer=setInterval(poll,5000);
+    return ()=>{controller.abort();clearInterval(timer);};
+  },[company.id,permitted,pseudo,session]);
+  function toggle(path){setSelected(items=>items.includes(path)?items.filter(item=>item!==path):items.concat(path).slice(-5));}
+  async function analyze(){
+    if(!permitted||!selected.length||running||company.status==='포기')return;
+    setSubmitting(true);setMessage('');
+    try{
+      let job;
+      if(pseudo){
+        const files=await Promise.all(selected.map(id=>readPseudoFile(session,company.id,id)));
+        if(files.reduce((total,file)=>total+file.size,0)>PSEUDO_ANALYSIS_MAX_BYTES)throw new Error('Pseudo 분석 자료는 합계 4MB 이하로 선택하세요.');
+        const body=new FormData();
+        files.forEach(file=>body.append('files',file));
+        body.set('company_name',company.business_name||'');
+        body.set('business_summary',company.business_summary||'');
+        body.set('pseudo_company_key',company.id);
+        job=await requestPseudoAnalysis(session,body);
+      }else{
+        job=await apiRequest(session,'/companies/'+encodeURIComponent(company.id)+'/ai-analysis',{
+          method:'POST',body:{paths:selected,background:true},
         });
       }
-      await logRun('completed',{finished_at:new Date().toISOString(),report:result});
-      setReport(result);
-      setMessage('분석 참고 보고서를 만들었습니다. 근거와 점수는 사람이 검토해 주세요.');
-    }catch(e){await logRun('failed',{finished_at:new Date().toISOString()});setMessage(e.message||'분석을 완료하지 못했습니다.');}
-    finally{setRunning(false);}
+      setRun(job);
+      window.dispatchEvent(new Event('apfs-analysis-changed'));
+    }catch(error){setMessage(error.message||'분석을 접수하지 못했습니다.');}
+    finally{setSubmitting(false);}
   }
   const safeBase=String(company.business_name||'company').replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
   async function exportReport(download) {
@@ -104,8 +101,21 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
     {!permitted&&<p className="fine-print">관리자 또는 배정된 컨설턴트가 분석할 수 있습니다.</p>}
     {loading?<div className="progress-box compact-progress"><progress aria-label="분석할 자료 불러오는 중"/><span>자료 목록을 불러오는 중…</span></div>:<div className="ai-file-picker"><div className="ai-file-picker-head"><b>분석에 사용할 자료 ({selected.length}/5)</b><button type="button" className="ghost-button" onClick={refresh}>목록 새로고침</button></div>{documents.length?documents.map(doc=>{const ext=extOf(doc.name),supported=SUPPORTED.has(ext);return <label className={'ai-file-choice'+(!supported?' unsupported':'')} key={doc.path||doc.id}><input type="checkbox" checked={selected.includes(doc.path||doc.id)} disabled={!permitted||!supported||running||(!selected.includes(doc.path||doc.id)&&selected.length>=5)} onChange={()=>toggle(doc.path||doc.id)}/><span><b>{label(doc.name)}</b><small>{categories[doc.category]||'자료'} · {ext.toUpperCase()} · {fmtDate(doc.created_at)}</small></span><em>{supported?'분석 가능':'PDF 변환 필요'}</em></label>}) : <p className="empty-state">분석할 자료가 없습니다. 위 자료함에 IR 자료나 사업계획서를 먼저 올려주세요.</p>}</div>}
     <div className="ai-analysis-actions"><button type="button" className="primary" disabled={!permitted||running||!selected.length||company?.status==='포기'} onClick={analyze}>{running?'분석 중…':'선택 자료 분석'}</button><span>PDF·Word·PowerPoint·Excel·CSV·TXT · 합계 최대 {pseudo ? 4 : 15}MB</span></div>
-    {running&&<div className="progress-box compact-progress" role="status"><progress/><span>문서를 읽고 요약·평가 항목·보완점을 정리하고 있습니다. 파일 수와 분량에 따라 시간이 걸릴 수 있습니다.</span></div>}
+    {run&&<div className={`review-status ${run.status}`} role="status"><b>{({queued:'분석 대기',running:'만드는 중',completed:'검토 보고서 완료',failed:'분석 실패'})[run.status]}</b>
+      <span>{run.status==='queued'||run.status==='running'?'다른 화면으로 이동해도 계속 처리합니다.':run.status==='failed'?(run.error||'다시 요청해 주세요.'):fmtDate(run.finished_at)}</span></div>}
     {message&&<p className="form-message" role="status">{message}</p>}
-    {report&&<div className="ai-report" aria-live="polite"><div className="ai-report-head"><div><span className="eyebrow">분석 참고 보고서</span><h3>{report.company_name}</h3><time>{fmtDate(report.created_at)}</time></div><strong>{report.overallScore==null?'—':report.overallScore}<small>{report.overallScore==null?'점수 미산정':'/ 100 가중'}</small></strong></div><p className="ai-disclaimer">{report.disclaimer}</p><h4>핵심 요약</h4><p>{report.summary||'요약이 없습니다.'}</p>{report.metrics?.length>0&&<><h4>평가 항목과 근거</h4><div className="ai-metrics">{report.metrics.map((item,i)=><article key={i}><b>{item.name||'평가 항목'}</b><span>{item.score==null?'근거 부족':item.score+' / 4점 · '+item.combinedWeight+'% 가중'}</span><p>{item.evidence||'근거를 확인하지 못했습니다.'}</p><small>{item.note||''}</small></article>)}</div></>}{[['강점','strengths'],['위험 요인','risks'],['추가 확인','missingEvidence'],['보완 제안','recommendations']].map(([title,key])=><div key={key}><h4>{title}</h4>{report[key]?.length?<ul>{report[key].map((item,i)=><li key={i}>{typeof item==='string'?item:JSON.stringify(item)}</li>)}</ul>:<p className="fine-print">확인된 내용 없음</p>}</div>)}<div className="ai-report-actions"><button type="button" className="ghost-button" onClick={()=>exportReport(downloadWordReport)}>Word 내려받기</button><button type="button" className="ghost-button" onClick={()=>exportReport(downloadPdfReport)}>PDF 내려받기</button><button type="button" className="ghost-button" onClick={()=>saveText(safeBase+'_AI_검토보고서.md',reportMarkdown(report),'text/markdown;charset=utf-8')}>Markdown 내려받기</button><button type="button" className="ghost-button" onClick={()=>saveText(safeBase+'_AI_검토보고서.json',JSON.stringify(report,null,2),'application/json;charset=utf-8')}>JSON 내려받기</button></div></div>}
+    {report&&<article className="review-report" aria-label="사업계획서·IR 검토 보고서"><header><span>intween · 투자 전 지원사업{run&&run.status!=='completed'?' · 이전 검토 보고서':''}</span><h3>{report.company_name}</h3><time>{fmtDate(report.created_at)}</time></header>
+      <div className="ai-report-actions">
+        <button type="button" className="primary" onClick={()=>exportReport(downloadPdfReport)}>PDF 내려받기</button>
+        <button type="button" className="ghost-button" onClick={()=>exportReport(downloadWordReport)}>Word 내려받기</button>
+        <button type="button" className="ghost-button" onClick={()=>saveText(safeBase+'_검토보고서.md',reportMarkdown(report),'text/markdown;charset=utf-8')}>Markdown</button>
+        <button type="button" className="ghost-button" onClick={()=>saveText(safeBase+'_검토보고서.json',JSON.stringify(publicReport(report),null,2),'application/json;charset=utf-8')}>JSON</button>
+      </div>
+      {reportSections(report).map(([title,items])=>title==='평가 항목과 근거'?
+        <details key={title} className="review-evidence"><summary>{title} ({items.length})</summary>{items.map((item,index)=><p key={index}>{item}</p>)}</details>:
+        <section key={title}><h4>{title}</h4>{items.length ? title==='핵심 요약'?<p>{items[0]}</p>:<ul>{items.map((item,index)=><li key={index}>{item}</li>)}</ul>:<p>확인된 내용 없음</p>}</section>)}
+      {report.disclaimer&&<small>{report.disclaimer}</small>}
+    </article>}
+
   </section>;
 }

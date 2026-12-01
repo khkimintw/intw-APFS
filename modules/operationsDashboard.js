@@ -42,8 +42,8 @@ export const TASKS = [
   { id:'survey', label:'만족도 조사 미발송', hint:'완료 경영체 중 만족도 조사 발송 기록이 없는 곳', subject:'만족도 조사 참여 안내' },
 ];
 export function aiLabel(run) {
-  if (run?.status === 'running' && Date.now() - Date.parse(run.started_at) > 10 * 60000) return '재시도 필요';
-  return ({running:'만드는 중', completed:'생성 완료', failed:'실패'})[run?.status] || '기록 없음';
+  if (['queued','running'].includes(run?.status) && Date.now() - Date.parse(run.started_at) > 5 * 60000) return '재시도 필요';
+  return ({queued:'분석 대기',running:'만드는 중', completed:'생성 완료', failed:'실패'})[run?.status] || '기록 없음';
 }
 function phoneLogged(company) {
   const value=String(company.source_payload?.['초기 사전 진단(유선 상담)'] || '').trim();

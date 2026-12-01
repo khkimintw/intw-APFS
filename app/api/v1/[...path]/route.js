@@ -6,4 +6,4 @@ export const POST = handleApi;
 export const PATCH = handleApi;
 export const DELETE = handleApi;
 
-export const maxDuration = 60;
+export const maxDuration = 240;
