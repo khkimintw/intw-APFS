@@ -39,7 +39,8 @@ export function requestPseudoAnalysis(session, body) {
 export function readAnalysisRuns(session, signal) {
   return liveRequest(session, '/ai-run-status' + (session.pseudoMode ? '?mode=pseudo' : ''), { signal });
 }
-export function readAnalysisStatus(session, companyId, signal) {
-  const id = encodeURIComponent(companyId);
-  return liveRequest(session, session.pseudoMode ? '/pseudo-ai-status/' + id : '/companies/' + id + '/analysis-status', { signal });
+export function readAnalysisStatus(session, companyId, signal, runId) {
+  const id=encodeURIComponent(companyId);
+  const endpoint=session.pseudoMode ? '/pseudo-ai-status/'+id : '/companies/'+id+'/analysis-status';
+  return liveRequest(session,endpoint+(runId?'?runId='+encodeURIComponent(runId):'?summary=1'),{signal});
 }

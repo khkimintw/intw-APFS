@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listPseudoFiles, readPseudoFile, PSEUDO_ANALYSIS_MAX_BYTES } from '../modules/pseudoCompanyFiles';
 import { downloadWordReport, downloadPdfReport, reportMarkdown, publicReport, reportSections } from '../modules/aiReportExport';
 import { apiRequest, requestPseudoAnalysis, readAnalysisStatus } from '../modules/api';
@@ -10,14 +10,14 @@ import { ASSESSMENT_RUBRIC, SURVEY_RESPONSE_COUNT, CRITICAL_AXES, EARLY_STAGE_CO
 const SUPPORTED = new Set(['pdf','doc','docx','ppt','pptx','xls','xlsx','csv','txt','md']);
 const extOf = name => (String(name || '').match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
 const label = file => String(file || '').replace(/^[0-9a-f-]{36}__/i, '');
-const fmtDate = value => value ? new Date(value).toLocaleString('ko-KR') : '';
+const fmtDate = value => value ? new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '—';
 function saveText(filename, text, type) {
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export default function CompanyAIAnalysis({ company, session, profile }) {
+export default function CompanyAIAnalysis({ company, session, profile, onOpenDocuments }) {
   const pseudo=!!session?.pseudoMode;
   const permitted=pseudo||isAdmin(profile)||(profile?.role==='user'&&profile?.user_kind==='consultant');
   const [documents,setDocuments]=useState([]);
@@ -25,6 +25,15 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
   const [loading,setLoading]=useState(true);
   const [submitting,setSubmitting]=useState(false);
   const [run,setRun]=useState(null);
+  const [history,setHistory]=useState(null);
+  const [historyError,setHistoryError]=useState('');
+  const [chooser,setChooser]=useState(false);
+  const [reportId,setReportId]=useState(null);
+  const [busyReport,setBusyReport]=useState(null);
+  const [cached,setCached]=useState({});
+  const userAction=useRef(false);
+  const version=useRef(0);
+  const readyFiles=documents.filter(file=>SUPPORTED.has(extOf(file.name)));
   const running=submitting||run?.status==='queued'||run?.status==='running';
   const [message,setMessage]=useState('');
   const [report,setReport]=useState(null);
@@ -38,16 +47,18 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
     if(!permitted)return;
     const controller=new AbortController();
     async function poll(){
+      const requestVersion=version.current;
       try{
         const state=await readAnalysisStatus(session,company.id,controller.signal);
-        if(controller.signal.aborted)return;
+        if(controller.signal.aborted||requestVersion!==version.current)return;
         setRun(state.run);
-        setReport(previous=>state.report||previous);
-        if(pseudo&&!state.report){
-          const old=await apiRequest(session,'/pseudo-ai-runs');
-          if(!controller.signal.aborted)setReport(previous=>previous||old.find(item=>item.company_id===company.id&&item.status==='completed')?.report||null);
-        }
-      }catch{}
+        const entries=state.history||[];
+        const old=pseudo?await apiRequest(session,'/pseudo-ai-runs'):[];
+        if(controller.signal.aborted||requestVersion!==version.current)return;
+        const previous=old.filter(item=>item.company_id===company.id&&item.status==='completed'&&item.report);
+        setHistory([...entries,...previous].sort((a,b)=>String(b.started_at).localeCompare(String(a.started_at))));
+        setHistoryError('');
+      }catch(error){if(!controller.signal.aborted)setHistoryError(error.message||'요청 이력을 불러오지 못했습니다.');}
     }
     poll();
     const timer=setInterval(poll,5000);
@@ -55,7 +66,8 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
   },[company.id,permitted,pseudo,session]);
   function toggle(path){setSelected(items=>items.includes(path)?items.filter(item=>item!==path):items.concat(path).slice(-5));}
   async function analyze(){
-    if(!permitted||!selected.length||running||company.status==='포기')return;
+    if(userAction.current||!permitted||!selected.length||running||company.status==='포기')return;
+    userAction.current=true;version.current++;
     setSubmitting(true);setMessage('');
     try{
       let job;
@@ -73,18 +85,53 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
           method:'POST',body:{paths:selected,background:true},
         });
       }
-      setRun(job);
+      version.current++;setRun(job);
+      setHistory(items=>[job,...(items||[]).filter(item=>item.id!==job.id)]);
+      setChooser(false);
       window.dispatchEvent(new Event('apfs-analysis-changed'));
     }catch(error){setMessage(error.message||'분석을 접수하지 못했습니다.');}
-    finally{setSubmitting(false);}
+    finally{setSubmitting(false);userAction.current=false;}
   }
   const safeBase=String(company.business_name||'company').replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
-  async function exportReport(download) {
-    try { await download(report, safeBase + '_AI_검토보고서'); }
-    catch { setMessage('보고서 파일을 만들지 못했습니다. 다시 시도해 주세요.'); }
+  async function rowReport(row, format) {
+    if(userAction.current)return;
+    userAction.current=true;setBusyReport(row.id);setMessage('');
+    try{
+      if(!format&&reportId===row.id){setReportId(null);setReport(null);return;}
+      const data=row.report||cached[row.id]||(await readAnalysisStatus(session,company.id,undefined,row.id)).report;
+      if(!data)throw new Error('보고서를 찾을 수 없습니다.');
+      setCached(values=>({...values,[row.id]:data}));
+      if(format==='pdf')await downloadPdfReport(data,safeBase+'_검토보고서');
+      else if(format==='word')await downloadWordReport(data,safeBase+'_검토보고서');
+      else if(format==='md')saveText(safeBase+'_검토보고서.md',reportMarkdown(data),'text/markdown;charset=utf-8');
+      else if(format==='json')saveText(safeBase+'_검토보고서.json',JSON.stringify(publicReport(data),null,2),'application/json;charset=utf-8');
+      else {setReport(data);setReportId(row.id);}
+    }catch(error){setMessage(error.message||'보고서를 열지 못했습니다.');}
+    finally{setBusyReport(null);userAction.current=false;}
   }
-  return <section id="sasurae-ai-analysis" className="surface company-ai-analysis" aria-labelledby="company-ai-title">
-    <div className="section-head"><div><span className="eyebrow">SASURAE AI · REVIEW ASSISTANT</span><h2 id="company-ai-title">사업계획서·IR AI 분석</h2><p>설문 응답을 반영한 5개 평가축과 25개 지표(각 1~4점)로 핵심, 근거, 위험 요인과 보완 제안을 정리합니다.</p><span className="ai-analysis-flow">자료함에 IR 자료 업로드 → 분석할 파일 선택 → 분석 결과 확인·다운로드</span></div><span className="pill status">설문 반영 · {SURVEY_RESPONSE_COUNT}명</span></div>
+  return <section id="sasurae-ai-analysis" className="surface company-ai-analysis report-list" aria-labelledby="company-ai-title">
+    <div className="section-head"><h2 id="company-ai-title">사수래 AI 보고서</h2>
+      <button type="button" className="detail-button primary" disabled={loading||history===null||!permitted||running||!readyFiles.length||company.status==='포기'}
+        aria-expanded={chooser} onClick={()=>{setChooser(open=>!open);if(!selected.length&&readyFiles.length===1)setSelected([readyFiles[0].path||readyFiles[0].id]);}}>{running?'분석 중…':history?.some(item=>item.status==='completed')?'사수래 AI로 다시 분석하기':'사수래 AI로 분석하기'}</button>
+    </div>
+    {!loading&&!readyFiles.length&&permitted&&<div className="report-upload-prompt"><span>사업계획서나 IR 자료를 먼저 올려주세요.</span>{onOpenDocuments&&<button className="text-button" type="button" onClick={onOpenDocuments}>받은 자료 열기 ›</button>}</div>}
+    {!permitted&&<p className="fine-print">관리자 또는 배정된 컨설턴트가 분석할 수 있습니다.</p>}
+    {historyError&&<p role="alert" className="review-status failed">{historyError}</p>}
+    <div className="table-wrap"><table className="report-history-table"><thead><tr><th scope="col">이름</th><th scope="col">요청일 (한국 시간)</th><th scope="col">상태</th><th scope="col"><span className="sr-only">작업</span></th></tr></thead>
+      <tbody>{(history||[]).map(row=><tr key={row.id}>
+        <td><b>분석 보고서</b>{row.status==='failed'&&row.id===run?.id&&run.error&&<small>{run.error}</small>}</td>
+        <td><time dateTime={row.started_at}>{fmtDate(row.started_at)}</time></td>
+        <td><span className={`report-state ${row.status}`}>{({queued:'분석 대기',running:'만드는 중',completed:'완료',failed:'실패'})[row.status]}</span></td>
+        <td><div className="report-row-actions">{row.status==='completed'&&<>
+          <button type="button" className="detail-button" disabled={!!busyReport} onClick={()=>rowReport(row)} aria-expanded={reportId===row.id}>{reportId===row.id?'접기':'보기'}</button>
+          <details className="report-download"><summary className="detail-button">다운로드</summary><div>
+            {[['pdf','PDF'],['word','Word'],['md','Markdown'],['json','JSON']].map(([id,name])=><button type="button" key={id} disabled={!!busyReport} onClick={e=>{e.currentTarget.closest('details').open=false;rowReport(row,id);}}>{name}</button>)}
+          </div></details></>}</div></td>
+      </tr>)}
+      {!history?.length&&<tr><td colSpan="4" className="empty-state">{!permitted?'조회 권한이 없습니다.':history===null?'보고서 이력 확인 중…':'등록된 분석 보고서가 없습니다.'}</td></tr>}</tbody>
+    </table></div>
+    {chooser&&<div className="analysis-request-panel">
+      <div className="section-head"><div><h3>분석할 자료 선택</h3><p>최대 {pseudo?4:15}MB · 파일 1~5개</p></div><button type="button" className="detail-button" disabled={submitting} onClick={()=>setChooser(false)}>닫기</button></div>
     <details className="ai-example-details">
       <summary>공개 IR 자료로 보는 분석 예시</summary>
       <div className="ai-example-body">
@@ -98,19 +145,13 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
     </details>
     <details className="ai-rubric-details"><summary>설문 가중치 기준 보기</summary><p>설문 응답 {SURVEY_RESPONSE_COUNT}명의 순위 응답을 Borda 점수로 환산했습니다. 상위 축과 축별 5개 지표의 가중치는 각각 100%가 되도록 정규화했습니다.</p><div className="ai-rubric-grid">{ASSESSMENT_RUBRIC.map(axis=><article key={axis.id}><b>{axis.label} · {axis.weight}%</b><ul>{axis.indicators.map(item=><li key={item.id}>{item.label} <strong>{item.weight}%</strong></li>)}</ul></article>)}</div><p>응답자가 특히 중요하다고 고른 축: {CRITICAL_AXES.map(item=>item.label+' '+item.respondents+'/10').join(' · ')}. 초기 단계에서 보완 가능하다고 본 축: {EARLY_STAGE_COMPENSABLE_AXES.map(item=>item.label+' '+item.respondents+'/10').join(' · ')}.</p></details>
     {pseudo&&<div className="alert pseudo-file-note">Pseudo에서도 선택한 파일의 내용으로 실제 분석을 실행합니다.</div>}
-    {!permitted&&<p className="fine-print">관리자 또는 배정된 컨설턴트가 분석할 수 있습니다.</p>}
-    {loading?<div className="progress-box compact-progress"><progress aria-label="분석할 자료 불러오는 중"/><span>자료 목록을 불러오는 중…</span></div>:<div className="ai-file-picker"><div className="ai-file-picker-head"><b>분석에 사용할 자료 ({selected.length}/5)</b><button type="button" className="ghost-button" onClick={refresh}>목록 새로고침</button></div>{documents.length?documents.map(doc=>{const ext=extOf(doc.name),supported=SUPPORTED.has(ext);return <label className={'ai-file-choice'+(!supported?' unsupported':'')} key={doc.path||doc.id}><input type="checkbox" checked={selected.includes(doc.path||doc.id)} disabled={!permitted||!supported||running||(!selected.includes(doc.path||doc.id)&&selected.length>=5)} onChange={()=>toggle(doc.path||doc.id)}/><span><b>{label(doc.name)}</b><small>{categories[doc.category]||'자료'} · {ext.toUpperCase()} · {fmtDate(doc.created_at)}</small></span><em>{supported?'분석 가능':'PDF 변환 필요'}</em></label>}) : <p className="empty-state">분석할 자료가 없습니다. 위 자료함에 IR 자료나 사업계획서를 먼저 올려주세요.</p>}</div>}
-    <div className="ai-analysis-actions"><button type="button" className="primary" disabled={!permitted||running||!selected.length||company?.status==='포기'} onClick={analyze}>{running?'분석 중…':'선택 자료 분석'}</button><span>PDF·Word·PowerPoint·Excel·CSV·TXT · 합계 최대 {pseudo ? 4 : 15}MB</span></div>
+    {loading?<div className="progress-box compact-progress"><progress aria-label="분석할 자료 불러오는 중"/><span>자료 목록을 불러오는 중…</span></div>:<div className="ai-file-picker"><div className="ai-file-picker-head"><b>분석에 사용할 자료 ({selected.length}/5)</b><button type="button" className="detail-button" onClick={refresh}>목록 새로고침</button></div>{documents.length?documents.map(doc=>{const ext=extOf(doc.name),supported=SUPPORTED.has(ext);return <label className={'ai-file-choice'+(!supported?' unsupported':'')} key={doc.path||doc.id}><input type="checkbox" checked={selected.includes(doc.path||doc.id)} disabled={!permitted||!supported||running||(!selected.includes(doc.path||doc.id)&&selected.length>=5)} onChange={()=>toggle(doc.path||doc.id)}/><span><b>{label(doc.name)}</b><small>{categories[doc.category]||'자료'} · {ext.toUpperCase()} · {fmtDate(doc.created_at)}</small></span><em>{supported?'분석 가능':'PDF 변환 필요'}</em></label>}) : <p className="empty-state">분석할 자료가 없습니다. 위 자료함에 IR 자료나 사업계획서를 먼저 올려주세요.</p>}</div>}
+    <div className="ai-analysis-actions"><button type="button" className="detail-button primary" disabled={!permitted||running||!selected.length||company?.status==='포기'} onClick={analyze}>{running?'분석 중…':'선택 자료 분석'}</button><span>PDF·Word·PowerPoint·Excel·CSV·TXT · 합계 최대 {pseudo ? 4 : 15}MB</span></div>
+    </div>}
     {run&&<div className={`review-status ${run.status}`} role="status"><b>{({queued:'분석 대기',running:'만드는 중',completed:'검토 보고서 완료',failed:'분석 실패'})[run.status]}</b>
       <span>{run.status==='queued'||run.status==='running'?'다른 화면으로 이동해도 계속 처리합니다.':run.status==='failed'?(run.error||'다시 요청해 주세요.'):fmtDate(run.finished_at)}</span></div>}
     {message&&<p className="form-message" role="status">{message}</p>}
-    {report&&<article className="review-report" aria-label="사업계획서·IR 검토 보고서"><header><span>intween · 투자 전 지원사업{run&&run.status!=='completed'?' · 이전 검토 보고서':''}</span><h3>{report.company_name}</h3><time>{fmtDate(report.created_at)}</time></header>
-      <div className="ai-report-actions">
-        <button type="button" className="primary" onClick={()=>exportReport(downloadPdfReport)}>PDF 내려받기</button>
-        <button type="button" className="ghost-button" onClick={()=>exportReport(downloadWordReport)}>Word 내려받기</button>
-        <button type="button" className="ghost-button" onClick={()=>saveText(safeBase+'_검토보고서.md',reportMarkdown(report),'text/markdown;charset=utf-8')}>Markdown</button>
-        <button type="button" className="ghost-button" onClick={()=>saveText(safeBase+'_검토보고서.json',JSON.stringify(publicReport(report),null,2),'application/json;charset=utf-8')}>JSON</button>
-      </div>
+    {report&&<article className="review-report" aria-label="사업계획서·IR 검토 보고서"><header><span>intween · 투자 전 지원사업</span><h3>{report.company_name}</h3><time>{fmtDate(report.created_at)}</time></header>
       {reportSections(report).map(([title,items])=>title==='평가 항목과 근거'?
         <details key={title} className="review-evidence"><summary>{title} ({items.length})</summary>{items.map((item,index)=><p key={index}>{item}</p>)}</details>:
         <section key={title}><h4>{title}</h4>{items.length ? title==='핵심 요약'?<p>{items[0]}</p>:<ul>{items.map((item,index)=><li key={index}>{item}</li>)}</ul>:<p>확인된 내용 없음</p>}</section>)}
