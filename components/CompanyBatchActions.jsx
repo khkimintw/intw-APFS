@@ -86,7 +86,7 @@ export function AnalysisBatch({companies,session,runs,onClose,onUpload,onAccepte
   </BatchDialog>;
 }
 
-export function AssignmentBatch({companies,allCompanies,people,onAssign,onClose,onSaved}) {
+export function AssignmentBatch({companies,allCompanies,people,onAssign,onClose,onSaved,onNotify}) {
   const [mode,setMode]=useState('each');
   const [shared,setShared]=useState('');
   const [choices,setChoices]=useState({});
@@ -101,6 +101,7 @@ export function AssignmentBatch({companies,allCompanies,people,onAssign,onClose,
   const forCompany=company=>mode==='all'?shared:choices[company.id]||'';
   const writable=companies.filter(c=>c.status!=='포기'&&!results[c.id]?.success);
   const valid=writable.length>0&&writable.every(forCompany);
+  const doneIds=companies.filter(c=>results[c.id]?.success).map(c=>c.id);
   function options(region){
     const ranked=[...consultants].sort((a,b)=>Number(b.regions.includes(region))-Number(a.regions.includes(region))||a.active-b.active);
     return <><option value="">담당 컨설턴트 선택</option>{ranked.map(({person,regions,active})=><option key={person.id} value={person.id}>
@@ -118,7 +119,8 @@ export function AssignmentBatch({companies,allCompanies,people,onAssign,onClose,
     } finally {setBusy(false);lock.current=false;}
   }
   return <BatchDialog title="컨설턴트 배정" subtitle={`선택한 ${companies.length}곳의 담당 컨설턴트를 정하세요.`} onClose={onClose} busy={busy}
-    action={<button className="primary" type="button" disabled={busy||!valid} onClick={save}>{busy?'저장 중…':`${writable.length}곳 배정`}</button>}>
+    action={<>{onNotify&&!busy&&doneIds.length>0&&<button type="button" onClick={()=>onNotify(doneIds)}>{doneIds.length}곳 배정 안내 메일</button>}
+      {(writable.length>0||!doneIds.length)&&<button className="primary" type="button" disabled={busy||!valid} onClick={save}>{busy?'저장 중…':`${writable.length}곳 배정`}</button>}</>}>
     <div className="batch-segment" role="group" aria-label="배정 방법">{[['all','한 명에게 모두'],['each','곳마다 따로']].map(([id,label])=><button type="button" key={id} disabled={busy} aria-pressed={mode===id} onClick={()=>setMode(id)}>{label}</button>)}</div>
     {mode==='all'&&<label className="batch-shared">담당 컨설턴트<select value={shared} disabled={busy} onChange={e=>setShared(e.target.value)}>{options('')}</select></label>}
     <div className="table-wrap"><table><thead><tr><th>경영체</th><th>권역 · 구분</th><th>담당 컨설턴트</th></tr></thead><tbody>

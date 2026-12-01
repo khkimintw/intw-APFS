@@ -16,16 +16,54 @@ function useJoin(companies, peopleById) {
   return { byId, consultant };
 }
 
-export function AssignmentView({ sessions, companies, peopleById, people = [], loading, error, onPick, admin = false, onAssign, mutationBusy = false }) {
-  const { byId, consultant } = useJoin(companies, peopleById);
-  const rows = useMemo(() => [...sessions].filter(item => byId[item.company_id]).sort((a, b) => (a.scheduled_on ? 0 : 1) - (b.scheduled_on ? 0 : 1) || String(a.scheduled_on || '').localeCompare(String(b.scheduled_on || '')) || byId[a.company_id].business_name.localeCompare(byId[b.company_id].business_name, 'ko')), [sessions, byId]);
-  return <Frame title="배정·방문 순서" desc="등록된 회차를 방문 가능일 순서로 보여 줍니다. 날짜가 없는 회차는 아래에 모읍니다." loading={loading} error={error}>
-    {admin&&<RegionMatchingPanel companies={companies} people={people} sessions={sessions} onAssign={onAssign} onPick={onPick} loading={loading} mutationBusy={mutationBusy}/>}
-    {!rows.length ? <Empty>등록된 상담 회차가 없습니다. 기업 상세에서 회차를 등록하면 이곳에 순서대로 표시됩니다.</Empty>
-      : <div className="table-wrap"><table className="view-table"><caption className="sr-only">방문 순서</caption><thead><tr><th>순서</th><th>방문 가능일</th><th>기업명</th><th>회차</th><th>담당 컨설턴트</th><th>방식</th><th>상세</th></tr></thead><tbody>{rows.map((item, index) => { const company = byId[item.company_id]; return <tr key={item.id}><td className="num">{index + 1}</td><td className="num">{item.scheduled_on || <Badge tone="amber">미정</Badge>}</td><td><b>{company.business_name}</b></td><td>{sessionLabel(item)}</td><td>{consultant(company)}</td><td>{item.remote ? '비대면' : '방문'}</td><td><button className="row-arrow" aria-label={`${company.business_name} 상세 보기`} onClick={() => onPick(company)}>→</button></td></tr>; })}</tbody></table></div>}
+export const ASSIGN_NOTICE_SUBJECT='담당 컨설턴트 배정 안내';
+export const assignNoticeSent=(emails,companyId)=>emails.find(item=>item.company_id===companyId&&item.status!=='failed'&&String(item.subject||'').includes(ASSIGN_NOTICE_SUBJECT));
+const kstDate=value=>value?new Date(value).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'}):'';
+
+export function AssignmentView({ companies, peopleById, people = [], sessions = [], loading, error, onPick, admin = false, onAssign, onBatchAssign, onOpenBatch, onMail, emails = [], emailReady = false, mutationBusy = false }) {
+  const { consultant } = useJoin(companies, peopleById);
+  const [noticeFilter,setNoticeFilter]=useState('unsent');
+  const [checked,setChecked]=useState([]);
+  const assigned=useMemo(()=>companies.filter(item=>item.assigned_consultant_id&&item.status!=='포기')
+    .sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))),[companies]);
+  const unassignedCount=companies.filter(item=>!item.assigned_consultant_id&&item.status!=='포기').length;
+  const sentOf=company=>assignNoticeSent(emails,company.id);
+  const unsent=assigned.filter(company=>!sentOf(company));
+  const rows=noticeFilter==='unsent'&&emailReady?unsent:assigned;
+  const picked=rows.filter(company=>checked.includes(company.id));
+  const targets=picked.length?picked:(emailReady?unsent:[]);
+  const toggle=id=>setChecked(ids=>ids.includes(id)?ids.filter(item=>item!==id):[...ids,id]);
+  const allOn=rows.length>0&&rows.every(company=>checked.includes(company.id));
+  return <Frame title="배정 관리" desc={admin?'미배정 기업을 지역 기준으로 배정하고, 배정 결과를 기업에 안내 메일로 알립니다.':'나에게 배정된 기업입니다.'} loading={loading} error={error}>
+    {admin&&<div className="assign-steps" aria-label="배정 절차">
+      <div className={unassignedCount?'on':''}><span>1</span><b>배정</b><small>미배정 {unassignedCount}곳</small></div>
+      <i aria-hidden="true">›</i>
+      <div className={emailReady&&unsent.length?'on':''}><span>2</span><b>배정 안내 메일</b><small>{emailReady?`미발송 ${unsent.length}곳`:'확인 중'}</small></div>
+      <i aria-hidden="true">›</i>
+      <div><span>3</span><b>진단 일정 조율</b><small>기업 상세 › 진단·컨설팅</small></div>
+    </div>}
+    {admin&&<RegionMatchingPanel companies={companies} people={people} sessions={sessions} onAssign={onAssign} onBatchAssign={onBatchAssign} onOpenBatch={onOpenBatch} onPick={onPick} loading={loading} mutationBusy={mutationBusy}/>}
+    <section className="assign-done" aria-labelledby="assign-done-title">
+      <div className="section-head"><div><h3 id="assign-done-title">배정 완료 기업 <span className="pill">{assigned.length}곳</span></h3>
+        {admin&&<p>배정 안내 메일을 보내지 않은 기업을 골라 한 번에 발송할 수 있습니다.</p>}</div>
+        {admin&&<div className="assign-done-actions">
+          <div className="batch-segment" role="group" aria-label="안내 메일 필터">{[['unsent','미발송만'],['all','전체']].map(([id,label])=><button type="button" key={id} aria-pressed={noticeFilter===id} onClick={()=>{setNoticeFilter(id);setChecked([]);}}>{label}</button>)}</div>
+          <button type="button" className="primary" disabled={!emailReady||!targets.length} onClick={()=>onMail(targets)}>{picked.length?`선택 ${picked.length}곳`:`미발송 ${emailReady?unsent.length:0}곳`} 배정 안내 메일</button>
+        </div>}
+      </div>
+      {!rows.length?<Empty>{noticeFilter==='unsent'&&admin&&emailReady&&assigned.length?'모든 배정 기업에 안내 메일을 보냈습니다.':'배정된 기업이 없습니다.'}</Empty>:
+      <div className="table-wrap"><table className="view-table"><caption className="sr-only">배정 완료 기업</caption><thead><tr>
+        {admin&&<th scope="col"><input type="checkbox" aria-label="모두 선택" checked={allOn} onChange={()=>setChecked(allOn?[]:rows.map(company=>company.id))}/></th>}
+        <th scope="col">기업명</th><th scope="col">지역</th><th scope="col">담당 컨설턴트</th><th scope="col">단계</th>{admin&&<th scope="col">배정 안내</th>}<th scope="col"><span className="sr-only">상세</span></th></tr></thead>
+        <tbody>{rows.map(company=>{const sent=sentOf(company);return <tr key={company.id}>
+          {admin&&<td><input type="checkbox" aria-label={company.business_name+' 선택'} checked={checked.includes(company.id)} onChange={()=>toggle(company.id)}/></td>}
+          <td><b>{company.business_name}</b></td><td>{areaParts(company.address)?.label||'주소 미확인'}</td><td>{consultant(company)}</td>
+          <td><Badge tone={/대기/.test(company.status||'')?'amber':/완료/.test(company.status||'')?'green':'blue'}>{company.status||'—'}</Badge></td>
+          {admin&&<td>{!emailReady?'확인 중':sent?<Badge tone="green">발송 {kstDate(sent.sent_at||sent.created_at)}</Badge>:<Badge tone="amber">미발송</Badge>}</td>}
+          <td><button className="row-arrow" aria-label={`${company.business_name} 상세 보기`} onClick={() => onPick(company)}>→</button></td></tr>;})}</tbody></table></div>}
+    </section>
   </Frame>;
 }
-
 
 function areaParts(address) {
   const tokens=String(address||'').replace(/\([^)]*\)/g,' ').split(/\s+/).filter(Boolean);
@@ -68,24 +106,42 @@ function regionCandidates(company,companies,people,sessions) {
     }).sort((a,b)=>b.proximity-a.proximity||(a.active+a.visits*2)-(b.active+b.visits*2)||String(a.person.display_name).localeCompare(String(b.person.display_name),'ko'));
 }
 
-export function RegionMatchingPanel({companies,people,sessions,onAssign,onPick,loading,mutationBusy}) {
+export function RegionMatchingPanel({companies,people,sessions,onAssign,onBatchAssign,onOpenBatch,onPick,loading,mutationBusy}) {
   const [areaFilter,setAreaFilter]=useState('전체');
   const [chosen,setChosen]=useState({});
+  const [checked,setChecked]=useState([]);
   const unassigned=useMemo(()=>companies.filter(item=>!item.assigned_consultant_id&&item.status!=='포기'),[companies]);
   const areas=useMemo(()=>['전체',...Array.from(new Set(unassigned.map(item=>areaParts(item.address)?.label||'행정구역 미확인'))).sort((a,b)=>a.localeCompare(b,'ko'))],[unassigned]);
   const rows=useMemo(()=>unassigned.filter(item=>areaFilter==='전체'||(areaParts(item.address)?.label||'행정구역 미확인')===areaFilter),[unassigned,areaFilter]);
   const missingAddress=unassigned.filter(item=>!areaParts(item.address)).length;
+  const candidatesById=useMemo(()=>Object.fromEntries(rows.map(company=>[company.id,regionCandidates(company,companies,people,sessions)])),[rows,companies,people,sessions]);
+  const pickFor=company=>chosen[company.id]||candidatesById[company.id]?.[0]?.person.id||'';
+  const selectedRows=rows.filter(company=>checked.includes(company.id));
+  const allOn=rows.length>0&&rows.every(company=>checked.includes(company.id));
+  const toggle=id=>setChecked(ids=>ids.includes(id)?ids.filter(item=>item!==id):[...ids,id]);
+  async function assignSelected(){
+    const items=selectedRows.map(company=>({company,consultantId:pickFor(company)})).filter(item=>item.consultantId);
+    if(!items.length)return;
+    const ok=await onBatchAssign(items);
+    if(ok)setChecked([]);
+  }
   return <section className="region-match-panel" aria-label="지역 기반 담당자 추천">
     <div className="region-match-heading"><div><span className="eyebrow">컨설턴트 이동 부담을 고려한 배정</span><h3>미배정 경영체 지역 매칭 <span className="pill">{unassigned.length}건</span></h3><p>같은 시·군·구의 기존 담당 이력을 우선 찾고, 같은 권역과 담당량을 함께 비교합니다.</p></div><label>지역 필터<select value={areaFilter} onChange={event=>setAreaFilter(event.target.value)}>{areas.map(area=><option key={area}>{area}</option>)}</select></label></div>
     <div className="region-match-note"><span aria-hidden="true">ⓘ</span><span>추천은 등록 주소와 기존 배정 지역을 이용한 행정구역 기준입니다. 실제 이동 km·교통시간은 계산하지 않으므로 주소 확인 후 지도 경로를 확인해 주세요. 주소 미입력 {missingAddress}건</span></div>
+    {!loading&&rows.length>0&&<div className="region-bulk-bar">
+      <label className="region-check-all"><input type="checkbox" checked={allOn} disabled={mutationBusy} onChange={()=>setChecked(allOn?[]:rows.map(company=>company.id))}/> 전체 선택 <small>{selectedRows.length}/{rows.length}곳</small></label>
+      <div><button type="button" disabled={!selectedRows.length||mutationBusy} onClick={()=>onOpenBatch(selectedRows.map(company=>company.id))}>직접 골라 배정</button>
+        <button type="button" className="primary" disabled={!selectedRows.length||mutationBusy} onClick={assignSelected}>{selectedRows.length?`추천 후보로 ${selectedRows.length}곳 일괄 배정`:'일괄 배정할 기업을 선택하세요'}</button></div>
+    </div>}
     {loading?<div className="progress-box compact-progress"><progress aria-label="지역 매칭 후보 계산 중"/><span>지역과 담당량을 비교하고 있습니다.</span></div>:rows.length?<div className="region-match-list">{rows.map(company=>{
-      const candidates=regionCandidates(company,companies,people,sessions);
-      const picked=chosen[company.id]||candidates[0]?.person.id||'';
+      const candidates=candidatesById[company.id]||[];
+      const picked=pickFor(company);
       const selected=candidates.find(item=>item.person.id===picked)||candidates[0];
       const area=areaParts(company.address);
-      return <article className="region-match-card" key={company.id}>
+      return <article className={`region-match-card${checked.includes(company.id)?' checked':''}`} key={company.id}>
+        <input type="checkbox" className="region-check" aria-label={company.business_name+' 일괄 배정 선택'} checked={checked.includes(company.id)} disabled={mutationBusy} onChange={()=>toggle(company.id)}/>
         <div className="region-company"><button type="button" className="company-name-button" onClick={()=>onPick(company)}><b>{company.business_name}</b></button><span title={company.address || ''}>{area?.label || '주소 미확인'}{company.address ? ' · '+company.address : ''}</span><a href={company.address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(company.address):undefined} target="_blank" rel="noreferrer" aria-disabled={!company.address} onClick={event=>{if(!company.address)event.preventDefault();}}>위치 확인 ↗</a></div>
-        {candidates.length?<div className="region-recommendation"><label>배정 후보<select value={picked} disabled={mutationBusy} onChange={event=>setChosen(current=>({...current,[company.id]:event.target.value}))}>{candidates.map(item=><option key={item.person.id} value={item.person.id}>{item.person.display_name||'업무 담당자'} · {item.fit} · {item.load}</option>)}</select></label><div className="region-fit"><b>{selected?.fit}</b><span>{selected?.load}</span><small>{selected?.proximity>=2?'기존 담당 경영체의 같은 생활권 이력을 확인했습니다.':selected?.proximity===1?'같은 시·도 안의 기존 담당 이력을 참고했습니다.':'지역 이력이 없어 담당량이 적은 컨설턴트를 우선 제안합니다.'}</small></div><button type="button" className="primary" disabled={!picked||mutationBusy} onClick={()=>onAssign(company,picked)}>이 컨설턴트에게 배정</button></div>:<div className="region-fit empty">승인·활성된 컨설턴트 계정이 없습니다.</div>}
+        {candidates.length?<div className="region-recommendation"><label>배정 후보<select value={picked} disabled={mutationBusy} onChange={event=>setChosen(current=>({...current,[company.id]:event.target.value}))}>{candidates.map(item=><option key={item.person.id} value={item.person.id}>{item.person.display_name||'업무 담당자'} · {item.fit} · {item.load}</option>)}</select></label><div className="region-fit"><b>{selected?.fit}</b><span>{selected?.load}</span><small>{selected?.proximity>=2?'기존 담당 경영체의 같은 생활권 이력을 확인했습니다.':selected?.proximity===1?'같은 시·도 안의 기존 담당 이력을 참고했습니다.':'지역 이력이 없어 담당량이 적은 컨설턴트를 우선 제안합니다.'}</small></div><button type="button" className="primary" disabled={!picked||mutationBusy} onClick={()=>onAssign(company,picked)}>배정</button></div>:<div className="region-fit empty">승인·활성된 컨설턴트 계정이 없습니다.</div>}
       </article>;
     })}</div>:<div className="empty-state">현재 배정 대기 중인 경영체가 없습니다.</div>}
   </section>;
