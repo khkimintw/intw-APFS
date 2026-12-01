@@ -360,3 +360,27 @@ body{background:var(--fg-bg)}
 .report-upload-prompt{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .analysis-request-panel{margin-top:16px}
 @media(max-width:650px){.report-list>.section-head{flex-wrap:wrap}.report-history-table th,.report-history-table td{padding:7px 4px}.report-row-actions{flex-wrap:wrap}.company-detail-tabs .report-row-actions .detail-button{padding:5px 8px;min-height:30px}}
+
+.ir-board{border-radius:14px;border-color:#dce7e1}.ir-board .section-head p{margin-top:4px}
+.ir-calendar-controls,.ir-summary-strip{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin:0 0 12px}
+.ir-toolbar-month,.ir-switch,.ir-filters,.ir-flags,.ir-detail-status,.ir-edit-checks{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ir-calendar-controls button,.ir-calendar-controls input,.ir-filters select,.ir-filters input{min-height:35px;border:1px solid #d5e3da;border-radius:7px;background:white;color:#263747}
+.ir-toolbar-month button{min-width:34px}.ir-switch button[aria-pressed=true]{background:#2c6856;border-color:#2c6856;color:white}
+.ir-filters{margin:0 0 12px}.ir-filters>input{min-width:150px}.ir-summary-strip{padding:8px 12px;border:1px solid #e3ede7;border-radius:8px;background:#f6faf7}
+.ir-week-scroll{overflow:auto;border:1px solid #dce8e1;border-radius:10px}
+.ir-month-table{min-width:620px;table-layout:fixed;text-align:left}
+.ir-month-table th{text-align:center;background:#f3f7f4;color:#405968;font-size:11px;padding:8px}
+.ir-month-table td{height:95px;vertical-align:top;padding:4px;border-right:1px solid #e4eee8;border-bottom:1px solid #e4eee8}
+.ir-month-table td.outside{background:#f8faf9}.ir-month-table td.picked{background:#eef7f1}
+.ir-day{min-width:25px;padding:2px 4px;background:transparent;border:0;color:#365567;border-radius:50%;font-weight:750;font-size:10px}
+.outside .ir-day{color:#829196}.ir-day.today{background:#2c6856;color:white}
+.ir-event{display:block;text-align:left;width:100%;overflow:hidden;padding:4px 5px;border:0;border-left:3px solid currentColor;border-radius:4px;margin:2px 0;font-size:9px;line-height:1.2}
+.ir-event b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit;font-size:10px}
+.ir-event.presentation{color:#225e4d;background:#e4f1e9}.ir-event.rehearsal{color:#285a89;background:#e8f0fa}.ir-event.deadline{color:#8f5406;background:#fff1da}
+.ir-more{font-size:9px}.ir-day-detail,.ir-missing-section{margin-top:15px;padding:12px;border:1px solid #e0ebe4;border-radius:9px}
+.ir-day-detail>header,.ir-day-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.ir-day-row{border-top:1px solid #e8f0ea;padding:7px 0;font-size:11px}.ir-day-detail h3,.ir-missing-section h3{margin:0}
+.ir-roster-table{min-width:570px}.ir-roster-table input[type=checkbox],.ir-edit-checks input[type=checkbox]{width:auto;accent-color:#2c6856}
+.ir-roster-table td>div+.ir-flags{margin-top:5px}.ir-board .primary,.ir-edit .primary{background:#2c6856;border-color:#2c6856;color:white}
+.ir-chip{border-radius:14px;background:#edf2ef;color:#526378;padding:3px 7px;font-size:10px;font-weight:650;white-space:nowrap}
+.ir-chip.ready,.ir-chip.confirmed{color:#286450;background:#e2efe8}.ir-chip.direct{color:#2c5b96;background:#e5eefb}.ir-chip.missing{color:#89520c;background:#fff2db}.ir-chip.late{color:#a8342b;background:#fdece8}
+.ir-detail-status{margin-top:9px}.ir-edit-checks{margin:12px 0}.ir-edit-checks label{display:flex;align-items:center;gap:4px}

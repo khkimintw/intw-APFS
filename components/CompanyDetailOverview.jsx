@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { IRDetailCard } from './IRCalendarView';
 import { listCompanyDocuments } from '../modules/companyDocuments';
 import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
 import { companyRegion, koreaTimestamp } from '../modules/operationsDashboard';
@@ -51,7 +52,7 @@ function Field({label,value,wide}){
   return <div className={wide?'overview-wide':''}><dt>{label}</dt><dd>{value||'—'}</dd></div>;
 }
 
-export default function CompanyDetailOverview({company,notes,internalNotes,consultant,admin,canMail,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail}){
+export default function CompanyDetailOverview({company,notes,internalNotes,consultant,admin,canMail,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR}){
   const [notice,setNotice]=useState(categories[0][0]);
   const request=categories.find(([id])=>id===notice)?.[2]||categories[0][2];
   const active=company.status==='포기'?-1:detailStage(company.status);
@@ -93,6 +94,7 @@ export default function CompanyDetailOverview({company,notes,internalNotes,consu
       <section className="overview-card"><header><h2>담당 컨설턴트</h2>{admin&&<button type="button" disabled={busy||active<0} onClick={onAssign}>{company.assigned_consultant_id?'변경':'배정'}</button>}</header>
         <div className="overview-consultant"><span aria-hidden="true">{consultant?.[0]||'–'}</span><div><b>{consultant||'미배정'}</b></div></div>
       </section>
+      <IRDetailCard company={company} received={materials?.ir_materials?.received} admin={admin} onEdit={onEditIR} onFiles={onFiles}/>
       <section className="overview-card"><header><h2>받은 자료</h2><button type="button" className="text-button" onClick={onFiles}>탭 열기 ›</button></header>
         <ul className="overview-checklist">{categories.map(([id,label])=><li key={id}><span>{label}</span>
           <b className={materials?.[id]?.received?'ops-green':''}>{materials?materials[id].received?`✓ 받음${materials[id].date?' · '+koreaTimestamp(materials[id].date).split(' ').slice(0,3).join(' '):''}`:'미등록':'확인 중'}</b></li>)}

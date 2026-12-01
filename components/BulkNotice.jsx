@@ -1,4 +1,5 @@
 'use client';
+import { koreaTimestamp } from '../modules/operationsDashboard';
 import { useRef, useState } from 'react';
 
 const email = company => [company.contact_email,company.representative_email].map(value=>String(value||'').trim()).find(value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
@@ -25,7 +26,7 @@ export default function BulkNotice({ task, companies, onSend, onClose, pseudo })
     try{
       for(const company of pending){
         try{
-          const message=[`안녕하세요. ${company.business_name} 담당자님.`,body.trim()||'농금원 지원사업에 대한 만족도 조사에 참여해 주세요.',task.id==='survey'?link.trim():'','감사합니다.'].filter(Boolean).join('\n\n');
+          const message=[`안녕하세요. ${company.business_name} 담당자님.`,body.trim()||'농금원 지원사업에 대한 만족도 조사에 참여해 주세요.',task.id==='survey'?link.trim():'',task.id==='ir'&&company.ir_material_due_at?'자료 제출 마감 · '+koreaTimestamp(company.ir_material_due_at)+' (한국 시간)':'','감사합니다.'].filter(Boolean).join('\n\n');
           const title = subject.includes(task.subject) ? subject.trim() : `[농금원] ${task.subject} · ${subject.trim()}`.slice(0,300);
           const result=await onSend(company,{recipient:email(company),subject:title,body:message,freshNotice:true});
           setState(old=>({...old,[company.id]:{sent:true,at:result.sent_at}}));
