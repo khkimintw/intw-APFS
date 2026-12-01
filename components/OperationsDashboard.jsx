@@ -57,7 +57,7 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
         </div>;})}
       </section>
       <section className="ops-card"><header><h2>이번 주 마감</h2><small>D-day 순</small></header>
-        {deadlines.map(item=>{const d=dayGap(item.date,today);return <button type="button" className="ops-deadline" key={item.date+item.title} onClick={()=>onNavigate(item.section)}><span className={d<=2?'ops-date urgent':'ops-date'}>{d===0?'D-day':`D-${d}`}</span><div><b>{item.title}</b><small>{item.date} · {item.detail}</small></div></button>;})}
+        {deadlines.map(item=>{const d=dayGap(item.date,today);return <button type="button" className="ops-deadline" key={item.date+item.title} onClick={()=>onNavigate(item.section,item.date)}><span className={d<=2?'ops-date urgent':'ops-date'}>{d===0?'D-day':`D-${d}`}</span><div><b>{item.title}</b><small>{item.date} · {item.detail}</small></div></button>;})}
       </section>
     </div>
     <section className="ops-card ops-roster" id="operations-roster"><header><h2>경영체 현황</h2><div className="ops-roster-tools">

@@ -2,7 +2,7 @@
 import { OperationsDashboard, DeliveryHistory } from './OperationsDashboard';
 import CompanyQuickPreview from './CompanyQuickPreview';
 import BulkNotice from './BulkNotice';
-import { companyRegion, koreaDate, reportingWeek, within } from '../modules/operationsDashboard';
+import { companyIRDate, companyRegion, koreaDate, reportingWeek, within } from '../modules/operationsDashboard';
 import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, sendPseudoTestEmail } from '../modules/api';
@@ -375,7 +375,7 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
     <main className="workspace-main" id="workspace-content">{pseudoMode && <div className="pseudo-mode-banner" role="status"><span className="pseudo-mode-icon" aria-hidden="true">◇</span><div className="pseudo-mode-copy"><strong>가상 미리보기 · Pseudo {pseudoMode === 'admin' ? 'Admin' : 'User'}</strong><span>실제 운영 화면과 분리된 테스트 모드입니다. 가상 데이터 변경은 이 브라우저에만 저장되며, 이메일은 허용된 GIA·IIA 테스트 주소로 실제 발송됩니다.</span></div><div className="pseudo-mode-actions"><button type="button" onClick={() => { setPseudoMode(pseudoMode === 'admin' ? 'user' : 'admin'); setSection('overview'); }}>Pseudo {pseudoMode === 'admin' ? 'User' : 'Admin'}로 전환</button><button type="button" className="pseudo-exit" onClick={() => { setPseudoMode(null); setSection('overview'); }}>운영 화면으로 돌아가기</button></div></div>}<header className="topbar"><div className="crumb">업무공간 <span>/</span> {title}</div><div className="top-actions"><NotificationBell session={session} disabled={!!pseudoMode} refreshKey={notifyKey}/><button className="text-button" onClick={refresh} disabled={busy || mutationBusy}>새로고침</button><Pill>{roleLabels[profile.role]}</Pill><button className="text-button mobile-signout" onClick={onSignOut}>로그아웃</button></div></header><div className="mobile-nav"><Navigation section={section} setSection={setSection} admin={admin} pseudoImport={pseudoMode === 'user'} pendingUpload={pendingUpload} canAddCompany={canAddCompany}/></div><div className="page-content"><div className="page-heading"><div><span className="eyebrow">AGRI SUPPORT WORKSPACE</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'}</p></div><div className="ops-heading-actions">{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
       {error && <div className="alert error" role="alert">{error}<button onClick={() => setError('')}>닫기</button></div>}{toast && <div className="toast" role="status">✓ {toast}</div>}
       {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={ops}
-        loading={busy||sessionsBusy} sessionsError={sessionsError} onOpen={company=>{setPreviewId(company.id);setSection('companies');}} onNavigate={setSection} onMail={(task,targets)=>setBulk({task,targets})}/> :
+        loading={busy||sessionsBusy} sessionsError={sessionsError} onOpen={company=>{setPreviewId(company.id);setSection('companies');}} onNavigate={(section,date)=>{if(section==='ir'&&date)setIrMonth(date.slice(0,7));setSection(section);}} onMail={(task,targets)=>setBulk({task,targets})}/> :
         <section className="surface"><div className="section-head"><h2>내 배정 기업</h2><button className="text-button" onClick={()=>setSection('companies')}>전체 보기 →</button></div><CompanyTable rows={companies.slice(0,7)} peopleById={peopleById} onPick={pick} empty={!busy} ops={ops}/></section>)}
       {section==='delivery'&&admin&&<DeliveryHistory messages={ops.emails} companies={companies} error={ops.error} onRefresh={loadOperations}/>}
       {bulk&&admin&&<BulkNotice task={bulk.task} companies={bulk.targets} pseudo={!!pseudoMode} onSend={sendNotice} onClose={()=>{setBulk(null);loadOperations();}}/>}
@@ -481,7 +481,23 @@ function Navigation({section,setSection,admin,pseudoImport=false,canAddCompany=f
   });
 }
 function toLocalDateTime(value){if(!value)return '';const date=new Date(value);if(Number.isNaN(date.getTime()))return '';const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);return local.toISOString().slice(0,16);}
-function IRCalendarView({companies,month,onMonthChange,onPick}){const grouped=companies.filter(c=>c.status!=='포기'&&c.ir_scheduled_at).sort((a,b)=>new Date(a.ir_scheduled_at)-new Date(b.ir_scheduled_at));const inMonth=grouped.filter(c=>String(c.ir_scheduled_at).slice(0,7)===month);return <section className="surface ir-calendar"><div className="section-head"><div><h2>IR 일정 캘린더</h2><p>확정 상태와 예정 일시를 확인하고 기업 상세에서 변경합니다.</p></div><label>월 선택<input type="month" value={month} onChange={e=>onMonthChange(e.target.value)}/></label></div><div className="ir-calendar-grid">{inMonth.length?inMonth.map(company=><article className="ir-calendar-item" key={company.id}><time dateTime={company.ir_scheduled_at}>{new Date(company.ir_scheduled_at).toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short'})}</time><b>{company.business_name}</b><span>{company.assigned_consultant_id?'담당 배정됨':'담당 미배정'}</span><Pill tone={company.ir_confirmed?'green':'amber'}>{company.ir_confirmed?'IR 확정':'일정 예정'}</Pill><button type="button" className="text-button" onClick={()=>onPick(company)}>기업 상세 →</button></article>):<div className="empty-state">선택한 달에 등록된 IR 일정이 없습니다. 기업 상세에서 IR 예정 일시를 추가하세요.</div>}</div><p className="fine-print">표시는 저장된 일정만 사용합니다. 일정 최적화나 자동 경로 계산은 하지 않습니다.</p></section>;}
+function IRCalendarView({companies,month,onMonthChange,onPick}) {
+  const today=koreaDate();
+  const rows=companies.filter(company=>company.status!=='포기').map(company=>({company,date:companyIRDate(company,today)}))
+    .filter(({date})=>date.startsWith(month)).sort((a,b)=>a.date.localeCompare(b.date));
+  return <section className="surface ir-calendar">
+    <div className="section-head"><div><h2>IR 일정 캘린더</h2><p>등록된 발표일과 확정 일정을 확인합니다.</p></div>
+      <label>월 선택<input type="month" value={month} onChange={event=>onMonthChange(event.target.value)}/></label></div>
+    <div className="ir-calendar-grid">{rows.length ? rows.map(({company,date})=><article key={company.id} className="ir-calendar-item">
+      <time dateTime={company.ir_scheduled_at || date}>{company.ir_scheduled_at
+        ? new Date(company.ir_scheduled_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'})
+        : date}</time><b>{company.business_name}</b>
+      <span>{company.assigned_consultant_id?'담당 배정됨':'담당 미배정'}</span>
+      <Pill tone={company.ir_confirmed?'green':'amber'}>{company.ir_confirmed?'IR 확정':'확정 여부 확인'}</Pill>
+      <button type="button" className="text-button" onClick={()=>onPick(company)}>기업 상세 →</button>
+    </article>) : <div className="empty-state">선택한 달에 등록된 IR 일정이 없습니다.</div>}</div>
+  </section>;
+}
 function Fact({ label, value }) { return <div className="fact"><span>{label}</span><b>{value || '미기재'}</b></div>; }
 const statusTone = status => /완료|제출/.test(status || '') ? 'green' : /대기|미배정|미기재/.test(status || '') ? 'amber' : /진행|검토|작성/.test(status || '') ? 'blue' : '';
 const reportTone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
