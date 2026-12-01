@@ -3,7 +3,7 @@ import { AnalysisBatch, AssignmentBatch } from './CompanyBatchActions';
 import { readAnalysisRuns } from '../modules/api';
 import { OperationsDashboard, DeliveryHistory } from './OperationsDashboard';
 import IRCalendarView,{IRScheduleDialog} from './IRCalendarView';
-import { hasIR,inputInSeoul,timestampFromSeoul } from '../modules/irCalendar';
+import { hasIR,inputInSeoul,timestampFromSeoul,KIND_FIELD } from '../modules/irCalendar';
 import CompanyDetailOverview, { receivedSummary, useReceivedDocuments } from './CompanyDetailOverview';
 import CompanyQuickPreview from './CompanyQuickPreview';
 import BulkNotice from './BulkNotice';
@@ -70,6 +70,7 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
   const [busy, setBusy] = useState(true), [mutationBusy, setMutationBusy] = useState(false), [detailBusy, setDetailBusy] = useState(false);
   const [previewId,setPreviewId]=useState(null);
   const [irEditingId,setIrEditingId]=useState(null);
+  const [irRounds,setIrRounds]=useState([]),[roundsError,setRoundsError]=useState('');
   const [detailTab,setDetailTab]=useState('overview');
   const lastDetailTabs=useRef({});
   function selectDetailTab(tab,companyId=selected?.id){
@@ -466,6 +467,40 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
     setBulk({task:{id:'assign',subject:ASSIGN_NOTICE_SUBJECT,body:'농금원 투자 전 지원사업의 담당 컨설턴트가 배정되었습니다.\n담당 컨설턴트가 기업진단 일정 조율을 위해 곧 연락드릴 예정입니다.'},targets:list});
     setJustAssigned([]);
   }
+  const loadRounds=useCallback(async()=>{
+    if(!admin)return;
+    try{setIrRounds(await apiRequest(serviceSession,'/ir-events')||[]);setRoundsError('');}
+    catch{setIrRounds([]);setRoundsError('IR 회차 일정을 불러오지 못했습니다. 기업별 일정만 표시합니다.');}
+  },[admin,serviceSession]);
+  useEffect(()=>{if(section==='ir')loadRounds();},[section,loadRounds]);
+  async function moveIrEvent(event,date){
+    const at=timestampFromSeoul(`${date}T${event.time||'10:00'}`);
+    if(event.source==='round'){
+      const id=event.record.id;
+      setIrRounds(list=>list.map(item=>item.id===id?{...item,starts_at:at}:item));
+      const ok=await mutate(async()=>{await apiRequest(serviceSession,'/ir-events/'+id,{method:'PATCH',body:{starts_at:at}});},`${event.label} 일정을 옮겼습니다.`);
+      if(!ok)loadRounds();
+      return ok;
+    }
+    const company=event.record,field=KIND_FIELD[event.type];
+    setCompanies(list=>list.map(item=>item.id===company.id?{...item,[field]:at}:item));
+    const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{[field]:at}});},`${company.business_name} 일정을 옮겼습니다.`);
+    if(!ok)refresh();
+    return ok;
+  }
+  async function saveIrRound(id,payload){
+    const ok=await mutate(async()=>{await apiRequest(serviceSession,id?'/ir-events/'+id:'/ir-events',{method:id?'PATCH':'POST',body:payload});await loadRounds();},id?'IR 일정을 수정했습니다.':'IR 일정을 추가했습니다.');
+    return ok;
+  }
+  async function deleteIrRound(round){
+    return mutate(async()=>{await apiRequest(serviceSession,'/ir-events/'+round.id,{method:'DELETE'});await loadRounds();},'IR 일정을 삭제했습니다.');
+  }
+  async function setCompanyRound(company,round){
+    setCompanies(list=>list.map(item=>item.id===company.id?{...item,ir_round:round}:item));
+    const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{ir_round:round}});},round?`${company.business_name}을(를) ${round}회차에 연결했습니다.`:`${company.business_name}을(를) 회차에서 뺐습니다.`);
+    if(!ok)refresh();
+    return ok;
+  }
   async function abandonBatch(){
     const targets=batchCompanies.filter(c=>c.status!=='포기');
     if(!targets.length||!window.confirm(`선택한 ${targets.length}곳을 포기 처리할까요? IR 일정과 확정 상태도 해제됩니다.`))return;
@@ -603,8 +638,10 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
       })()}
       {section === 'detail' && !selected && <section className="surface empty-state">조회 가능한 경영체가 없습니다.</section>}
       {section === 'import' && (admin || pseudoMode === 'user') && <ImportPanel session={serviceSession} companies={companies} onDone={refresh}/>}
-      {section==='ir'&&admin&&<IRCalendarView companies={companies} month={irMonth} onMonthChange={setIrMonth} onPick={pick}
-        ops={dashboardOps} onRefresh={loadOperations} onMail={targets=>setBulk({task:{id:'ir',subject:'IR 발표자료 제출 안내',body:'IR 발표에 사용할 자료를 준비해 회신 부탁드립니다.'},targets})}/>}
+      {section==='ir'&&admin&&<IRCalendarView companies={companies} rounds={irRounds} roundsError={roundsError} month={irMonth} onMonthChange={setIrMonth} onPick={pick}
+        ops={dashboardOps} busy={mutationBusy} onRefresh={()=>{loadOperations();loadRounds();refresh();}}
+        onMoveEvent={moveIrEvent} onSaveRound={saveIrRound} onDeleteRound={deleteIrRound} onSetCompanyRound={setCompanyRound} onEditCompany={company=>setIrEditingId(company.id)}
+        onMail={targets=>setBulk({task:{id:'ir',subject:'IR 발표자료 제출 안내',body:'IR 발표에 사용할 자료를 준비해 회신 부탁드립니다.'},targets})}/>}
       {admin&&irEditingId&&(()=>{const company=companies.find(item=>item.id===irEditingId);if(!company)return null;
         return <IRScheduleDialog key={irEditingId} company={company} busy={mutationBusy} onClose={()=>setIrEditingId(null)}
           onSave={async patch=>{const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:patch});await refresh();},'IR 일정을 저장했습니다.');if(ok){setIrEditingId(null);loadOperations();}return ok;}}/>;})()}

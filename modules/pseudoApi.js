@@ -41,6 +41,16 @@ export function pseudoRequest(session,path,options={}){
  else if(path.startsWith('/sessions/')&&method==='PATCH'){const session=d.sessions.find(s=>s.id===path.split('/')[2]);if(d.companies.find(c=>c.id===session?.company_id)?.status==='포기')throw Error('포기 처리된 기업의 회차는 수정할 수 없습니다.');const i=(s=>s.id===path.split('/')[2]);if(i<0)throw Error('회차를 찾을 수 없습니다.');d.sessions[i]={...d.sessions[i],...body};out=d.sessions[i];localStorage.setItem(KEY,JSON.stringify(d))}
  else if(path.startsWith('/sessions/')&&method==='DELETE'){if(!admin)throw Error('Pseudo User는 삭제 권한이 없습니다.');d.sessions=d.sessions.filter(s=>s.id!==path.split('/')[2]);localStorage.setItem(KEY,JSON.stringify(d));out={deleted:true}}
  else if(path.startsWith('/profiles/')&&method==='PATCH'){if(!admin)throw Error('가상 관리자만 계정 설정을 바꿀 수 있습니다.');const p=d.profiles.find(x=>x.id===path.split('/')[2]);if(!p)throw Error('가상 계정을 찾을 수 없습니다.');Object.assign(p,body);localStorage.setItem(KEY,JSON.stringify(d));out=p}
+ else if(path.startsWith('/ir-events')){
+  if(!admin)throw Error('가상 관리자만 IR 일정을 관리할 수 있습니다.');
+  if(!Array.isArray(d.irEvents))d.irEvents=[];
+  const eid=path.split('/')[2];
+  if(!eid&&method==='GET')out=[...d.irEvents].sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
+  else if(!eid&&method==='POST'){out={id:uid('ir'),round_number:null,title:null,note:null,...body,created_at:new Date().toISOString()};d.irEvents.push(out);}
+  else{const e=d.irEvents.find(x=>x.id===eid);if(!e)throw Error('IR 일정을 찾을 수 없습니다.');
+   if(method==='DELETE'){d.irEvents=d.irEvents.filter(x=>x.id!==eid);out={id:eid};}else{Object.assign(e,body,{updated_at:new Date().toISOString()});out=e;}}
+  if(method!=='GET')localStorage.setItem(KEY,JSON.stringify(d));
+ }
  else out=[];
  return options.includeMeta?{data:out,capabilities:{audit:true}}:out
 }

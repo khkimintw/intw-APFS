@@ -410,3 +410,71 @@ body{background:var(--fg-bg)}
 .bulk-notice fieldset input,.bulk-notice fieldset textarea{width:100%;box-sizing:border-box}.bulk-notice fieldset textarea{min-height:110px;resize:vertical;line-height:1.55}
 .bulk-notice .primary{background:#2c6856;border-color:#2c6856;color:#fff}
 .edit-modal.bulk-notice .modal-actions .primary{background:#2c6856;border-color:#2c6856;color:#fff}
+
+/* IR 캘린더 (회차·드래그) */
+.irc{--irc-green:#2c6856;--irc-line:#e3ebe6;display:grid;gap:14px}
+.irc-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.irc-head h2{margin:0;display:flex;align-items:center;gap:8px;font-size:22px;letter-spacing:-.02em}.irc-head p{margin:4px 0 0;color:#6b7c86;font-size:13px}
+.irc-head-actions{display:flex;gap:7px}
+.irc .primary{background:var(--irc-green);border-color:var(--irc-green);color:#fff}
+.irc-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.irc-card{background:#fff;border:1px solid var(--irc-line);border-radius:18px;padding:20px 22px;box-shadow:0 1px 2px #1726360a}
+.irc-card h3{margin:0;font-size:16px;letter-spacing:-.01em;color:#1c2836}
+.irc-cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.irc-cal-head h3{font-size:20px}
+.irc-nav{display:flex;gap:4px}.irc-nav button{min-height:32px;padding:0 11px;border:1px solid var(--irc-line);border-radius:8px;background:#fff;color:#4a5d6a;font-weight:650}
+.irc-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#6b7c86;margin-bottom:12px}.irc-legend span{display:inline-flex;align-items:center;gap:5px}
+.irc-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:#9aaab0}
+.irc-dot.presentation{background:#2c6856}.irc-dot.deadline{background:#e8640c}.irc-dot.rehearsal{background:#7a5bc7}.irc-dot.meeting{background:#2f6fcf}
+.irc-weekdays,.irc-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.irc-weekdays span{text-align:center;font-size:12px;font-weight:700;color:#6b7c86;padding:4px 0 8px}.irc-weekdays .sun{color:#d23c3c}.irc-weekdays .sat{color:#2f6fcf}
+.irc-day{min-height:112px;border:1px solid var(--irc-line);border-radius:10px;padding:8px 6px 6px;display:flex;flex-direction:column;gap:4px;min-width:0;background:#fff;transition:background .12s,border-color .12s}
+.irc-day.empty{border-color:transparent;background:transparent}
+.irc-day.today{background:#e6f2ec;border-color:#cfe5d9}.irc-day.today .irc-date{color:var(--irc-green);font-weight:800}
+.irc-day.drop{background:#eef7f2;border:1.5px dashed var(--irc-green)}
+.irc-date{font-size:13px;font-weight:650;color:#33475a;padding-left:4px;margin-bottom:2px}
+.irc-event{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-width:0;padding:4px 8px;border:0;border-radius:999px;text-align:left;cursor:grab;font-size:11px;line-height:1.3}
+.irc-event b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:750;color:inherit}
+.irc-event small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8;font-size:10px}
+.irc-event.single{border-radius:8px}
+.irc-event.presentation{background:#e4f1e9;color:#225e4d}.irc-event.deadline{background:#fdebdc;color:#c2530a}.irc-event.rehearsal{background:#efe9fb;color:#5b3fa0}.irc-event.meeting{background:#e6effb;color:#2c5b96}
+.irc-event.on{box-shadow:0 0 0 2px currentColor inset}.irc-event.dragging{opacity:.4}.irc-event:active{cursor:grabbing}
+.irc-more{border:0;background:none;color:#6b7c86;font-size:10.5px;text-align:left;padding:0 6px}
+.irc-hint{margin:10px 0 0;font-size:11px;color:#8a99a1}
+.irc-side{display:grid;gap:16px}
+.irc-month-list ul{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:2px}
+.irc-month-list li button{display:grid;grid-template-columns:auto 44px 1fr;align-items:center;gap:10px;width:100%;padding:9px 8px;border:0;border-radius:9px;background:none;text-align:left;font-size:13px;color:#33475a}
+.irc-month-list li button:hover,.irc-month-list li button.on{background:#f2f7f4}.irc-month-list small{color:#8a99a1}
+.irc-picks-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.irc-picks-head .batch-segment{margin:0}
+.irc-count{display:inline-block;margin-left:4px;padding:2px 8px;border-radius:999px;background:#e5eefb;color:#2c5b96;font-size:12px}
+.irc-bulk{width:100%;margin-top:12px}
+.irc-pick-list{display:grid;gap:10px;margin-top:14px}
+.irc-pick{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border:1px solid var(--irc-line);border-radius:14px;background:#f8fbf9}
+.irc-pick>div{display:grid;gap:4px;min-width:0}.irc-pick small{font-size:12px;color:#2c6856}.irc-pick small.direct{color:#b0700c}
+.irc-member-name{border:0;background:none;padding:0;text-align:left;font-weight:750;font-size:14px;color:#1c2836;cursor:pointer}.irc-member-name:hover{text-decoration:underline}
+.irc-status{flex:none;min-width:84px;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid #cfdcd4;background:#fff;color:#33475a;font-weight:750;font-size:13px;display:inline-grid;place-items:center}
+.irc-status.missing{background:var(--irc-green);border-color:var(--irc-green);color:#fff}.irc-status.late{background:#b4402f;border-color:#b4402f}
+.irc-panel{border-color:#cfe2d7;box-shadow:0 6px 18px #2c68561a}
+.irc-panel>header{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}.irc-panel>header .irc-dot{margin-top:6px;width:11px;height:11px}
+.irc-panel>header small{font-size:11px;font-weight:750;color:#6b7c86}.irc-panel>header h3{font-size:18px;margin-top:2px}
+.irc-when{margin:14px 0 0;display:grid;gap:8px}.irc-when div{display:grid;grid-template-columns:64px 1fr;gap:8px;font-size:13px}.irc-when dt{color:#8a99a1}.irc-when dd{margin:0;color:#263747;font-weight:600}.irc-note{white-space:pre-wrap;font-weight:500!important}
+.irc-panel-actions{display:flex;gap:6px;margin-top:14px}.irc-panel-actions .danger-text{color:#b4402f}
+.irc-members{margin-top:16px;padding-top:14px;border-top:1px solid var(--irc-line);display:grid;gap:8px}
+.irc-members-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.irc-member{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:#f6faf8}
+.irc-member .irc-member-name{font-size:13px}
+.irc-remove{border:0;background:none;color:#8a99a1;font-size:16px;line-height:1;padding:0 2px}
+.irc-add-member{display:flex;gap:6px}.irc-add-member select{flex:1;min-width:0}
+.ir-chip.round{color:#2c5b96;background:#e5eefb}.ir-chip.pending{color:#526378;background:#edf2ef}.ir-chip.unknown{color:#6b7c86;background:#f0f3f2}
+.irc-kind-pick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.irc-kind-pick button{border-radius:999px;padding:6px 12px;border:1px solid var(--irc-line,#e3ebe6);background:#fff;font-weight:700;font-size:12px}
+.irc-kind-pick button[aria-checked=true].presentation{background:#e4f1e9;color:#225e4d;border-color:#9cc8b1}.irc-kind-pick button[aria-checked=true].deadline{background:#fdebdc;color:#c2530a;border-color:#f2b78d}
+.irc-kind-pick button[aria-checked=true].rehearsal{background:#efe9fb;color:#5b3fa0;border-color:#c7b6ee}.irc-kind-pick button[aria-checked=true].meeting{background:#e6effb;color:#2c5b96;border-color:#a9c3ea}
+.irc-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.irc-form label{display:grid;gap:5px;font-weight:700;font-size:12px;color:#263747}.irc-form .wide{grid-column:1/-1}
+.irc-form input,.irc-form textarea{width:100%;box-sizing:border-box}
+.irc-round-input{display:flex;align-items:center;gap:6px;font-weight:600}.irc-round-input input{width:90px!important}
+.irc-preview{font-size:12px;color:#6b7c86;margin:12px 0 0}
+.irc-dialog .primary{background:#2c6856;border-color:#2c6856;color:#fff}
+.ir-round-field{display:grid;gap:5px;font-weight:700;font-size:12px;margin-top:12px}
+@media(max-width:1180px){.irc-grid{grid-template-columns:1fr}.irc-side{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
+@media(max-width:700px){.irc-days,.irc-weekdays{gap:3px}.irc-day{min-height:78px;padding:5px 3px}.irc-event{padding:3px 5px;font-size:10px}.irc-event small{display:none}.irc-card{padding:14px}}
+.irc-event:not(.single) b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all}.irc-event:not(.single){border-radius:10px}
