@@ -20,9 +20,13 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
   const days = new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).getUTCDate();
   const eligible = new Map(companies.filter(c => c.status !== '포기' && (!c.program_year || String(c.program_year) === today.slice(0,4))).map(c=>[c.id,c]));
   const completed = kind => sessions.filter(s => eligible.has(s.company_id) && s.kind === kind && s.report_status === '제출 완료');
-  const irDates = [...new Set(rows.filter(x=>eligible.has(x.company.id)&&x.company.ir_confirmed&&x.irDate).map(x=>x.irDate))].sort();
+  const dates = new Map();
+  for (const row of rows) {
+    if (eligible.has(row.company.id) && row.irDate) dates.set(row.irDate, dates.get(row.irDate) || Boolean(row.company.ir_confirmed));
+  }
+  const irDates = [...dates.keys()].sort();
   const next = irDates.find(date=>date>=today);
-  const deadlines = [...irDates.filter(date=>date>=today&&date<=friday).map(date=>({date,title:'사업설명회 (IR)',detail:'확정 발표 일정',section:'ir'})),
+  const deadlines = [...irDates.filter(date=>date>=today&&date<=friday).map(date=>({date,title:'사업설명회 (IR)',detail:dates.get(date)?'확정 발표 일정':'등록된 발표일 · 확정 여부 확인',section:'ir'})),
     {date:friday,title:'주간 관리일지',detail:'금요일 저녁 · 농금원 주간 보고',section:'settlement'}].sort((a,b)=>a.date.localeCompare(b.date));
   const metrics = [{label:'기업진단',kind:'diagnosis',target:90,monthly:6},{label:'맞춤형 컨설팅',kind:'consulting',target:330,monthly:30},
     {label:'사업설명회 (IR)',target:15}];
@@ -41,7 +45,7 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
         <strong>{loading || sessionsError ? '—' : count}<small> / {item.target}{item.kind?'건':'회'}</small></strong>
         <progress className={pace<0?'ops-amber':'ops-green'} max="100" value={Math.min(pct,100)} aria-label={item.label+' 목표 진행률'}/>
         <p>{item.kind ? <>이번 달 목표 {item.monthly}건 · <b className={pace<0?'ops-amber':'ops-green'}>{loading || sessionsError?'집계 중':pace===0?'계획대로':pace>0?`+${pace}건 앞섬`:`${Math.abs(pace)}건 뒤처짐`}</b></> :
-          <>경과한 확정 발표일 기준 · 다음 IR {next || '미정'}</>}</p></article>;
+          <>경과한 발표일 기준 · 다음 IR {next || '미정'}</>}</p></article>;
     })}</div>
     <div className="ops-columns">
       <section className="ops-card"><header><h2>지금 처리할 것</h2><small>보기를 눌러 해당 경영체 확인</small></header>

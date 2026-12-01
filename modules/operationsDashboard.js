@@ -10,14 +10,22 @@ export function reportingWeek(today) {
 }
 export const within = (date, start, end) => Boolean(date && date >= start && date <= end);
 export const koreaTimestamp = value => value ? new Date(value).toLocaleString('ko-KR',{timeZone:SEOUL,hour12:false}) : '—';
-export function intakeDate(company, today) {
-  const raw = String(company.intake_date || '').trim();
+function calendarDate(value, defaultYear) {
+  const raw = String(value || '').trim();
   const full = raw.match(/^(20\d{2})[-./년]\s*(\d{1,2})[-./월]\s*(\d{1,2})/);
   const short = raw.match(/^(\d{1,2})\s*[./월]\s*(\d{1,2})/);
   if (!full && !short) return '';
-  const [, year, month, day] = full || [null, company.program_year || today.slice(0,4), ...short.slice(1)];
+  const [, year, month, day] = full || [null, defaultYear, ...short.slice(1)];
   const date = `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
   return Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10) === date ? date : '';
+}
+export const intakeDate = (company, today) => calendarDate(company.intake_date, company.program_year || today.slice(0,4));
+export function companyIRDate(company, today) {
+  if (company.ir_scheduled_at) {
+    const scheduled = new Date(company.ir_scheduled_at);
+    if (Number.isFinite(scheduled.getTime())) return koreaDate(scheduled);
+  }
+  return calendarDate(company.presentation_date, company.program_year || today.slice(0,4));
 }
 const REGIONS = [
   ['수도권', /^(서울|경기|인천)/], ['충청권', /^(충청|충남|충북|대전|세종)/],
@@ -51,7 +59,7 @@ export function dashboardRows(companies, sessions, ops, today) {
   const mailed = new Set(ops.surveySentIds || ops.emails.filter(item => item.status === 'sent' && /만족도 조사/.test(item.subject)).map(item => item.company_id));
   return companies.map(company => {
     const tasks = [], rounds = own.get(company.id) || [];
-    const irDate = company.ir_scheduled_at ? koreaDate(new Date(company.ir_scheduled_at)) : '';
+    const irDate = companyIRDate(company,today);
     const due = irDate && company.ir_confirmed ? dayGap(irDate,today) : Infinity;
     const finished = /완료|종료/.test(company.status || '');
     if (company.status !== '포기') {
