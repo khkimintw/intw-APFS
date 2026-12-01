@@ -15,6 +15,9 @@ export function pseudoRequest(session,path,options={}){
  let out;const cp=path.match(/^\/companies\/([^/?]+)(?:\/(sessions|emails))?/);
  if(path==='/me')out={id:admin?'p-admin':'p-user',role:admin?'admin':'user',user_kind:admin?'client':'consultant',display_name:admin?'가상 관리자':'가상 컨설턴트',approved:true,active:true};
  else if(path==='/companies'&&method==='GET')out=d.companies.filter(c=>admin||own(c));
+ else if(path==='/delivery-history'&&method==='GET')out=admin?[...d.emails].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))):[];
+ else if(path==='/pseudo-ai-runs'&&method==='GET')out=d.aiRuns||[];
+ else if(path==='/pseudo-ai-runs'&&method==='POST'){d.aiRuns=[body,...(d.aiRuns||[]).filter(run=>run.id!==body.id)].sort((a,b)=>b.started_at.localeCompare(a.started_at));localStorage.setItem(KEY,JSON.stringify(d));out=body;}
  else if(path==='/profiles'&&method==='GET')out=admin?d.profiles:[];
  else if(path==='/sessions'&&method==='GET')out=d.sessions.filter(s=>admin||own(d.companies.find(c=>c.id===s.company_id)));
  else if(path==='/companies/import-history'&&method==='GET')out=admin?d.batches:[];

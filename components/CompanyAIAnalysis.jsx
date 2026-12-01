@@ -40,14 +40,27 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
     setLoading(true);try{const files=await (pseudo ? listPseudoFiles(session, company.id) : listCompanyDocuments(company.id));setDocuments(files);setSelected(items=>items.filter(id=>files.some(file=>(file.path||file.id)===id)));}catch(e){setMessage(e.message);}finally{setLoading(false);}
   },[company?.id,pseudo,session?.user?.id]);
   useEffect(()=>{refresh();const onDocumentsUpdated=event=>{if(event.detail?.companyId===company?.id)refresh();};window.addEventListener('apfs-company-documents-updated',onDocumentsUpdated);return()=>window.removeEventListener('apfs-company-documents-updated',onDocumentsUpdated);},[refresh,company?.id]);
+  useEffect(() => {
+    if (!permitted) return;
+    let active = true;
+    const saved = pseudo ? apiRequest(session,'/pseudo-ai-runs').then(runs=>runs.find(run=>run.company_id===company.id&&run.status==='completed')?.report) :
+      apiRequest(session,'/companies/'+encodeURIComponent(company.id)+'/ai-analysis');
+    saved.then(value=>{
+      if (active && value) setReport(previous=>previous || value);
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[company.id,permitted,pseudo,session]);
   function toggle(path){setSelected(items=>items.includes(path)?items.filter(item=>item!==path):items.concat(path).slice(-5));setReport(null);}
   async function analyze(){
     if(!permitted||!selected.length||running||company?.status==='포기')return;
     setReport(null);
+    const run = pseudo ? {id:crypto.randomUUID(),company_id:company.id,status:'running',started_at:new Date().toISOString()} : null;
+    const logRun = (status, extra={}) => run ? apiRequest(session,'/pseudo-ai-runs',{method:'POST',body:{...run,status,...extra}}).catch(()=>{}) : Promise.resolve();
     setRunning(true);setMessage('선택한 자료를 안전하게 읽고 분석 요청을 준비합니다.');
     try{
       let result;
       if (pseudo) {
+        await logRun('running');
         const files = await Promise.all(selected.map(id => readPseudoFile(session, company.id, id)));
         if (files.reduce((total, file) => total + file.size, 0) > PSEUDO_ANALYSIS_MAX_BYTES) {
           throw new Error('Pseudo 분석 자료는 합계 4MB 이하로 선택하세요.');
@@ -62,9 +75,10 @@ export default function CompanyAIAnalysis({ company, session, profile }) {
           method: 'POST', body: { paths: selected },
         });
       }
+      await logRun('completed',{finished_at:new Date().toISOString(),report:result});
       setReport(result);
       setMessage('분석 참고 보고서를 만들었습니다. 근거와 점수는 사람이 검토해 주세요.');
-    }catch(e){setMessage(e.message||'분석을 완료하지 못했습니다.');}
+    }catch(e){await logRun('failed',{finished_at:new Date().toISOString()});setMessage(e.message||'분석을 완료하지 못했습니다.');}
     finally{setRunning(false);}
   }
   const safeBase=String(company.business_name||'company').replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
