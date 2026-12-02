@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { AIRunInline, isActiveRun, estimateMs } from './AIProgress';
 import { aiLabel, dashboardRows, dayGap, koreaDate, koreaTimestamp, reportingWeek, TASKS } from '../modules/operationsDashboard';
 
 export function aiStatus(ops, id) {
@@ -61,13 +62,13 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
       </section>
     </div>
     <section className="ops-card ops-roster" id="operations-roster"><header><h2>경영체 현황</h2><div className="ops-roster-tools">
-      {[['all',`전체 ${rows.length}`],['week','이번 주 일정'],['unassigned','미배정']].map(([id,label])=><button type="button" className={filter===id?'selected':''} aria-pressed={filter===id} key={id} onClick={()=>{setFilter(id);setLimit(10);}}>{label}</button>)}
-      {filter!=='all' && filter!=='week' && filter!=='unassigned' && <span>{TASKS.find(t=>t.id===filter)?.label}</span>}
+      <div className="seg" role="group" aria-label="경영체 필터">{[['all',`전체 ${rows.length}`],['week','이번 주 일정'],['unassigned','미배정']].map(([id,label])=><button type="button" className={filter===id?'selected':''} aria-pressed={filter===id} key={id} onClick={()=>{setFilter(id);setLimit(10);}}>{label}</button>)}</div>
+      {filter!=='all' && filter!=='week' && filter!=='unassigned' && <span className="ops-filter-tag">{TASKS.find(t=>t.id===filter)?.label}<button type="button" aria-label="필터 해제" onClick={()=>setFilter('all')}>×</button></span>}
       <select aria-label="컨설턴트" value={person} onChange={e=>{setPerson(e.target.value);setLimit(10);}}><option value="">컨설턴트 전체</option>{Object.values(peopleById).filter(p=>p.user_kind==='consultant').map(p=><option value={p.id} key={p.id}>{p.display_name || '업무 계정'}</option>)}</select>
       <select aria-label="권역" value={region} onChange={e=>{setRegion(e.target.value);setLimit(10);}}><option value="">권역 전체</option>{[...new Set(rows.map(r=>r.region))].sort().map(name=><option key={name}>{name}</option>)}</select>
       <input type="search" aria-label="기업명 또는 권역 검색" placeholder="기업명 · 권역 검색" value={query} onChange={e=>{setQuery(e.target.value);setLimit(10);}}/>
     </div></header><div className="table-wrap"><table><thead><tr>{['기업명','권역','단계','담당 컨설턴트','다음 할 일','접수일 (경과일)','AI 보고서'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
-      {visible.slice(0,limit).map(({company,region,nextTask,elapsed})=><tr key={company.id}><td><button className="text-button" onClick={()=>onOpen(company)}>{company.business_name} ›</button></td><td>{region}</td><td>{company.status || '미기재'}</td><td>{peopleById[company.assigned_consultant_id]?.display_name || (company.assigned_consultant_id?'배정됨':'미배정')}</td><td>{TASKS.find(t=>t.id===nextTask)?.label||'—'}</td><td>{company.intake_date||'—'}{elapsed>=0&&elapsed!=null?` · ${elapsed}일 경과`:''}</td><td>{ops.aiReady?aiStatus(ops,company.id):'확인 중'}</td></tr>)}
+      {visible.slice(0,limit).map(({company,region,nextTask,elapsed})=><tr key={company.id}><td><button className="text-button" onClick={()=>onOpen(company)}>{company.business_name} ›</button></td><td>{region}</td><td>{company.status || '미기재'}</td><td>{peopleById[company.assigned_consultant_id]?.display_name || (company.assigned_consultant_id?'배정됨':'미배정')}</td><td>{TASKS.find(t=>t.id===nextTask)?.label||'—'}</td><td>{company.intake_date||'—'}{elapsed>=0&&elapsed!=null?` · ${elapsed}일 경과`:''}</td><td>{(()=>{const run=ops.aiRuns.find(item=>item.company_id===company.id);return isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={()=>onOpen(company)}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:ops.aiReady?aiStatus(ops,company.id):'확인 중';})()}</td></tr>)}
       {!visible.length&&<tr><td colSpan="7" className="empty-state">해당 경영체가 없습니다.</td></tr>}</tbody></table></div>
       <footer><span>{Math.min(limit,visible.length)} / {visible.length}개</span>{visible.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+20)}>더 보기</button>}</footer></section>
   </div>;

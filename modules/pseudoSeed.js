@@ -1,0 +1,207 @@
+// Pseudo(가상 미리보기) 전용 예시 데이터. 실제 DB와 무관하며 브라우저 localStorage/IndexedDB에만 저장된다.
+// 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
+import { ASSESSMENT_RUBRIC } from './assessmentWeights';
+
+export const PSEUDO_SEED_VERSION = 5;
+const DAY = 86400000;
+const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
+const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
+// 오늘 기준 n번째 다가오는 목요일(0 = 이번 주 목요일 또는 오늘 이후 첫 목요일)
+function thursday(n) {
+  const today = new Date(kst(0) + 'T00:00:00Z').getUTCDay();
+  const first = (4 - today + 7) % 7 || 7;
+  return first + n * 7;
+}
+
+const C = (id, name, extra) => ({
+  id, business_name: name, program_year: 2026, ir_direct: false, source_payload: {},
+  created_at: new Date(Date.now() - 20 * DAY).toISOString(), ...extra,
+});
+
+export function makePseudoSeed() {
+  const now = new Date().toISOString();
+  const r17 = thursday(2), r18 = thursday(6);
+  const companies = [
+    // ── 가상 컨설턴트(p-user) 담당 ──
+    C('p-company-1', '샘플농업회사법인 들녘', { business_registration_number: '000-00-00001', founded_year: '2021', theme: '스마트농업', status: '컨설팅 진행', intake_date: kst(-51), assigned_consultant_id: 'p-user', address: '세종특별자치시 도움5로 20', address_verification: '확인 완료', representative_name: '김들녘', representative_phone: '010-0000-0001', representative_email: 'sample1@example.invalid', business_summary: '스마트 온실 기반 엽채류 생산 · 학교급식 납품', notes: '시설 확장 계획 확인 필요', intween_notes: '2차 컨설팅에서 재무계획 보완', source_payload: { '특이사항': '시설 확장 계획 확인 필요', '초기 사전 진단(유선 상담)': '완료' } }),
+    C('p-company-2', '가상농업회사법인 새봄', { business_registration_number: '000-00-00002', founded_year: '2019', theme: '농식품', status: '진단 대기', intake_date: kst(-48), assigned_consultant_id: 'p-user', ir_direct: true, ir_confirmed: true, ir_round: 17, reapplicant: '재도전', address: '대전광역시 서구 둔산로 100', address_verification: '확인 필요', representative_name: '박새봄', representative_email: 'sample2@example.invalid', business_summary: '발효 곡물 음료 제조 · 온라인 D2C', notes: 'IR 자료 보완 요청', intween_notes: 'IR 직행 · 17회차 발표', source_payload: { '재도전': '예', '초기 사전 진단(유선 상담)': '완료' } }),
+    C('p-company-u3', '푸른들스마트팜', { business_registration_number: '000-00-00011', founded_year: '2020', theme: '스마트농업', status: '컨설팅 진행', intake_date: kst(-40), assigned_consultant_id: 'p-user', ir_confirmed: true, ir_round: 17, address: '충청남도 논산시 연무읍 안심로 12', address_verification: '확인 완료', representative_name: '이푸름', representative_email: 'sample3@example.invalid', business_summary: '토마토 수직농장 · 환경제어 솔루션 판매', notes: '17회차 IR 자료 제출 완료', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
+    C('p-company-u4', '해담버섯농원', { business_registration_number: '000-00-00012', founded_year: '2018', theme: '농산물 생산', status: '진단 대기', intake_date: kst(-9), assigned_consultant_id: 'p-user', address: '충청북도 음성군 금왕읍 무극로 300', representative_name: '최해담', representative_email: 'sample4@example.invalid', business_summary: '표고버섯 배지 생산 · 가공품 개발', notes: '이번 주 현장 진단 예정', source_payload: {} }),
+    C('p-company-u5', '다온곡물가공', { business_registration_number: '000-00-00013', founded_year: '2016', theme: '농식품 가공', status: '보고서 검토', intake_date: kst(-75), assigned_consultant_id: 'p-user', address: '전라북도 김제시 요촌동 45', address_verification: '확인 완료', representative_name: '정다온', representative_email: 'sample5@example.invalid', business_summary: '쌀가루·글루텐프리 베이킹 믹스 제조', notes: '3회차 보고서 검토 중', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
+    C('p-company-u6', '은하수양봉', { business_registration_number: '000-00-00014', founded_year: '2015', theme: '축산', status: '완료', intake_date: kst(-110), assigned_consultant_id: 'p-user', ir_confirmed: true, ir_round: 16, address: '충청남도 공주시 우성면 연미산로 8', representative_name: '한은하', representative_email: 'sample6@example.invalid', business_summary: '천연 벌꿀·프로폴리스 브랜드', notes: '16회차 IR 발표 완료', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
+    C('p-company-gia-email', 'GIA 테스트 경영체', { business_registration_number: '000-00-00004', founded_year: '2023', theme: '가상 이메일 테스트', status: '컨설팅 진행', intake_date: kst(-13), assigned_consultant_id: 'p-user', representative_name: 'GIA', representative_email: 'khkim.intw@gmail.com', contact_name: 'GIA', contact_email: 'khkim.intw@gmail.com', notes: '이메일 발송 UI 확인용 가상 데이터', intween_notes: 'Pseudo 테스트 전용', source_payload: {} }),
+    C('p-company-iia-email', 'IIA 테스트 경영체', { business_registration_number: '000-00-00005', founded_year: '2022', theme: '가상 이메일 테스트', status: '컨설팅 진행', intake_date: kst(-13), assigned_consultant_id: 'p-user', representative_name: 'IIA', representative_email: 'kh.kim@intw.co.kr', contact_name: 'IIA', contact_email: 'kh.kim@intw.co.kr', notes: '이메일 발송 UI 확인용 가상 데이터', intween_notes: 'Pseudo 테스트 전용', source_payload: {} }),
+    // ── 다른 가상 담당자(p-other) 담당: Pseudo User에게는 보이지 않음 ──
+    C('p-company-3', '예시영농조합법인 한결', { business_registration_number: '000-00-00003', founded_year: '2017', theme: '일반', status: '포기', intake_date: kst(-65), assigned_consultant_id: 'p-other', address: '충청북도 청주시 상당로 1', notes: '대표 사정으로 포기', source_payload: {} }),
+    C('p-company-o2', '바다향수산식품', { business_registration_number: '000-00-00021', founded_year: '2019', theme: '수산 가공', status: '컨설팅 진행', intake_date: kst(-44), assigned_consultant_id: 'p-other', ir_confirmed: true, ir_round: 18, address: '전라남도 완도군 완도읍 해변공원로 5', representative_name: '오바다', representative_email: 'sample21@example.invalid', business_summary: '전복 가공 간편식 · 수출', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
+    C('p-company-o3', '산들약초협동조합', { business_registration_number: '000-00-00022', founded_year: '2014', theme: '특용작물', status: '진단 대기', intake_date: kst(-12), assigned_consultant_id: 'p-other', address: '경상북도 영주시 풍기읍 인삼로 20', representative_name: '서산들', representative_email: 'sample22@example.invalid', business_summary: '약초 원료 · 건강기능식품 OEM', source_payload: {} }),
+    C('p-company-o4', '그린팜로보틱스', { business_registration_number: '000-00-00023', founded_year: '2022', theme: '농업 로봇', status: '컨설팅 진행', intake_date: kst(-38), assigned_consultant_id: 'p-other', ir_direct: true, ir_confirmed: true, ir_round: 17, address: '경기도 이천시 부발읍 경충대로 100', representative_name: '윤그린', representative_email: 'sample23@example.invalid', business_summary: '시설원예 자율주행 방제 로봇', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
+    C('p-company-o5', '한울김치', { business_registration_number: '000-00-00024', founded_year: '2012', theme: '농식품', status: '완료', intake_date: kst(-120), assigned_consultant_id: 'p-other', address: '광주광역시 남구 효덕로 50', representative_name: '임한울', representative_email: 'sample24@example.invalid', business_summary: '저염 김치 · 급식 납품', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
+    // ── 미배정(배정 관리에서 일괄 배정 체험) ──
+    C('p-company-n1', '청년딸기농장', { business_registration_number: '000-00-00031', founded_year: '2023', theme: '스마트농업', status: '배정 대기', intake_date: kst(-3), assigned_consultant_id: null, address: '경상남도 진주시 대곡면 딸기로 7', representative_name: '강청년', representative_email: 'sample31@example.invalid', business_summary: '고설 딸기 재배 · 체험농장', created_at: new Date(Date.now() - 2 * 3600000).toISOString(), source_payload: {} }),
+    C('p-company-n2', '솔바람한우', { business_registration_number: '000-00-00032', founded_year: '2017', theme: '축산', status: '배정 대기', intake_date: kst(-4), assigned_consultant_id: null, address: '강원특별자치도 횡성군 횡성읍 한우로 1', representative_name: '조솔', representative_email: 'sample32@example.invalid', business_summary: '한우 정육 · 가정간편식', source_payload: {} }),
+    C('p-company-n3', '미래곤충바이오', { business_registration_number: '000-00-00033', founded_year: '2021', theme: '곤충 산업', status: '배정 대기', intake_date: kst(-6), assigned_consultant_id: null, address: '전라남도 나주시 빛가람로 60', representative_name: '문미래', representative_email: 'sample33@example.invalid', business_summary: '동애등에 단백질 사료', source_payload: {} }),
+    C('p-company-n4', '들꽃차공방', { business_registration_number: '000-00-00034', founded_year: '2020', theme: '농식품', status: '배정 대기', intake_date: kst(-2), assigned_consultant_id: null, ir_direct: true, address: '제주특별자치도 서귀포시 중문관광로 10', representative_name: '고들꽃', representative_email: 'sample34@example.invalid', business_summary: '제주 야생화 블렌딩 차', source_payload: {} }),
+    C('p-company-n5', '하늘정원유기농', { business_registration_number: '000-00-00035', founded_year: '2019', theme: '유기농', status: '배정 대기', intake_date: kst(-1), assigned_consultant_id: null, address: '충청남도 홍성군 홍동면 문당길 3', representative_name: '신하늘', representative_email: 'sample35@example.invalid', business_summary: '유기농 쌈채소 꾸러미', source_payload: {} }),
+  ];
+  const roundDates = { 16: { ir_scheduled_at: at(-13, '14:00') }, 17: { ir_material_due_at: at(r17 - 9, '18:00'), ir_rehearsal_at: at(r17 - 3, '15:00'), ir_scheduled_at: at(r17, '14:00') }, 18: { ir_material_due_at: at(r18 - 10, '18:00'), ir_scheduled_at: at(r18, '00:00') } };
+  for (const company of companies) if (company.ir_round && roundDates[company.ir_round]) Object.assign(company, roundDates[company.ir_round]);
+  const S = (id, company_id, kind, round_number, offset, report_status, extra = {}) => ({
+    id, company_id, kind, round_number, scheduled_on: offset === null ? null : kst(offset), scheduled_time: offset === null ? null : (extra.time || '10:00'),
+    appointment_confirmed: offset !== null, remote: false, report_status, report_note: extra.note || '', created_at: now, ...extra,
+  });
+  const sessions = [
+    S('p-session-1', 'p-company-1', 'diagnosis', 1, -30, '제출 완료', { note: '진단 완료 · 재무 자료 보완', report_file_name: '들녘_기업진단보고서.hwp', report_file_size: 248000, report_file_uploaded_at: at(-28, '17:20') }),
+    S('p-session-2', 'p-company-1', 'consulting', 1, -16, '제출 완료', { report_file_name: '들녘_컨설팅1회차.hwp', report_file_size: 312000, report_file_uploaded_at: at(-14, '18:05') }),
+    S('p-session-3', 'p-company-1', 'consulting', 2, -2, '작성 중', { note: '판로 확대 · 급식 납품 단가 분석' }),
+    S('p-session-4', 'p-company-1', 'consulting', 3, 12, '미제출', { time: '14:00' }),
+    S('p-session-5', 'p-company-2', 'diagnosis', 1, 2, '미제출', { time: '15:00', note: 'IR 직행 · 진단과 IR 준비 병행' }),
+    S('p-session-6', 'p-company-u3', 'diagnosis', 1, -25, '제출 완료', { report_file_name: '푸른들_기업진단보고서.hwp', report_file_size: 221000, report_file_uploaded_at: at(-23, '16:40') }),
+    S('p-session-7', 'p-company-u3', 'consulting', 1, -8, '검토 중', { report_file_name: '푸른들_컨설팅1회차.hwp', report_file_size: 289000, report_file_uploaded_at: at(-6, '11:10') }),
+    S('p-session-8', 'p-company-u4', 'diagnosis', 1, 3, '미제출', { time: '11:00', note: '음성 현장 방문' }),
+    S('p-session-9', 'p-company-u5', 'diagnosis', 1, -60, '제출 완료', { report_file_name: '다온_기업진단보고서.hwp', report_file_size: 205000 }),
+    S('p-session-10', 'p-company-u5', 'consulting', 1, -45, '제출 완료', { report_file_name: '다온_컨설팅1회차.hwp', report_file_size: 276000 }),
+    S('p-session-11', 'p-company-u5', 'consulting', 2, -30, '제출 완료', { report_file_name: '다온_컨설팅2회차.hwp', report_file_size: 281000 }),
+    S('p-session-12', 'p-company-u5', 'consulting', 3, -6, '검토 중', { report_file_name: '다온_컨설팅3회차.hwp', report_file_size: 301000, report_file_uploaded_at: at(-4, '09:30') }),
+    S('p-session-13', 'p-company-u6', 'diagnosis', 1, -100, '제출 완료', { report_file_name: '은하수_기업진단보고서.hwp', report_file_size: 199000 }),
+    S('p-session-14', 'p-company-u6', 'consulting', 1, -80, '제출 완료', { report_file_name: '은하수_컨설팅1회차.hwp', report_file_size: 255000 }),
+    S('p-session-15', 'p-company-gia-email', 'diagnosis', 1, -5, '미제출', { note: '보고서 미제출 알림 테스트' }),
+    S('p-session-16', 'p-company-iia-email', 'diagnosis', 1, null, '미제출'),
+    S('p-session-21', 'p-company-o2', 'diagnosis', 1, -30, '제출 완료', { report_file_name: '바다향_기업진단보고서.hwp', report_file_size: 230000 }),
+    S('p-session-22', 'p-company-o2', 'consulting', 1, -9, '미제출'),
+    S('p-session-23', 'p-company-o3', 'diagnosis', 1, 4, '미제출', { time: '13:30' }),
+    S('p-session-24', 'p-company-o4', 'diagnosis', 1, -20, '제출 완료', { report_file_name: '그린팜_기업진단보고서.hwp', report_file_size: 240000 }),
+    S('p-session-25', 'p-company-o4', 'consulting', 1, 1, '미제출', { time: '16:00' }),
+    S('p-session-26', 'p-company-o5', 'consulting', 3, -50, '제출 완료', { report_file_name: '한울_컨설팅3회차.hwp', report_file_size: 260000 }),
+  ];
+  const irEvents = [
+    { id: 'p-ir-16', kind: 'presentation', round_number: 16, title: '농식품 투자 IR 발표회', starts_at: at(-13, '14:00'), note: '은하수양봉 발표 완료' },
+    { id: 'p-ir-17d', kind: 'deadline', round_number: 17, title: 'IR 자료 제출 마감', starts_at: at(r17 - 9, '18:00'), note: 'PDF 1부 · 발표 10분 분량' },
+    { id: 'p-ir-17r', kind: 'rehearsal', round_number: 17, title: '온라인 리허설', starts_at: at(r17 - 3, '15:00'), note: 'Zoom · 기업별 15분' },
+    { id: 'p-ir-17', kind: 'presentation', round_number: 17, title: '농식품 투자 IR 발표회', starts_at: at(r17, '14:00'), note: '서울 aT센터 · 투자사 8곳 참석 예정' },
+    { id: 'p-ir-net', kind: 'meeting', round_number: null, title: '투자사 네트워킹 데이', starts_at: at(r17 + 6, '16:00'), note: '17회차 발표 기업 대상 후속 미팅' },
+    { id: 'p-ir-18d', kind: 'deadline', round_number: 18, title: 'IR 자료 제출 마감', starts_at: at(r18 - 10, '18:00'), note: '' },
+    { id: 'p-ir-18', kind: 'presentation', round_number: 18, title: '농식품 투자 IR 발표회', starts_at: at(r18, '00:00'), note: '장소·시간 확정 전' },
+  ].map(event => ({ ...event, created_at: now }));
+  const E = (id, company_id, subject, offset) => ({ id, company_id, actor_id: 'p-admin', recipient: 'sample@example.invalid', subject, body: subject + ' (예시 기록 · 실제 발송 아님)', send_number: 1, is_resend: false, status: 'sent', sent_at: at(offset, '10:30'), created_at: at(offset, '10:30'), provider_email_id: null, error_message: null, pseudo_test: true, pseudo_seed: true });
+  const emails = [
+    E('p-email-1', 'p-company-1', '담당 컨설턴트 배정 안내', -48),
+    E('p-email-2', 'p-company-u3', '담당 컨설턴트 배정 안내', -38),
+    E('p-email-3', 'p-company-u5', '담당 컨설턴트 배정 안내', -72),
+    E('p-email-4', 'p-company-o2', '담당 컨설턴트 배정 안내', -42),
+    E('p-email-5', 'p-company-u3', 'IR 자료 제출 안내', -5),
+    E('p-email-6', 'p-company-o5', '만족도 조사 참여 안내', -30),
+  ];
+  const aiRuns = [
+    sampleRun('p-run-u3', 'p-company-u3', '푸른들스마트팜', -3, 52),
+    sampleRun('p-run-u5', 'p-company-u5', '다온곡물가공', -10, 61),
+    sampleRun('p-run-o2', 'p-company-o2', '바다향수산식품', -6, 47),
+  ];
+  return {
+    seedVersion: PSEUDO_SEED_VERSION, companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
+    profiles: [
+      { id: 'p-admin', role: 'admin', user_kind: 'client', display_name: '가상 관리자', approved: true, active: true },
+      { id: 'p-user', role: 'user', user_kind: 'consultant', display_name: '가상 컨설턴트', approved: true, active: true },
+      { id: 'p-other', role: 'user', user_kind: 'consultant', display_name: '다른 가상 담당자', approved: true, active: true },
+    ],
+  };
+}
+
+function sampleRun(id, companyId, name, dayOffset, seconds) {
+  const started = Date.now() + dayOffset * DAY;
+  return { id, company_id: companyId, status: 'completed', started_at: new Date(started).toISOString(),
+    finished_at: new Date(started + seconds * 1000).toISOString(), report: sampleReport(name), pseudo_seed: true };
+}
+
+export function sampleReport(name) {
+  const scores = [3, 2, 3, 2, 4, 3, 2, 3, 3, 2];
+  let i = 0;
+  const metrics = ASSESSMENT_RUBRIC.flatMap(axis => {
+    const total = axis.indicators.reduce((sum, item) => sum + item.weight, 0);
+    return axis.indicators.map(indicator => {
+      const score = scores[i++ % scores.length];
+      return { code: indicator.id, axis: axis.label, axisWeight: axis.weight, name: indicator.label, indicatorWeight: indicator.weight,
+        combinedWeight: Number((axis.weight * indicator.weight / total).toFixed(2)), score,
+        evidence: score >= 3 ? 'IR 자료 3~5쪽에 관련 수치와 실행 계획이 제시됨' : '자료에서 직접 근거를 확인하지 못함',
+        note: score >= 3 ? '' : '추가 자료 요청 권장' };
+    });
+  });
+  const weightTotal = metrics.reduce((sum, item) => sum + item.combinedWeight, 0);
+  return {
+    company_name: name, created_at: new Date().toISOString(), model: 'pseudo-sample',
+    summary: `${name}은(는) 확보한 판로와 생산 역량을 바탕으로 매출을 키우고 있으나, 투자 유치를 위해서는 단위 경제성과 자금 사용 계획을 더 구체화할 필요가 있습니다. (Pseudo 예시 보고서)`,
+    overallScore: Math.round(metrics.reduce((sum, item) => sum + item.score * item.combinedWeight, 0) / weightTotal / 4 * 100),
+    strengths: ['최근 2년 매출이 연 30% 이상 성장했고 주요 거래처가 반복 구매 중입니다.', '대표와 핵심 인력이 해당 품목 생산 경험 5년 이상을 보유했습니다.', '생산 설비 일부를 이미 확보해 초기 투자 부담이 낮습니다.'],
+    risks: ['상위 거래처 2곳 매출 의존도가 60% 이상입니다.', '원재료 가격 변동에 대한 대응 계획이 자료에 없습니다.'],
+    recommendations: ['거래처별 매출·마진 표를 추가해 단위 경제성을 보여주세요.', '투자금 사용 계획을 설비·인력·마케팅으로 나눠 월별로 제시하세요.', '향후 3년 손익 추정의 가정(단가·물량)을 명시하세요.'],
+    missingEvidence: ['최근 결산 재무제표', '주요 거래처 계약서 또는 발주 내역', '인증·특허 등록증 사본'],
+    metrics, sources: ['IR_발표자료.txt', '사업계획서_요약.txt'],
+    disclaimer: 'Pseudo 미리보기용 예시 보고서입니다. 실제 AI 분석 결과가 아닙니다.',
+  };
+}
+
+// 자료함(IndexedDB)에 넣을 예시 파일. txt/md는 사수래 AI 분석에도 그대로 쓸 수 있다.
+export function pseudoSampleFiles(companies) {
+  const byId = Object.fromEntries(companies.map(company => [company.id, company]));
+  const ir = id => ({ companyId: id, category: 'ir_materials', name: `${byId[id]?.business_name || id}_IR_발표자료.txt`, text: irText(byId[id]) });
+  const plan = id => ({ companyId: id, category: 'business_plan', name: `${byId[id]?.business_name || id}_사업계획서_요약.md`, text: planText(byId[id]) });
+  const report = (id, round) => ({ companyId: id, category: 'consulting_report_' + round, name: `${byId[id]?.business_name || id}_컨설팅${round}회차_요약.txt`, text: `${byId[id]?.business_name} 컨설팅 ${round}회차 요약\n- 주요 논의: 판로 확대, 재무 계획 보완\n- 다음 회차 과제: 투자금 사용 계획 구체화\n(Pseudo 예시 파일)` });
+  return [
+    ir('p-company-u3'), plan('p-company-u3'), report('p-company-u3', 1),
+    plan('p-company-1'), report('p-company-1', 1),
+    plan('p-company-2'),
+    ir('p-company-u5'), plan('p-company-u5'), report('p-company-u5', 1), report('p-company-u5', 2),
+    ir('p-company-u6'),
+    ir('p-company-o2'), plan('p-company-o2'),
+    plan('p-company-o4'),
+  ].filter(file => byId[file.companyId]);
+}
+
+function irText(company = {}) {
+  return `${company.business_name} IR 발표자료 (Pseudo 예시)
+
+1. 회사 소개
+- 설립 ${company.founded_year || '—'}년 · ${company.address || ''}
+- 사업 분야: ${company.business_summary || company.theme || ''}
+
+2. 문제와 해결
+- 국내 ${company.theme || '농식품'} 시장은 유통 단계가 길고 품질 편차가 큽니다.
+- 자체 생산·가공 공정과 직거래 채널로 단가를 15% 낮추고 품질을 표준화했습니다.
+
+3. 성과
+- 2024년 매출 8.2억 원 → 2025년 11.4억 원 (39% 성장)
+- 거래처 42곳, 재구매율 71%
+- 특허 1건 등록, HACCP 인증 보유
+
+4. 투자 유치 계획
+- 희망 투자금 10억 원 (설비 50%, 인력 25%, 마케팅 25%)
+- 2027년 매출 25억 원, 영업이익률 12% 목표
+
+5. 팀
+- 대표: 해당 분야 10년 경력
+- 생산·영업·품질 담당 핵심 인력 6명
+`;
+}
+function planText(company = {}) {
+  return `# ${company.business_name} 사업계획서 요약 (Pseudo 예시)
+
+## 사업 개요
+${company.business_summary || company.theme || ''}
+
+## 시장
+- 목표 시장 규모 약 1.2조 원, 연 6% 성장
+- 주요 고객: 급식·온라인 소비자·가공업체
+
+## 실행 계획
+| 분기 | 목표 |
+| --- | --- |
+| 1Q | 설비 증설 착공 |
+| 2Q | 신규 거래처 10곳 확보 |
+| 3Q | 수출 샘플 발송 |
+| 4Q | 매출 20억 원 달성 |
+
+## 재무
+- 최근 결산 매출 11.4억 원, 영업이익 0.9억 원
+- 부채비율 140%
+`;
+}

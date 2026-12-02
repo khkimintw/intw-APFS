@@ -5,6 +5,8 @@ import { downloadWordReport, downloadPdfReport, reportMarkdown, publicReport, re
 import { apiRequest, requestPseudoAnalysis, readAnalysisStatus } from '../modules/api';
 import { COMPANY_DOCUMENT_CATEGORIES, listCompanyDocuments } from '../modules/companyDocuments';
 import { isAdmin } from '../modules/workflow';
+import { sampleReport } from '../modules/pseudoSeed';
+import { AIRunProgress, estimateMs, isActiveRun } from './AIProgress';
 import { ASSESSMENT_RUBRIC, SURVEY_RESPONSE_COUNT, CRITICAL_AXES, EARLY_STAGE_COMPENSABLE_AXES } from '../modules/assessmentWeights';
 
 const SUPPORTED = new Set(['pdf','doc','docx','ppt','pptx','xls','xlsx','csv','txt','md']);
@@ -17,7 +19,7 @@ function saveText(filename, text, type) {
   const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export default function CompanyAIAnalysis({ company, session, profile, onOpenDocuments }) {
+export default function CompanyAIAnalysis({ company, session, profile, onOpenDocuments, runs = [] }) {
   const pseudo=!!session?.pseudoMode;
   const permitted=pseudo||isAdmin(profile)||(profile?.role==='user'&&profile?.user_kind==='consultant');
   const [documents,setDocuments]=useState([]);
@@ -31,10 +33,14 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
   const [reportId,setReportId]=useState(null);
   const [busyReport,setBusyReport]=useState(null);
   const [cached,setCached]=useState({});
+  const [allRuns,setAllRuns]=useState([]);
   const userAction=useRef(false);
+  const runningRef=useRef(false);
   const version=useRef(0);
   const readyFiles=documents.filter(file=>SUPPORTED.has(extOf(file.name)));
-  const running=submitting||run?.status==='queued'||run?.status==='running';
+  const running=submitting||isActiveRun(run);
+  runningRef.current=running;
+  const estimate=run?.simulate_ms||estimateMs(runs.length?runs:[...(history||[]),...allRuns]);
   const [message,setMessage]=useState('');
   const [report,setReport]=useState(null);
   const categories=useMemo(()=>Object.fromEntries(COMPANY_DOCUMENT_CATEGORIES.map(item=>[item.id,item.label])),[]);
@@ -49,21 +55,24 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
     async function poll(){
       const requestVersion=version.current;
       try{
-        const state=await readAnalysisStatus(session,company.id,controller.signal);
+        const state=await readAnalysisStatus(session,company.id,controller.signal).catch(error=>{if(pseudo&&error?.name!=='AbortError')return {run:null,history:[]};throw error;});
         if(controller.signal.aborted||requestVersion!==version.current)return;
-        setRun(state.run);
-        const entries=state.history||[];
         const old=pseudo?await apiRequest(session,'/pseudo-ai-runs'):[];
         if(controller.signal.aborted||requestVersion!==version.current)return;
-        const previous=old.filter(item=>item.company_id===company.id&&item.status==='completed'&&item.report);
+        setAllRuns(old);
+        const local=old.filter(item=>item.company_id===company.id);
+        const latestLocal=local.find(item=>item.simulated);
+        setRun(latestLocal&&(!state.run||String(latestLocal.started_at)>String(state.run.started_at))?latestLocal:state.run);
+        const entries=state.history||[];
+        const previous=local.filter(item=>item.status==='completed'&&item.report);
         setHistory([...entries,...previous].sort((a,b)=>String(b.started_at).localeCompare(String(a.started_at))));
         setHistoryError('');
       }catch(error){if(!controller.signal.aborted)setHistoryError(error.message||'요청 이력을 불러오지 못했습니다.');}
     }
     poll();
-    const timer=setInterval(poll,5000);
+    const timer=setInterval(poll,runningRef.current?2000:5000);
     return ()=>{controller.abort();clearInterval(timer);};
-  },[company.id,permitted,pseudo,session]);
+  },[company.id,permitted,pseudo,session,running]);
   function toggle(path){setSelected(items=>items.includes(path)?items.filter(item=>item!==path):items.concat(path).slice(-5));}
   async function analyze(){
     if(userAction.current||!permitted||!selected.length||running||company.status==='포기')return;
@@ -92,6 +101,17 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
     }catch(error){setMessage(error.message||'분석을 접수하지 못했습니다.');}
     finally{setSubmitting(false);userAction.current=false;}
   }
+  async function simulate(){
+    if(userAction.current||running||company.status==='포기')return;
+    userAction.current=true;setMessage('');
+    try{
+      const job={id:'p-sim-'+Date.now().toString(36),company_id:company.id,status:'queued',started_at:new Date().toISOString(),simulated:true,simulate_ms:15000,report:{...sampleReport(company.business_name),sources:documents.slice(0,3).map(file=>label(file.name))}};
+      await apiRequest(session,'/pseudo-ai-runs',{method:'POST',body:job});
+      version.current++;setRun(job);setChooser(false);
+      window.dispatchEvent(new Event('apfs-analysis-changed'));
+    }catch(error){setMessage(error.message||'체험을 시작하지 못했습니다.');}
+    finally{userAction.current=false;}
+  }
   const safeBase=String(company.business_name||'company').replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
   async function rowReport(row, format) {
     if(userAction.current)return;
@@ -114,6 +134,8 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
       <button type="button" className="detail-button primary" disabled={loading||history===null||!permitted||running||!readyFiles.length||company.status==='포기'}
         aria-expanded={chooser} onClick={()=>{setChooser(open=>!open);if(!selected.length&&readyFiles.length===1)setSelected([readyFiles[0].path||readyFiles[0].id]);}}>{running?'분석 중…':history?.some(item=>item.status==='completed')?'사수래 AI로 다시 분석하기':'사수래 AI로 분석하기'}</button>
     </div>
+    {run&&isActiveRun(run)&&<AIRunProgress run={run} estimate={estimate}/>}
+    {pseudo&&permitted&&company.status!=='포기'&&<div className="ai-demo-row"><span>AI를 실제로 호출하지 않고 진행 표시와 예시 보고서를 15초 만에 체험할 수 있어요.</span><button type="button" className="ghost-button" disabled={running} onClick={simulate}>예시 분석 체험 (15초)</button></div>}
     {!loading&&!readyFiles.length&&permitted&&<div className="report-upload-prompt"><span>사업계획서나 IR 자료를 먼저 올려주세요.</span>{onOpenDocuments&&<button className="text-button" type="button" onClick={onOpenDocuments}>받은 자료 열기 ›</button>}</div>}
     {!permitted&&<p className="fine-print">관리자 또는 배정된 컨설턴트가 분석할 수 있습니다.</p>}
     {historyError&&<p role="alert" className="review-status failed">{historyError}</p>}
@@ -148,10 +170,10 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
     {loading?<div className="progress-box compact-progress"><progress aria-label="분석할 자료 불러오는 중"/><span>자료 목록을 불러오는 중…</span></div>:<div className="ai-file-picker"><div className="ai-file-picker-head"><b>분석에 사용할 자료 ({selected.length}/5)</b><button type="button" className="detail-button" onClick={refresh}>목록 새로고침</button></div>{documents.length?documents.map(doc=>{const ext=extOf(doc.name),supported=SUPPORTED.has(ext);return <label className={'ai-file-choice'+(!supported?' unsupported':'')} key={doc.path||doc.id}><input type="checkbox" checked={selected.includes(doc.path||doc.id)} disabled={!permitted||!supported||running||(!selected.includes(doc.path||doc.id)&&selected.length>=5)} onChange={()=>toggle(doc.path||doc.id)}/><span><b>{label(doc.name)}</b><small>{categories[doc.category]||'자료'} · {ext.toUpperCase()} · {fmtDate(doc.created_at)}</small></span><em>{supported?'분석 가능':'PDF 변환 필요'}</em></label>}) : <p className="empty-state">분석할 자료가 없습니다. 위 자료함에 IR 자료나 사업계획서를 먼저 올려주세요.</p>}</div>}
     <div className="ai-analysis-actions"><button type="button" className="detail-button primary" disabled={!permitted||running||!selected.length||company?.status==='포기'} onClick={analyze}>{running?'분석 중…':'선택 자료 분석'}</button><span>PDF·Word·PowerPoint·Excel·CSV·TXT · 합계 최대 {pseudo ? 4 : 15}MB</span></div>
     </div>}
-    {run&&<div className={`review-status ${run.status}`} role="status"><b>{({queued:'분석 대기',running:'만드는 중',completed:'검토 보고서 완료',failed:'분석 실패'})[run.status]}</b>
+    {run&&!isActiveRun(run)&&<div className={`review-status ${run.status}`} role="status"><b>{({queued:'분석 대기',running:'만드는 중',completed:'검토 보고서 완료',failed:'분석 실패'})[run.status]}</b>
       <span>{run.status==='queued'||run.status==='running'?'다른 화면으로 이동해도 계속 처리합니다.':run.status==='failed'?(run.error||'다시 요청해 주세요.'):fmtDate(run.finished_at)}</span></div>}
     {message&&<p className="form-message" role="status">{message}</p>}
-    {report&&<article className="review-report" aria-label="사업계획서·IR 검토 보고서"><header><span>intween · 투자 전 지원사업</span><h3>{report.company_name}</h3><time>{fmtDate(report.created_at)}</time></header>
+    {report&&<article className="review-report" aria-label="사업계획서·IR 검토 보고서"><header><span>인트윈 · 농금원 투자 전 지원사업</span><h3>{report.company_name}</h3><time>{fmtDate(report.created_at)}</time></header>
       {reportSections(report).map(([title,items])=>title==='평가 항목과 근거'?
         <details key={title} className="review-evidence"><summary>{title} ({items.length})</summary>{items.map((item,index)=><p key={index}>{item}</p>)}</details>:
         <section key={title}><h4>{title}</h4>{items.length ? title==='핵심 요약'?<p>{items[0]}</p>:<ul>{items.map((item,index)=><li key={index}>{item}</li>)}</ul>:<p>확인된 내용 없음</p>}</section>)}

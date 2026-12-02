@@ -47,3 +47,18 @@ export async function removePseudoFile(session, companyId, id) {
   await readPseudoFile(session, companyId, id);
   await withFiles('readwrite', store => store.delete(id));
 }
+
+// 처음 Pseudo 모드에 들어오면 예시 IR 자료·사업계획서·보고서를 자료함에 한 번만 넣어 둔다.
+export async function ensurePseudoSampleFiles(session, files) {
+  if (!session?.user?.id || typeof indexedDB === 'undefined') return false;
+  const flag = 'apfs-pseudo-files-seed-v3-' + session.user.id;
+  if (localStorage.getItem(flag)) return false;
+  localStorage.setItem(flag, '1');
+  for (const item of files) {
+    const existing = await listPseudoFiles(session, item.companyId);
+    if (existing.some(file => file.name === item.name)) continue;
+    const type = item.name.endsWith('.md') ? 'text/markdown' : 'text/plain';
+    await savePseudoFile(session, item.companyId, item.category, new File([item.text], item.name, { type }));
+  }
+  return true;
+}

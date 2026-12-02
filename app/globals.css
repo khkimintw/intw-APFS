@@ -479,3 +479,114 @@ body{background:var(--fg-bg)}
 @media(max-width:700px){.irc-days,.irc-weekdays{gap:3px}.irc-day{min-height:78px;padding:5px 3px}.irc-event{padding:3px 5px;font-size:10px}.irc-event small{display:none}.irc-card{padding:14px}}
 .irc-event:not(.single) b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all}.irc-event:not(.single){border-radius:10px}
 .weekly-export{margin-bottom:16px}.weekly-export .form-grid{max-width:520px}.weekly-export .primary{background:#2c6856;border-color:#2c6856;color:#fff}
+
+/* ===== Design system v2 — 컨트롤 톤 통일 (2026-12) =====
+   모든 버튼·세그먼트·칩·select·input을 같은 높이/반경/색으로 맞춘다. 파일 마지막에 두어 이전 레이어를 덮는다. */
+:root{--brand:#2c6856;--brand-hover:#24584a;--brand-press:#1e4b3f;--brand-soft:#eaf3ef;--brand-line:#b7d2c6;--ctl-line:#d6dee3;--ctl-line-hover:#b9c6ce;--ctl-text:#27333e;--ctl-sub:#5d6b77;--ctl-h:36px;--ctl-h-sm:30px;--ctl-r:8px;--ring:0 0 0 3px rgba(44,104,86,.18);--fg-blue:#2c6856;--navy:#1f3b4f}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:none;box-shadow:var(--ring)}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand);width:16px;height:16px;cursor:pointer;vertical-align:middle}
+
+/* 버튼 공통 */
+.primary,.ghost-button,.danger-button,.detail-button,.filter-submit,:where(main,dialog,.modal) button:where(:not([class]),[class=""]){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--ctl-h);padding:0 14px;border-radius:var(--ctl-r);font-size:13px;font-weight:600;line-height:1.2;letter-spacing:-.1px;white-space:nowrap;transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}
+/* 주 버튼: 인트윈 녹색 */
+.primary,.filter-submit,.company-layout .export-fields .primary{background:var(--brand);border:1px solid var(--brand);color:#fff}
+.primary:hover:not(:disabled),.filter-submit:hover:not(:disabled){background:var(--brand-hover);border-color:var(--brand-hover)}
+.primary:active:not(:disabled){background:var(--brand-press)}
+/* 보조 버튼: 흰 바탕 + 회색 테두리 */
+.ghost-button,.detail-button:not(.primary),:where(main,dialog,.modal) button:where(:not([class]),[class=""]){background:#fff;border:1px solid var(--ctl-line);color:var(--ctl-text)}
+.ghost-button:hover:not(:disabled),.detail-button:not(.primary):hover:not(:disabled),:where(main,dialog,.modal) button:where(:not([class]),[class=""]):hover:not(:disabled){background:#f5f8f7;border-color:var(--ctl-line-hover);color:#16232e}
+/* 위험 버튼 */
+.danger-button,.ghost-button.danger-button{background:#fff;border:1px solid #efc9c4;color:#b4382c}
+.danger-button:hover:not(:disabled){background:#fdf1ef;border-color:#e2a49c}
+/* 텍스트 버튼 */
+.text-button{color:var(--brand);font-weight:650}
+.text-button:hover:not(:disabled){color:var(--brand-press);text-decoration:underline;text-underline-offset:3px}
+/* 페이지 상단 액션은 조금 더 크게 */
+.page-heading .primary,.page-heading .ghost-button{min-height:40px;padding:0 16px;font-size:13.5px}
+
+/* 세그먼트(전체/이번 주/미배정 같은 단일 선택 그룹) */
+.seg,.batch-segment{display:inline-flex;align-items:center;gap:2px;padding:3px;background:#eef2f1;border:1px solid #e3e9e7;border-radius:10px;flex:none}
+.seg>button,.batch-segment>button,.batch-segment button{min-height:var(--ctl-h-sm);padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--ctl-sub);font-size:12.5px;font-weight:600;white-space:nowrap;box-shadow:none;transition:background-color .15s,color .15s}
+.seg>button:hover:not(:disabled),.batch-segment button:hover:not(:disabled){color:var(--ctl-text);background:rgba(255,255,255,.55)}
+.seg>button[aria-pressed=true],.seg>button.selected,.batch-segment button[aria-pressed=true]{background:#fff;color:var(--brand);box-shadow:0 1px 2px rgba(16,40,32,.12),0 0 0 1px rgba(44,104,86,.12)}
+.ops-roster-tools button.selected{background:#fff;color:var(--brand);border-color:transparent}
+.ops-filter-tag{display:inline-flex;align-items:center;gap:4px;min-height:var(--ctl-h-sm);padding:0 6px 0 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:650}
+.ops-filter-tag button{border:0;background:transparent;color:inherit;font-size:14px;line-height:1;padding:2px 4px;border-radius:999px;min-height:0}
+.ops-filter-tag button:hover{background:rgba(44,104,86,.12)}
+
+/* 칩(토글 필터) */
+.chip{display:inline-flex;align-items:center;gap:5px;min-height:var(--ctl-h-sm);padding:0 12px;border:1px solid var(--ctl-line);border-radius:999px;background:#fff;color:var(--ctl-sub);font-size:12.5px;font-weight:600}
+.chip:hover:not(:disabled){background:#f5f8f7;border-color:var(--ctl-line-hover);color:var(--ctl-text)}
+.chip.on,.chip[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand)}
+.chip.on::before,.chip[aria-pressed=true]::before{content:"✓";font-size:11px}
+.stat-button.on{border-color:var(--brand);background:#f4f9f7;box-shadow:0 0 0 1px var(--brand) inset}
+
+/* 입력·선택 */
+main:not(.\_) select,main:not(.\_) input:is([type=text],[type=search],[type=email],[type=date],[type=time],[type=number],[type=tel],[type=url],[type=month],[type=password]),main:not(.\_) input:not([type]),main:not(.\_) textarea,dialog:not(.\_) select,dialog:not(.\_) input:is([type=text],[type=search],[type=email],[type=date],[type=time],[type=number],[type=tel],[type=url]),dialog:not(.\_) input:not([type]),dialog:not(.\_) textarea{border:1px solid var(--ctl-line);border-radius:var(--ctl-r);background-color:#fff;color:var(--ctl-text);font-size:13px;transition:border-color .15s,box-shadow .15s}
+main:not(.\_) select,main:not(.\_) input:is([type=text],[type=search],[type=email],[type=date],[type=time],[type=number],[type=tel],[type=url],[type=month],[type=password]),main:not(.\_) input:not([type]),dialog:not(.\_) select,dialog:not(.\_) input:is([type=text],[type=search],[type=email],[type=date],[type=time],[type=number],[type=tel],[type=url]),dialog:not(.\_) input:not([type]){min-height:var(--ctl-h);padding:0 11px}
+main:not(.\_) textarea,dialog:not(.\_) textarea{padding:9px 11px;line-height:1.55}
+main:not(.\_) select,dialog:not(.\_) select{appearance:none;-webkit-appearance:none;padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235d6b77' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;cursor:pointer}
+main:not(.\_) select:hover,main:not(.\_) input:hover:not(:focus):not([type=checkbox]):not([type=radio]):not([type=file]),main:not(.\_) textarea:hover:not(:focus){border-color:var(--ctl-line-hover)}
+main:not(.\_) select:focus,main:not(.\_) input:focus:not([type=checkbox]):not([type=radio]),main:not(.\_) textarea:focus,dialog:not(.\_) select:focus,dialog:not(.\_) input:focus:not([type=checkbox]):not([type=radio]),dialog:not(.\_) textarea:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
+main:not(.\_) input::placeholder,main:not(.\_) textarea::placeholder,dialog:not(.\_) input::placeholder{color:#97a3ad}
+main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);font-size:12.5px}
+.ops-roster-tools{gap:8px}
+
+/* 어두운 일괄처리 바는 기존 톤 유지 */
+.batch-toolbar button:not(.primary),.assign-followup button:not(.primary){background:#2e3b4a;border:1px solid #2e3b4a;color:#fff}
+.batch-toolbar button:not(.primary):hover:not(:disabled),.assign-followup button:not(.primary):hover:not(:disabled){background:#3b4a5b;border-color:#3b4a5b;color:#fff}
+.batch-toolbar .batch-segment{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}
+.batch-toolbar .batch-segment button{background:transparent;border:0;color:#c9d3dc}
+.batch-toolbar .batch-segment button[aria-pressed=true]{background:#fff;color:var(--brand)}
+.batch-toolbar select{background-color:#fff}
+
+@media(max-width:720px){.primary,.ghost-button,.danger-button,.filter-submit,:where(main) button:where(:not([class])),main select,main input:is([type=text],[type=search],[type=date]){min-height:44px}.seg>button,.batch-segment button,.chip{min-height:38px}}
+.workspace-main .detail-notice-button{min-height:var(--ctl-h);padding:0 14px;border-radius:var(--ctl-r);border:1px solid var(--brand-line);background:var(--brand-soft);color:var(--brand);font-size:13px;font-weight:650}
+.workspace-main .detail-notice-button:hover:not(:disabled){background:#dfeee7;border-color:var(--brand)}
+.company-layout .export-fields .primary{font-size:12.5px}
+
+/* ===== 사수래 AI 진행 표시 ===== */
+@keyframes ai-spin{to{transform:rotate(360deg)}}
+@keyframes ai-shimmer{0%{background-position:-200px 0}100%{background-position:200px 0}}
+.ai-spinner{display:inline-block;width:12px;height:12px;flex:none;border:2px solid rgba(44,104,86,.22);border-top-color:var(--brand);border-radius:50%;animation:ai-spin .8s linear infinite}
+.ai-inline-button{border:0;background:transparent;padding:0;cursor:pointer}
+.ai-inline{display:inline-flex;align-items:center;gap:6px;color:var(--brand);font-size:12px;font-weight:650;white-space:nowrap}
+.ai-inline b{font-variant-numeric:tabular-nums}
+.ai-inline-bar{width:44px;height:4px;border-radius:4px;background:#e3ece8;overflow:hidden}
+.ai-inline-bar span{display:block;height:100%;background:var(--brand);border-radius:4px;transition:width 1s linear}
+.ai-progress-card{margin:12px 0;padding:14px 16px;border:1px solid var(--brand-line);border-radius:12px;background:linear-gradient(180deg,#f5faf8,#fff)}
+.ai-progress-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-progress-top b{color:#1f3b33;font-size:14px}
+.ai-progress-time{margin-left:auto;color:var(--ctl-sub);font-size:12.5px;font-variant-numeric:tabular-nums}
+.ai-progress-bar{height:8px;margin:10px 0 8px;border-radius:8px;background:#e3ece8;overflow:hidden}
+.ai-progress-bar span{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--brand),#4f9a82,var(--brand));background-size:200px 100%;animation:ai-shimmer 1.6s linear infinite;transition:width 1s linear}
+.ai-progress-card small{color:var(--ctl-sub);font-size:12px}
+.ai-demo-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 12px;padding:10px 12px;border:1px dashed #d4ddd9;border-radius:10px;background:#fafcfb;color:var(--ctl-sub);font-size:12.5px}
+.ai-tracker{position:sticky;top:8px;z-index:30;display:grid;gap:6px;margin:0 0 12px}
+.ai-tracker-run{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 14px;border:1px solid var(--brand-line);border-radius:12px;background:#fff;box-shadow:0 6px 20px rgba(20,60,48,.10);text-align:left;cursor:pointer;font-size:13px;color:var(--ctl-text)}
+.ai-tracker-run:hover{border-color:var(--brand)}
+.ai-tracker-text b{color:var(--brand)}
+.ai-tracker-time{margin-left:auto;color:var(--ctl-sub);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ai-tracker-bar{width:120px;height:6px;border-radius:6px;background:#e3ece8;overflow:hidden;flex:none}
+.ai-tracker-bar span{display:block;height:100%;background:var(--brand);transition:width 1s linear}
+.ai-tracker-go{color:var(--brand);font-weight:700;white-space:nowrap}
+.ai-tracker-done{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:12px;background:#1f3b33;color:#fff;font-size:13px;box-shadow:0 6px 20px rgba(20,60,48,.18)}
+.ai-tracker-done.failed{background:#7a2b23}
+.ai-tracker-done .text-button{margin-left:auto;color:#bfe6d6}
+.ai-tracker-close{border:0;background:transparent;color:#fff;font-size:16px;cursor:pointer;opacity:.7}
+@media(max-width:720px){.ai-tracker-bar,.ai-tracker-time{display:none}}
+
+/* ===== 브랜드(인트윈 로고) ===== */
+.logo{gap:10px;text-decoration:none}
+.logo-image{width:40px;height:40px;object-fit:contain;flex:none}
+.logo-text strong{display:block;color:#1f3b33;font-size:15px;font-weight:800;letter-spacing:-.3px;line-height:1.25}
+.logo-text small{display:block;margin-top:2px;color:#7b8a85;font-size:11px;font-weight:600;letter-spacing:-.1px}
+.auth-logo{display:block;width:56px;height:56px;object-fit:contain;margin:0 0 14px}
+.ai-tracker{position:fixed;top:auto;right:20px;bottom:20px;width:min(440px,calc(100vw - 32px));margin:0;z-index:70}
+.ai-tracker-run{flex-wrap:wrap;row-gap:6px;padding:12px 14px}
+.ai-tracker-run .ai-tracker-bar{order:5;width:100%;flex-basis:100%}
+.ai-tracker-run .ai-tracker-time{margin-left:auto}
+@media(max-width:720px){.ai-tracker{right:12px;bottom:12px}.ai-tracker-time{display:inline}.ai-tracker-bar{display:block}}
+.batch-toolbar .batch-select{min-height:34px;width:auto;padding:0 28px 0 12px;border:1px solid #4a5866;border-radius:var(--ctl-r);background-color:#2e3b4a;color:#fff;font-size:13px;font-weight:600}
+.batch-toolbar .batch-select option{color:#1c2830;background:#fff}
+.company-table th input[type=checkbox]{margin:0}

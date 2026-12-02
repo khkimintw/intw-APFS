@@ -105,7 +105,7 @@ export default function IRCalendarView({companies,rounds,roundsError,month,onMon
     if(!undo)return;const {event,from}=undo;setUndo(null);await onMoveEvent(event,from);
   }
   return <div className="irc">
-    <header className="irc-head"><div><h2>IR 캘린더 {roundsError&&<Badge tone="late">회차 일정 미연결</Badge>}</h2><p>IR 회차 일정과 선발 기업을 한 곳에서 · 일정을 끌어서 날짜를 바꿀 수 있어요</p></div>
+    <header className="irc-head"><div><h2>회차 일정 {roundsError&&<Badge tone="late">회차 일정 미연결</Badge>}</h2></div>
       <div className="irc-head-actions"><button type="button" onClick={onRefresh}>새로고침</button><button type="button" className="primary" disabled={!!roundsError} onClick={()=>setDialog({date:month===today.slice(0,7)?today:month+'-01'})}>+ IR 일정 추가</button></div></header>
     {roundsError&&<p className="alert info">{roundsError}</p>}
     <div className="irc-grid">
