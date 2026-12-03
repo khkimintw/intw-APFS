@@ -74,12 +74,21 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
   </div>;
 }
 
-export function DeliveryHistory({ messages, companies, onRefresh, error }) {
-  const names = new Map(companies.map(c=>[c.id,c.business_name]));
-  return <section className="ops-card"><header><h2>발송 이력</h2><button onClick={onRefresh}>새로고침</button></header>
-    {error && <p role="alert">{error}</p>}
-    <div className="table-wrap"><table><thead><tr>{['경영체','받는 사람','제목','처리 상태','발송 날짜·시간 (KST)'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
-    {messages.map(item=><tr key={item.id}><td>{names.get(item.company_id)||'경영체'}</td><td>{item.recipient}</td><td>{item.subject}</td><td>{({sent:'발송 접수',failed:'실패',pending:'대기'})[item.status]}</td><td>{koreaTimestamp(item.sent_at)}</td></tr>)}
-    {!messages.length&&<tr><td colSpan="5" className="empty-state">발송 기록이 없습니다.</td></tr>}</tbody></table></div>
+export function DeliveryHistory({ messages, companies, onRefresh, error, onOpen }) {
+  const byId = new Map(companies.map(c=>[c.id,c]));
+  const [status,setStatus]=useState('all'), [query,setQuery]=useState(''), [limit,setLimit]=useState(30);
+  const STATUS={sent:['발송 접수','green'],failed:['실패','red'],pending:['대기','amber']};
+  const q=query.trim().toLowerCase();
+  const rows=messages.filter(item=>(status==='all'||item.status===status)&&(!q||[byId.get(item.company_id)?.business_name,item.recipient,item.subject].some(v=>String(v||'').toLowerCase().includes(q))));
+  const count=key=>messages.filter(item=>item.status===key).length;
+  return <section className="ops-card delivery-card"><header><h2>발송 이력</h2><button type="button" className="ghost-button" onClick={onRefresh}>새로고침</button></header>
+    {error && <p role="alert" className="alert error">{error}</p>}
+    <div className="delivery-tools"><div className="seg" role="group" aria-label="처리 상태">{[['all','전체',messages.length],['sent','발송 접수',count('sent')],['failed','실패',count('failed')],['pending','대기',count('pending')]].map(([key,label,n])=><button type="button" key={key} aria-pressed={status===key} onClick={()=>{setStatus(key);setLimit(30);}}>{label} <b>{n}</b></button>)}</div>
+      <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setLimit(30);}} placeholder="경영체 · 받는 사람 · 제목 검색" aria-label="발송 이력 검색"/></div>
+    <div className="table-wrap"><table className="view-table"><thead><tr>{['경영체','받는 사람','제목','처리 상태','발송 날짜·시간 (KST)'].map(t=><th scope="col" key={t}>{t}</th>)}</tr></thead><tbody>
+    {rows.slice(0,limit).map(item=>{const company=byId.get(item.company_id);const [label,tone]=STATUS[item.status]||['확인 중',''];
+      return <tr key={item.id}><td>{company&&onOpen?<button type="button" className="text-button" onClick={()=>onOpen(company)}>{company.business_name} ›</button>:company?.business_name||'경영체'}</td><td>{item.recipient}</td><td>{item.subject}{item.error_message&&<small className="error-text">{item.error_message}</small>}</td><td><span className={`delivery-badge ${tone}`}>{label}</span></td><td>{koreaTimestamp(item.sent_at||item.created_at)}</td></tr>;})}
+    {!rows.length&&<tr><td colSpan="5" className="empty-state">{messages.length?'조건에 맞는 발송 기록이 없어요.':'발송 기록이 없습니다.'}</td></tr>}</tbody></table></div>
+    {rows.length>limit&&<button type="button" className="ghost-button delivery-more" onClick={()=>setLimit(limit+30)}>더 보기 ({rows.length-limit}건 남음)</button>}
   </section>;
 }

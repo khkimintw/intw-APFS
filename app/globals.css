@@ -677,3 +677,24 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .review-thumbs.ghost i{width:100%;aspect-ratio:16/9;border:1px dashed #cfd9df;border-radius:6px;background:#f7f9fa}
 .review-history-actions{display:inline-flex;gap:10px}
 @media(max-width:900px){.investor-review-grid{grid-template-columns:1fr}.review-edit fieldset{grid-template-columns:1fr}}
+
+/* 2026-12 사용성 개선 */
+.upload-due{white-space:nowrap;flex:none}
+.sidebar nav button{white-space:nowrap}
+.company-table thead th,.view-table thead th{position:sticky;top:0;z-index:1;background:#fff}
+.th-sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:2px;font:inherit;color:inherit;font-weight:inherit;white-space:nowrap}
+.th-sort span{color:#9aa8b2;font-size:10px}.th-sort.on span{color:#2c6856}
+.th-sort:focus-visible{outline:2px solid #2c6856;outline-offset:2px;border-radius:3px}
+.report-status-tabs{align-items:center;flex-wrap:wrap}
+.report-remind{margin-left:auto;min-height:34px}
+.view-table .report-company{display:inline-flex;align-items:center;gap:4px;padding:0;min-height:0;white-space:nowrap}.report-brn{display:block;color:#7b8794;font-size:11px;margin-top:2px}
+.view-table td{vertical-align:middle}
+.delivery-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 12px}
+.delivery-tools input{flex:1;min-width:220px;max-width:360px}
+.seg>button[aria-pressed=true]{background:#fff;color:#16232e;box-shadow:0 1px 2px rgba(20,40,50,.08)}
+.seg>button b{margin-left:3px;color:#2c6856}
+.delivery-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#eef2f5;color:#536678}
+.delivery-badge.green{background:#e3f1e9;color:#2c6856}.delivery-badge.red{background:#fbe9e6;color:#b23b2e}.delivery-badge.amber{background:#fbf3df;color:#8a6414}
+.delivery-card .error-text{display:block;font-size:11px;color:#b23b2e}
+.delivery-more{display:block;margin:12px auto 0}
+.empty-state .text-button{margin-left:6px}

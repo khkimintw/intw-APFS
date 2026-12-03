@@ -1,6 +1,6 @@
 'use client';
 import { companyRegion, koreaDate } from '../modules/operationsDashboard';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { buildWeeklyConsultingXlsx, fridayReportPeriod, isValidReportPeriod, scheduledInPeriod } from '../modules/weeklyConsultingReport';
 import { downloadBlob } from '../modules/exportXlsx';
 import { sessionLabel } from '../modules/workflow';
@@ -155,9 +155,12 @@ export const REPORT_TEMPLATES = [
  {type:'consulting',path:'/report-templates/consulting_2026.hwp',filename:'2. 컨설팅 보고서 (2026 ver.).hwp',title:'컨설팅 보고서',detail:'기업·제품·인력 현황과 회차별 컨설팅 내용 및 성과를 기록합니다.'},
  {type:'confirmation',path:'/report-templates/performance_confirmation_2026.hwp',filename:'3. 2026 투자 전 지원사업_수행 확인서 (2026 ver.).hwp',title:'수행 확인서',detail:'최종 컨설팅 회차 후 기업 서명을 받는 확인서입니다.'},
 ];
-export function ReportsView({sessions,companies,peopleById,loading,error,onPick}) {
+const REPORT_UI_KEY='apfs-ui-reports';
+const readReportUi=()=>{try{return JSON.parse(sessionStorage.getItem(REPORT_UI_KEY))||{};}catch{return {};}};
+export function ReportsView({sessions,companies,peopleById,loading,error,onPick,onMail}) {
  const {consultant}=useJoin(companies,peopleById);
- const [filter,setFilter]=useState('all'), [search,setSearch]=useState(''), [person,setPerson]=useState('');
+ const [filter,setFilter]=useState(()=>readReportUi().filter||'missing'), [search,setSearch]=useState(()=>readReportUi().search||''), [person,setPerson]=useState(()=>readReportUi().person||'');
+ useEffect(()=>{try{sessionStorage.setItem(REPORT_UI_KEY,JSON.stringify({filter,search,person}));}catch{}},[filter,search,person]);
  const today=koreaDate();
  const byCompany=new Map();
  for(const session of sessions){
@@ -173,14 +176,15 @@ export function ReportsView({sessions,companies,peopleById,loading,error,onPick}
  }).filter(({company})=>(!person||company.assigned_consultant_id===person)&&company.business_name.toLowerCase().includes(search.trim().toLowerCase()));
  const missingCount=rows.filter(row=>row.missing).length;
  const visible=filter==='missing'?rows.filter(row=>row.missing):rows;
+ const missingTargets=rows.filter(row=>row.missing&&row.company.status!=='포기').map(row=>row.company);
  return <Frame title="보고 현황" desc="기업별 진단·컨설팅 보고서 제출 상태를 확인하세요." loading={loading} error={error}>
- <div className="report-status-tabs" aria-label="제출 상태"><button type="button" aria-pressed={filter==='missing'} onClick={()=>setFilter('missing')}>누락 {missingCount}</button><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>전체 {rows.length}</button></div>
+ <div className="report-status-tabs" aria-label="제출 상태"><button type="button" aria-pressed={filter==='missing'} onClick={()=>setFilter('missing')}>누락 {missingCount}</button><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>전체 {rows.length}</button>{onMail&&missingTargets.length>0&&<button type="button" className="primary report-remind" onClick={()=>onMail(missingTargets)}>누락 {missingTargets.length}곳에 제출 안내 메일</button>}</div>
  <div className="form-grid"><label>기업명<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="기업명 검색"/></label><label>담당<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">전체</option>{Object.entries(peopleById).filter(([id])=>companies.some(company=>company.assigned_consultant_id===id)).map(([id,profile])=><option value={id} key={id}>{profile.display_name||'업무 담당자'}</option>)}</select></label></div>
  <div className="table-wrap"><table className="view-table"><thead><tr>{['경영체명','담당','진단','1차','2차','3차','상태'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
- {visible.map(({company,slots,missing,complete})=><tr key={company.id}><td><button type="button" className="text-button" onClick={()=>onPick(company,'sessions')}><b>{company.business_name}</b> ›</button><br/><small>{company.business_registration_number}</small></td><td>{consultant(company)}</td>
+ {visible.map(({company,slots,missing,complete})=><tr key={company.id}><td><button type="button" className="text-button report-company" onClick={()=>onPick(company,'sessions')}><b>{company.business_name}</b> ›</button><small className="report-brn">{company.business_registration_number}</small></td><td>{consultant(company)}</td>
  {slots.map((item,i)=><td key={i}>{!item?'—':item.report_status==='제출 완료'?<Badge tone="green">✓ {kstDate(item.report_file_uploaded_at)||'제출 완료'}</Badge>:item.scheduled_on&&item.scheduled_on<today?<Badge tone="amber">누락</Badge>:'예정'}</td>)}
  <td><Badge tone={missing?'amber':complete?'green':''}>{missing?'누락 있음':complete?'모두 제출':slots.some(Boolean)?'진행 중':'회차 미등록'}</Badge></td></tr>)}
- {!visible.length&&<tr><td colSpan={7}>조건에 맞는 기업이 없습니다.</td></tr>}</tbody></table></div>
+ {!visible.length&&<tr><td colSpan={7} className="empty-state">{filter==='missing'&&rows.length?<>누락된 보고서가 없어요. <button type="button" className="text-button" onClick={()=>setFilter('all')}>전체 보기</button></>:'조건에 맞는 기업이 없습니다.'}</td></tr>}</tbody></table></div>
  <section className="report-template-section" aria-labelledby="report-template-heading">
  <div className="report-template-heading"><div><h3 id="report-template-heading">보고 양식</h3><p>업무 단계에 맞는 2026년 양식을 내려받아 작성하세요.</p></div></div>
  <div className="report-template-grid">{REPORT_TEMPLATES.map(item=><article className="report-template-card" key={item.path}><div className="report-template-icon" aria-hidden="true">HWP</div><div className="report-template-copy"><h4>{item.title}</h4><p>{item.detail}</p><small>2026년 양식 · HWP</small></div><div className="report-template-actions"><a className="template-download" href={item.path} download={item.filename}>양식 다운로드</a></div></article>)}</div>
