@@ -1,8 +1,9 @@
 'use client';
+import { koreaDate } from '../modules/operationsDashboard';
 import { useMemo, useState } from 'react';
 import { buildWeeklyConsultingXlsx, fridayReportPeriod, isValidReportPeriod, scheduledInPeriod } from '../modules/weeklyConsultingReport';
 import { downloadBlob } from '../modules/exportXlsx';
-import { companyReportLabel, REPORT_STATUSES, sessionLabel } from '../modules/workflow';
+import { sessionLabel } from '../modules/workflow';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
 const Badge = ({ children, tone: t }) => <span className={`pill ${t || ''}`}>{children}</span>;
@@ -155,29 +156,36 @@ export const REPORT_TEMPLATES = [
  {type:'confirmation',path:'/report-templates/performance_confirmation_2026.hwp',filename:'3. 2026 투자 전 지원사업_수행 확인서 (2026 ver.).hwp',title:'수행 확인서',detail:'최종 컨설팅 회차 후 기업 서명을 받는 확인서입니다.'},
 ];
 export function ReportsView({sessions,companies,peopleById,loading,error,onPick}) {
- const {byId,consultant}=useJoin(companies,peopleById), [filter,setFilter]=useState('전체');
- const counts=useMemo(()=>Object.fromEntries(REPORT_STATUSES.map(status=>[status,sessions.filter(item=>(item.report_status||'미제출')===status).length])),[sessions]);
- const rows=sessions.filter(item=>byId[item.company_id]&&(filter==='전체'||(item.report_status||'미제출')===filter));
- return <Frame title="보고 현황" desc="회차별 보고 상태와 기업별 회사 보고 상태입니다." loading={loading} error={error}>
+ const {consultant}=useJoin(companies,peopleById);
+ const [filter,setFilter]=useState('all'), [search,setSearch]=useState(''), [person,setPerson]=useState('');
+ const today=koreaDate();
+ const byCompany=new Map();
+ for(const session of sessions){
+   if(!byCompany.has(session.company_id))byCompany.set(session.company_id,new Map());
+   byCompany.get(session.company_id).set(session.kind==='diagnosis'?0:session.round_number,session);
+ }
+ const rows=companies.map(company=>{
+   const slots=Array.from({length:4},(_,i)=>byCompany.get(company.id)?.get(i));
+   const missing=slots.some(item=>item&&item.report_status!=='제출 완료'&&item.scheduled_on&&item.scheduled_on<today);
+   const active=slots.filter(Boolean);
+   const complete=active.length>0&&active.every(item=>item.report_status==='제출 완료');
+   return {company,slots,missing,complete};
+ }).filter(({company})=>(!person||company.assigned_consultant_id===person)&&company.business_name.toLowerCase().includes(search.trim().toLowerCase()));
+ const missingCount=rows.filter(row=>row.missing).length;
+ const visible=filter==='missing'?rows.filter(row=>row.missing):rows;
+ return <Frame title="보고 현황" desc="기업별 진단·컨설팅 보고서 제출 상태를 확인하세요." loading={loading} error={error}>
+ <div className="report-status-tabs" aria-label="제출 상태"><button type="button" aria-pressed={filter==='missing'} onClick={()=>setFilter('missing')}>누락 {missingCount}</button><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>전체 {rows.length}</button></div>
+ <div className="form-grid"><label>기업명<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="기업명 검색"/></label><label>담당<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">전체</option>{Object.entries(peopleById).filter(([id])=>companies.some(company=>company.assigned_consultant_id===id)).map(([id,profile])=><option value={id} key={id}>{profile.display_name||'업무 담당자'}</option>)}</select></label></div>
+ <div className="table-wrap"><table className="view-table"><thead><tr>{['경영체명','담당','진단','1차','2차','3차','상태'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
+ {visible.map(({company,slots,missing,complete})=><tr key={company.id}><td><button type="button" className="text-button" onClick={()=>onPick(company,'sessions')}><b>{company.business_name}</b> ›</button><br/><small>{company.business_registration_number}</small></td><td>{consultant(company)}</td>
+ {slots.map((item,i)=><td key={i}>{!item?'—':item.report_status==='제출 완료'?<Badge tone="green">✓ {kstDate(item.report_file_uploaded_at)||'제출 완료'}</Badge>:item.scheduled_on&&item.scheduled_on<today?<Badge tone="amber">누락</Badge>:'예정'}</td>)}
+ <td><Badge tone={missing?'amber':complete?'green':''}>{missing?'누락 있음':complete?'모두 제출':slots.some(Boolean)?'진행 중':'회차 미등록'}</Badge></td></tr>)}
+ {!visible.length&&<tr><td colSpan={7}>조건에 맞는 기업이 없습니다.</td></tr>}</tbody></table></div>
  <section className="report-template-section" aria-labelledby="report-template-heading">
  <div className="report-template-heading"><div><h3 id="report-template-heading">보고 양식</h3><p>업무 단계에 맞는 2026년 양식을 내려받아 작성하세요.</p></div></div>
  <div className="report-template-grid">{REPORT_TEMPLATES.map(item=><article className="report-template-card" key={item.path}><div className="report-template-icon" aria-hidden="true">HWP</div><div className="report-template-copy"><h4>{item.title}</h4><p>{item.detail}</p><small>2026년 양식 · HWP</small></div><div className="report-template-actions"><a className="template-download" href={item.path} download={item.filename}>양식 다운로드</a></div></article>)}</div>
  </section>
- <div className="stat-grid view-stats">{REPORT_STATUSES.map(status=><button key={status} type="button" className={"stat-card stat-button "+(filter===status?'on':'')} aria-pressed={filter===status} onClick={()=>setFilter(filter===status?'전체':status)}><span>{status}</span><strong>{counts[status]}<small>회차</small></strong></button>)}</div>
- {!sessions.length?<Empty>등록된 상담 회차가 없어 보고 현황이 없습니다.</Empty>:<div className="table-wrap"><table className="view-table"><caption className="sr-only">회차별 보고 상태</caption><thead><tr><th>기업명</th><th>회차</th><th>회차 보고 상태</th><th>회사 보고 상태</th><th>담당 컨설턴트</th><th>상세</th></tr></thead><tbody>{rows.map(item=>{const company=byId[item.company_id];return <tr key={item.id}><td><b>{company.business_name}</b></td><td>{sessionLabel(item)}</td><td><Badge tone={tone(item.report_status||'미제출')}>{item.report_status||'미제출'}</Badge></td><td>{company.report_status?<Badge tone={tone(company.report_status)}>{companyReportLabel(company.report_status)}</Badge>:'—'}</td><td>{consultant(company)}</td><td><button className="row-arrow" aria-label={company.business_name+' 상세 보기'} onClick={()=>onPick(company)}>→</button></td></tr>;})}</tbody></table>{!rows.length&&<Empty>선택한 상태의 회차가 없습니다.</Empty>}</div>}
  </Frame>;
-}
-
-export function ReviewView({ sessions, companies, peopleById, loading, error, onPick }) {
-  const { byId, consultant } = useJoin(companies, peopleById);
-  const pending = sessions.filter(item => item.report_status === '검토 중' && byId[item.company_id]);
-  return <Frame title="검수 의견" desc="검토 중 상태인 보고를 모아 봅니다." loading={loading} error={error}>
-    <h3>검토 대기 보고 {pending.length}건</h3>
-    {!pending.length ? <Empty>검토 중인 보고가 없습니다.</Empty>
-      : <div className="table-wrap"><table className="view-table"><caption className="sr-only">검토 대기 보고</caption><thead><tr><th>기업명</th><th>회차</th><th>담당 컨설턴트</th><th>상세</th></tr></thead><tbody>{pending.map(item => { const company = byId[item.company_id]; return <tr key={item.id}><td><b>{company.business_name}</b></td><td>{sessionLabel(item)}</td><td>{consultant(company)}</td><td><button className="row-arrow" aria-label={`${company.business_name} 상세 보기`} onClick={() => onPick(company)}>→</button></td></tr>; })}</tbody></table></div>}
-    <h3>등록된 검수 의견</h3>
-    <Empty>저장된 검수 의견이 없습니다. 검수 의견 기록 기능은 아직 연결되지 않았습니다.</Empty>
-  </Frame>;
 }
 
 function WeeklyConsultingExport({ sessions, companies, peopleById, disabled }) {

@@ -590,3 +590,15 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .batch-toolbar .batch-select{min-height:34px;width:auto;padding:0 28px 0 12px;border:1px solid #4a5866;border-radius:var(--ctl-r);background-color:#2e3b4a;color:#fff;font-size:13px;font-weight:600}
 .batch-toolbar .batch-select option{color:#1c2830;background:#fff}
 .company-table th input[type=checkbox]{margin:0}
+.investor-review,.investor-review fieldset{display:grid;gap:16px}
+.investor-review-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px}
+.investor-review h2{margin:0 0 14px;font-size:16px}
+.investor-review fieldset{border:0;padding:0;margin:0;min-width:0}
+.investor-review fieldset label{display:grid;gap:7px}
+.investor-review input,.investor-review select{max-width:100%}
+.review-drop{min-height:135px;border:1px dashed #adc7bb;border-radius:10px;padding:18px;background:#f4f8f6;align-content:center;overflow-wrap:anywhere}
+.review-previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.review-previews article{background:#f3f8f5;border:1px solid #d4e4db;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.review-previews dt{font-weight:750;color:#2c6856}.review-previews dd{margin:3px 0 9px;white-space:pre-wrap}
+.report-status-tabs{display:flex;gap:12px;margin-bottom:12px}.report-status-tabs [aria-pressed=true]{color:#2c6856;border-bottom:2px solid #2c6856}
+@media(max-width:800px){.investor-review-grid{grid-template-columns:1fr}}
