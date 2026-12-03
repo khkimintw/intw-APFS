@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest, requestPseudoAnalysis } from '../modules/api';
-import { listCompanyDocuments } from '../modules/companyDocuments';
+import { listCompanyDocuments, listCompanyDocumentLinks } from '../modules/companyDocuments';
 import { listPseudoFiles, readPseudoFile, PSEUDO_ANALYSIS_MAX_BYTES } from '../modules/pseudoCompanyFiles';
 import { aiLabel, companyRegion, koreaTimestamp } from '../modules/operationsDashboard';
 
@@ -27,6 +27,7 @@ function BatchDialog({title,subtitle,children,action,onClose,busy}) {
 
 export function AnalysisBatch({companies,session,runs,onClose,onUpload,onAccepted}) {
   const [files,setFiles]=useState({});
+  const [links,setLinks]=useState({});
   const [choice,setChoice]=useState({});
   const [results,setResults]=useState({});
   const [busy,setBusy]=useState(false);
@@ -41,6 +42,9 @@ export function AnalysisBatch({companies,session,runs,onClose,onUpload,onAccepte
         setFiles(old=>({...old,[company.id]:eligible}));
         setChoice(old=>({...old,[company.id]:eligible[0]?fileId(eligible[0]):''}));
       }).catch(()=>{if(active)setFiles(old=>({...old,[company.id]:false}));});
+      if(!session.pseudoMode)listCompanyDocumentLinks(company.id).then(items=>{
+        if(active)setLinks(old=>({...old,[company.id]:items.filter(link=>['business_plan','ir_materials'].includes(link.category)).length}));
+      }).catch(()=>{});
     }
     return ()=>{active=false;};
   },[companies,session]);
@@ -77,7 +81,7 @@ export function AnalysisBatch({companies,session,runs,onClose,onUpload,onAccepte
         <td>{docs===undefined?'확인 중…':docs===false?'파일 목록을 불러오지 못했습니다.':docs.length?
           <select aria-label={company.business_name+' 분석할 파일'} value={choice[company.id]||''} disabled={busy||working(company)||!!result} onChange={e=>setChoice(curr=>({...curr,[company.id]:e.target.value}))}>
             {docs.map(file=><option key={fileId(file)} value={fileId(file)}>{file.name} · {koreaTimestamp(file.created_at)}</option>)}</select>:
-          <><b>사업계획서·IR 자료 없음</b><button type="button" className="text-button" disabled={busy} onClick={()=>onUpload(company)}>받은 자료에서 올리기 ›</button></>}</td>
+          <><b>{links[company.id]?`Drive 링크 ${links[company.id]}개 · 파일 업로드 필요`:'사업계획서·IR 자료 없음'}</b><button type="button" className="text-button" disabled={busy} onClick={()=>onUpload(company)}>받은 자료에서 올리기 ›</button></>}</td>
         <td><span className={`batch-pill ${result?.error?'failed':result?.run||choice[company.id]?'ready':''}`}>{result?.error|| (result?.run?'접수 완료':company.status==='포기'?'포기 · 제외':working(company)?aiLabel(old):docs===undefined?'확인 중':docs?.length?(old?.status==='completed'?'다시 분석':'요청 가능'):'제외')}</span></td>
       </tr>;})}
     </tbody></table></div>

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { IRDetailCard } from './IRCalendarView';
-import { listCompanyDocuments } from '../modules/companyDocuments';
+import { listCompanyDocuments, listCompanyDocumentLinks } from '../modules/companyDocuments';
 import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
 import { companyRegion, koreaTimestamp } from '../modules/operationsDashboard';
 
@@ -28,7 +28,10 @@ export function useReceivedDocuments(companyId,session,active) {
       if(event?.detail?.companyId&&event.detail.companyId!==companyId)return;
       const current=++sequence;
       try{
-        const files=await (session.pseudoMode?listPseudoFiles(session,companyId):listCompanyDocuments(companyId));
+        const files=session.pseudoMode?await listPseudoFiles(session,companyId):(await Promise.all([
+          listCompanyDocuments(companyId),
+          listCompanyDocumentLinks(companyId).catch(()=>[]),
+        ])).flat();
         if(!cancelled&&sequence===current)setState({id:companyId,files,error:false});
       }catch{if(!cancelled&&sequence===current)setState({id:companyId,files:[],error:true});}
     }
