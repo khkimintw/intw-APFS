@@ -45,14 +45,14 @@ export function AIRunInline({ run, estimate }) {
 }
 
 // 상세 화면의 큰 진행 카드
-export function AIRunProgress({ run, estimate }) {
+export function AIRunProgress({ run, estimate, note }) {
   const now = useNow(isActiveRun(run));
   const elapsed = now - Date.parse(run.started_at);
   const pct = progressOf(elapsed, estimate);
   return <div className="ai-progress-card" role="status" aria-live="polite">
     <div className="ai-progress-top"><i className="ai-spinner" aria-hidden="true" /><b>{stageOf(run, elapsed, estimate)}</b><span className="ai-progress-time">{clock(elapsed)} 경과 · {remainingText(elapsed, estimate)}</span></div>
     <div className="ai-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}><span style={{ width: pct + '%' }} /></div>
-    <small>예상 소요 약 {clock(estimate)} (최근 분석 기준) · 다른 화면으로 이동해도 계속 진행되고, 끝나면 알려드려요.</small>
+    <small>{note || `예상 소요 약 ${clock(estimate)} (최근 분석 기준) · 다른 화면으로 이동해도 계속 진행되고, 끝나면 알려드려요.`}</small>
   </div>;
 }
 

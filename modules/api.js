@@ -44,3 +44,11 @@ export function readAnalysisStatus(session, companyId, signal, runId) {
   const endpoint=session.pseudoMode ? '/pseudo-ai-status/'+id : '/companies/'+id+'/analysis-status';
   return liveRequest(session,endpoint+(runId?'?runId='+encodeURIComponent(runId):'?summary=1'),{signal});
 }
+
+// 검토 의견서 PDF에서 투자사 의견 읽기. Pseudo 화면은 가상 경영체라 기업명을 함께 보낸다.
+export function extractInvestorReview(session, company, pdf) {
+  const form = new FormData();
+  form.append('pdf', pdf);
+  if (session.pseudoMode) { form.append('company_name', company.business_name); return liveRequest(session, '/pseudo-investor-review', { method: 'POST', body: form }); }
+  return liveRequest(session, '/investor-review/' + encodeURIComponent(company.id), { method: 'POST', body: form });
+}

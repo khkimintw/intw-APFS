@@ -590,18 +590,7 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .batch-toolbar .batch-select{min-height:34px;width:auto;padding:0 28px 0 12px;border:1px solid #4a5866;border-radius:var(--ctl-r);background-color:#2e3b4a;color:#fff;font-size:13px;font-weight:600}
 .batch-toolbar .batch-select option{color:#1c2830;background:#fff}
 .company-table th input[type=checkbox]{margin:0}
-.investor-review,.investor-review fieldset{display:grid;gap:16px}
-.investor-review-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px}
-.investor-review h2{margin:0 0 14px;font-size:16px}
-.investor-review fieldset{border:0;padding:0;margin:0;min-width:0}
-.investor-review fieldset label{display:grid;gap:7px}
-.investor-review input,.investor-review select{max-width:100%}
-.review-drop{min-height:135px;border:1px dashed #adc7bb;border-radius:10px;padding:18px;background:#f4f8f6;align-content:center;overflow-wrap:anywhere}
-.review-previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-.review-previews article{background:#f3f8f5;border:1px solid #d4e4db;border-radius:8px;padding:12px;overflow-wrap:anywhere}
-.review-previews dt{font-weight:750;color:#2c6856}.review-previews dd{margin:3px 0 9px;white-space:pre-wrap}
 .report-status-tabs{display:flex;gap:12px;margin-bottom:12px}.report-status-tabs [aria-pressed=true]{color:#2c6856;border-bottom:2px solid #2c6856}
-@media(max-width:800px){.investor-review-grid{grid-template-columns:1fr}}
 .settlement-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:20px}
 .settlement-toolbar label{display:flex;align-items:center;gap:8px}
 .settlement-totals .stat-card span{border-inline-start:4px solid #336caa;padding-inline-start:8px}
@@ -609,3 +598,70 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .settlement-totals .stat-card:nth-child(3) span{border-color:#d8a54a}
 .settlement-table{min-width:760px}.settlement-table small,.settlement-note{color:#536678}
 .settlement-round{background:#f5f9f6}.settlement-round td:first-child{padding-inline-start:26px}
+
+/* 검토 의견서 */
+.investor-review{display:grid;gap:18px}
+.investor-review-grid{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:18px;align-items:start}
+.investor-review h2{margin:0;font-size:16px}
+.investor-review fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:18px}
+.review-lead{margin:6px 0 18px;color:#536678;font-size:13px;line-height:1.55}
+.review-note{color:#536678;font-size:12.5px}
+.review-step{display:grid;gap:8px}
+.review-step>span{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px}
+.review-step>span b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#2c6856;color:#fff;font-size:12px}
+.review-step select{width:100%}
+.review-drop{display:grid;justify-items:center;gap:4px;min-height:128px;border:1.5px dashed #adc7bb;border-radius:12px;padding:18px;background:#f4f8f6;text-align:center;cursor:pointer;transition:background .15s,border-color .15s}
+.review-drop:hover,.review-drop.over{background:#e8f2ec;border-color:#2c6856}
+.review-drop input{display:none}.review-drop u{color:#2c6856;font-weight:700}.review-drop small{color:#6b7c88}
+.review-drop-icon{font-size:22px;color:#2c6856}
+.review-file{display:inline-flex;align-items:center;gap:6px;justify-self:start;max-width:100%;padding:5px 6px 5px 10px;border:1px solid #cfe0d6;border-radius:999px;background:#fff;font-size:12.5px;overflow-wrap:anywhere}
+.review-file button{border:0;background:#eef3f0;border-radius:50%;width:22px;height:22px;padding:0;line-height:1;cursor:pointer;color:#536678}
+.review-sample{justify-self:start;font-size:12.5px}
+.review-go{width:100%;min-height:44px;font-size:15px}
+.review-hint{color:#7a6a3a;background:#fbf6e6;border-radius:8px;padding:8px 10px;line-height:1.5}
+.review-template{border-top:1px solid #e3eaee;padding-top:12px;font-size:12.5px;color:#536678}
+.review-template summary{cursor:pointer;font-weight:600;color:#29465d}
+.review-template p{line-height:1.6}
+.review-template-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.review-template-actions label{cursor:pointer;padding:6px 12px;border-radius:var(--ctl-r)}
+.review-error{margin:14px 0 0;color:#b23b2e;background:#fdf0ee;border-radius:8px;padding:9px 11px;font-size:13px}
+.review-result-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.review-badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;background:#eef2f5;color:#536678}
+.review-badge.done{background:#e3f1e9;color:#2c6856}.review-badge.failed{background:#fbe9e6;color:#b23b2e}.review-badge.running{background:#e8f0fb;color:#336caa}
+.review-thumbs{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.review-thumbs li{display:grid;gap:4px;justify-items:center}.review-thumbs li>small{color:#6b7c88;font-size:11px}
+.review-thumb{width:100%;aspect-ratio:16/9;border:1px solid #d6e0e6;border-radius:6px;background:#fff;overflow:hidden;font-size:6px;line-height:1.35;color:#1d2730;box-shadow:0 1px 3px rgba(20,40,50,.06)}
+.thumb-cover{display:flex;height:100%}
+.thumb-panel{width:36%;background:#2c6856;color:#fff;padding:7px;display:flex;flex-direction:column;justify-content:space-between}
+.thumb-panel i{width:14px;height:8px;border-radius:2px;background:#fff}.thumb-panel b{font-size:7.5px;line-height:1.25}
+.thumb-cover-body{flex:1;padding:9px 8px;display:grid;align-content:center;gap:2px}
+.thumb-cover-body small{color:#b98c2c;font-weight:700}.thumb-cover-body strong{font-size:10px}.thumb-cover-body span{color:#536678}
+.thumb-body{height:100%;padding:6px 7px;display:grid;align-content:start;gap:4px}
+.thumb-body{grid-template-columns:minmax(0,1fr)}.thumb-body>*{min-width:0}.thumb-body table{table-layout:fixed}
+.thumb-title{font-size:7.5px;border-bottom:1px solid #2c6856;padding-bottom:2px}
+.thumb-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.thumb-kpis span{background:#f2f7f4;border-radius:3px;padding:2px 3px;display:grid;color:#536678}
+.thumb-kpis em{font-style:normal;font-weight:800;color:#2c6856;font-size:7.5px}
+.thumb-body table{border-collapse:collapse;width:100%}.thumb-body td{border-bottom:.5px solid #e3eaee;padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.review-thumb .thumb-body td:first-child{width:55%}
+.review-thumb .thumb-body td{font-size:inherit;line-height:1.3;height:auto}
+.thumb-body td.yes{color:#2c6856;font-weight:700}
+.thumb-cards{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.thumb-cards>div{border:.5px solid #d6e0e6;border-top:2px solid #2c6856;border-radius:3px;padding:3px;display:grid;gap:1px;align-content:start;overflow:hidden;max-height:64px}
+.thumb-score{color:#b98c2c;font-weight:700}.thumb-cards p{margin:0;color:#3c4b57;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.thumb-body ol{margin:2px 0 0 10px;padding:0;display:grid;gap:2px}
+.review-file-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #e3eaee;padding-top:12px}
+.review-file-row>div{display:grid;margin-right:auto;font-size:13px}.review-file-row small{color:#6b7c88}
+.review-read{margin-top:12px;font-size:12.5px}.review-read summary{cursor:pointer;color:#29465d;font-weight:600}
+.review-read table{width:100%;margin-top:8px;border-collapse:collapse}.review-read th,.review-read td{text-align:left;padding:5px 6px;border-bottom:1px solid #e9eef1}
+.review-edit{display:grid;gap:12px;margin-top:14px}
+.review-edit fieldset{border:1px solid #dbe5ea;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+.review-edit legend{font-weight:700;font-size:13px;padding:0 4px}.review-edit legend small{color:#6b7c88;font-weight:500}
+.review-edit label{display:grid;gap:4px;font-size:12px;color:#536678}.review-edit label.wide{grid-column:1/-1}
+.review-edit textarea{resize:vertical;font:inherit;font-size:13px}
+.review-edit .danger{justify-self:start;color:#b23b2e}
+.review-empty{display:grid;gap:12px;color:#536678;font-size:13px}
+.review-thumbs.ghost{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.review-thumbs.ghost span{display:grid;gap:4px;justify-items:center;font-size:11px;color:#9aa8b2}
+.review-thumbs.ghost i{width:100%;aspect-ratio:16/9;border:1px dashed #cfd9df;border-radius:6px;background:#f7f9fa}
+.review-history-actions{display:inline-flex;gap:10px}
+@media(max-width:900px){.investor-review-grid{grid-template-columns:1fr}.review-edit fieldset{grid-template-columns:1fr}}
