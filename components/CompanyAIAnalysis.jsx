@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listPseudoFiles, readPseudoFile, PSEUDO_ANALYSIS_MAX_BYTES } from '../modules/pseudoCompanyFiles';
 import { downloadWordReport, downloadPdfReport, reportMarkdown, publicReport, reportSections } from '../modules/aiReportExport';
 import { apiRequest, requestPseudoAnalysis, readAnalysisStatus } from '../modules/api';
-import { COMPANY_DOCUMENT_CATEGORIES, listCompanyDocuments } from '../modules/companyDocuments';
+import { COMPANY_DOCUMENT_CATEGORIES, listCompanyDocumentLinks, listCompanyDocuments } from '../modules/companyDocuments';
 import { isAdmin } from '../modules/workflow';
 import { sampleReport } from '../modules/pseudoSeed';
 import { AIRunProgress, estimateMs, isActiveRun } from './AIProgress';
@@ -23,6 +23,7 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
   const pseudo=!!session?.pseudoMode;
   const permitted=pseudo||isAdmin(profile)||(profile?.role==='user'&&profile?.user_kind==='consultant');
   const [documents,setDocuments]=useState([]);
+  const [driveLinks,setDriveLinks]=useState([]);
   const [selected,setSelected]=useState([]);
   const [loading,setLoading]=useState(true);
   const [submitting,setSubmitting]=useState(false);
@@ -46,7 +47,7 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
   const categories=useMemo(()=>Object.fromEntries(COMPANY_DOCUMENT_CATEGORIES.map(item=>[item.id,item.label])),[]);
   const refresh=useCallback(async()=>{
     if(!company?.id)return;
-    setLoading(true);try{const files=await (pseudo ? listPseudoFiles(session, company.id) : listCompanyDocuments(company.id));setDocuments(files);setSelected(items=>items.filter(id=>files.some(file=>(file.path||file.id)===id)));}catch(e){setMessage(e.message);}finally{setLoading(false);}
+    setLoading(true);try{const files=await (pseudo ? listPseudoFiles(session, company.id) : listCompanyDocuments(company.id));setDocuments(files);if(!pseudo)listCompanyDocumentLinks(company.id).then(setDriveLinks).catch(()=>setDriveLinks([]));setSelected(items=>items.filter(id=>files.some(file=>(file.path||file.id)===id)));}catch(e){setMessage(e.message);}finally{setLoading(false);}
   },[company?.id,pseudo,session?.user?.id]);
   useEffect(()=>{refresh();const onDocumentsUpdated=event=>{if(event.detail?.companyId===company?.id)refresh();};window.addEventListener('apfs-company-documents-updated',onDocumentsUpdated);return()=>window.removeEventListener('apfs-company-documents-updated',onDocumentsUpdated);},[refresh,company?.id]);
   useEffect(() => {
@@ -167,7 +168,7 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
     </details>
     <details className="ai-rubric-details"><summary>설문 가중치 기준 보기</summary><p>설문 응답 {SURVEY_RESPONSE_COUNT}명의 순위 응답을 Borda 점수로 환산했습니다. 상위 축과 축별 5개 지표의 가중치는 각각 100%가 되도록 정규화했습니다.</p><div className="ai-rubric-grid">{ASSESSMENT_RUBRIC.map(axis=><article key={axis.id}><b>{axis.label} · {axis.weight}%</b><ul>{axis.indicators.map(item=><li key={item.id}>{item.label} <strong>{item.weight}%</strong></li>)}</ul></article>)}</div><p>응답자가 특히 중요하다고 고른 축: {CRITICAL_AXES.map(item=>item.label+' '+item.respondents+'/10').join(' · ')}. 초기 단계에서 보완 가능하다고 본 축: {EARLY_STAGE_COMPENSABLE_AXES.map(item=>item.label+' '+item.respondents+'/10').join(' · ')}.</p></details>
     {pseudo&&<div className="alert pseudo-file-note">Pseudo에서도 선택한 파일의 내용으로 실제 분석을 실행합니다.</div>}
-    {loading?<div className="progress-box compact-progress"><progress aria-label="분석할 자료 불러오는 중"/><span>자료 목록을 불러오는 중…</span></div>:<div className="ai-file-picker"><div className="ai-file-picker-head"><b>분석에 사용할 자료 ({selected.length}/5)</b><button type="button" className="detail-button" onClick={refresh}>목록 새로고침</button></div>{documents.length?documents.map(doc=>{const ext=extOf(doc.name),supported=SUPPORTED.has(ext);return <label className={'ai-file-choice'+(!supported?' unsupported':'')} key={doc.path||doc.id}><input type="checkbox" checked={selected.includes(doc.path||doc.id)} disabled={!permitted||!supported||running||(!selected.includes(doc.path||doc.id)&&selected.length>=5)} onChange={()=>toggle(doc.path||doc.id)}/><span><b>{label(doc.name)}</b><small>{categories[doc.category]||'자료'} · {ext.toUpperCase()} · {fmtDate(doc.created_at)}</small></span><em>{supported?'분석 가능':'PDF 변환 필요'}</em></label>}) : <p className="empty-state">분석할 자료가 없습니다. 위 자료함에 IR 자료나 사업계획서를 먼저 올려주세요.</p>}</div>}
+    {loading?<div className="progress-box compact-progress"><progress aria-label="분석할 자료 불러오는 중"/><span>자료 목록을 불러오는 중…</span></div>:<div className="ai-file-picker"><div className="ai-file-picker-head"><b>분석에 사용할 자료 ({selected.length}/5)</b><button type="button" className="detail-button" onClick={refresh}>목록 새로고침</button></div>{documents.length?documents.map(doc=>{const ext=extOf(doc.name),supported=SUPPORTED.has(ext);return <label className={'ai-file-choice'+(!supported?' unsupported':'')} key={doc.path||doc.id}><input type="checkbox" checked={selected.includes(doc.path||doc.id)} disabled={!permitted||!supported||running||(!selected.includes(doc.path||doc.id)&&selected.length>=5)} onChange={()=>toggle(doc.path||doc.id)}/><span><b>{label(doc.name)}</b><small>{categories[doc.category]||'자료'} · {ext.toUpperCase()} · {fmtDate(doc.created_at)}</small></span><em>{supported?'분석 가능':'PDF 변환 필요'}</em></label>}) : <p className="empty-state">분석할 자료가 없습니다. 위 자료함에 IR 자료나 사업계획서를 먼저 올려주세요.</p>}{driveLinks.length>0&&<p className="fine-print ai-link-note">Google Drive 링크 자료 {driveLinks.length}개({driveLinks.slice(0,2).map(link=>link.title).join(', ')}{driveLinks.length>2?' 등':''})는 AI가 직접 열 수 없습니다. 분석하려면 Drive에서 내려받아 위 자료함에 올려 주세요.</p>}</div>}
     <div className="ai-analysis-actions"><button type="button" className="detail-button primary" disabled={!permitted||running||!selected.length||company?.status==='포기'} onClick={analyze}>{running?'분석 중…':'선택 자료 분석'}</button><span>PDF·Word·PowerPoint·Excel·CSV·TXT · 합계 최대 {pseudo ? 4 : 15}MB</span></div>
     </div>}
     {run&&!isActiveRun(run)&&<div className={`review-status ${run.status}`} role="status"><b>{({queued:'분석 대기',running:'만드는 중',completed:'검토 보고서 완료',failed:'분석 실패'})[run.status]}</b>

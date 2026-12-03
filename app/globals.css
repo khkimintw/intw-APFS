@@ -698,3 +698,21 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .delivery-card .error-text{display:block;font-size:11px;color:#b23b2e}
 .delivery-more{display:block;margin:12px auto 0}
 .empty-state .text-button{margin-left:6px}
+/* 경영체 자료 · 링크 자료 (2026-12) */
+.document-review-note{margin:0 0 12px;padding:9px 12px;font-size:11px;background:#fff8e6;border-color:#f1d9a0;color:#7a5a12}
+.document-link-toggle{min-height:38px}
+.document-link-form{display:grid;grid-template-columns:180px 1fr;gap:10px;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px;background:#f8fafb}
+.document-link-form label{display:grid;gap:5px;color:var(--muted);font-size:11px;font-weight:600}
+.document-link-form label.wide{grid-column:1/-1}
+.document-link-form input,.document-link-form select{border:1px solid #dbe3e8;border-radius:6px;background:#fff;padding:8px 10px;font-size:12px}
+.document-link-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:6px}
+.document-file-icon.is-link{background:#eaf4ef;color:#2c6856}
+.company-document-row.needs-review{background:linear-gradient(90deg,#fffaf0,transparent 60%)}
+.document-category-select{border:1px solid #cfe0d8;border-radius:5px;background:#f3f9f6;color:#2c6856;font-size:10px;font-weight:700;padding:2px 4px}
+.company-document-meta em.document-basis{color:var(--muted)}
+.company-document-meta em.document-basis.warn{color:#a06a00;font-weight:700}
+.company-document-meta em[title]{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.company-document-actions a.ghost-button{text-decoration:none;display:inline-flex;align-items:center}
+@media(max-width:720px){.document-link-form{grid-template-columns:1fr}}
+.ai-link-note{margin:8px 2px 0;color:var(--muted);font-size:11px}
+.company-document-meta select.document-category-select{width:auto;min-width:0;height:22px;min-height:0;padding:0 20px 0 7px;border-radius:5px;font-size:10px;line-height:20px;background-position:right 5px center;background-size:9px}

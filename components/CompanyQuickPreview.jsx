@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { companyRegion, dayGap, intakeDate, koreaDate, koreaTimestamp } from '../modules/operationsDashboard';
-import { listCompanyDocuments } from '../modules/companyDocuments';
+import { listCompanyDocumentLinks, listCompanyDocuments } from '../modules/companyDocuments';
 import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
 import { aiStatus } from './OperationsDashboard';
 
@@ -22,7 +22,7 @@ export default function CompanyQuickPreview({ company, session, people, peopleBy
   useEffect(()=>{closeRef.current?.focus({preventScroll:true});},[]);
   useEffect(()=>{
     let active=true;
-    const source=session.pseudoMode ? listPseudoFiles(session,company.id) : listCompanyDocuments(company.id);
+    const source=session.pseudoMode ? listPseudoFiles(session,company.id) : Promise.all([listCompanyDocuments(company.id),listCompanyDocumentLinks(company.id).catch(()=>[])]).then(([files,links])=>[...files,...links]);
     source.then(items=>{if(active)setFiles(items);}).catch(()=>{if(active)setFiles(false);});
     return ()=>{active=false;};
   },[company.id,session]);

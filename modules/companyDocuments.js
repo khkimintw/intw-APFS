@@ -61,3 +61,33 @@ export async function deleteCompanyDocument(path) {
 export function companyDocumentCategoryLabel(category) {
   return COMPANY_DOCUMENT_CATEGORIES.find(item => item.id === category)?.label || '기타 자료';
 }
+// 외부 링크 자료 (관리일지 시트의 Google Drive 첨부 등) — public.company_document_links
+const LINK_COLUMNS = 'id,company_id,category,title,url,source,basis,needs_review,note,created_at,updated_at';
+function requireDb() {
+  if (!supabase) throw new Error('자료 저장소 설정을 확인하세요.');
+  return supabase.from('company_document_links');
+}
+export async function listCompanyDocumentLinks(companyId) {
+  const { data, error } = await requireDb().select(LINK_COLUMNS).eq('company_id', companyId).order('category').order('title');
+  if (error) throw new Error('링크 자료를 불러오지 못했습니다. 회사 접근 권한을 확인하세요.');
+  return (data || []).map(link => ({ ...link, link: true, name: link.title, path: 'link:' + link.id }));
+}
+export function validateDocumentLink(title, url) {
+  if (!String(title || '').trim()) throw new Error('자료 이름을 입력하세요.');
+  if (!/^https:\/\/\S+$/i.test(String(url || '').trim())) throw new Error('https://로 시작하는 링크를 입력하세요.');
+}
+export async function addCompanyDocumentLink(companyId, { category, title, url }) {
+  validateDocumentLink(title, url);
+  if (!COMPANY_DOCUMENT_CATEGORIES.some(item => item.id === category)) throw new Error('자료 구분을 확인하세요.');
+  const { error } = await requireDb().insert({ company_id: companyId, category, title: title.trim(), url: url.trim(), source: 'manual', basis: 'manual' });
+  if (error) throw new Error(error.code === '23505' ? '이미 등록된 링크입니다.' : '링크를 저장하지 못했습니다. 담당 기업인지 확인하세요.');
+}
+export async function updateCompanyDocumentLink(id, patch) {
+  if (patch.category && !COMPANY_DOCUMENT_CATEGORIES.some(item => item.id === patch.category)) throw new Error('자료 구분을 확인하세요.');
+  const { error } = await requireDb().update(patch).eq('id', id);
+  if (error) throw new Error('링크 정보를 바꾸지 못했습니다. 담당 기업인지 확인하세요.');
+}
+export async function deleteCompanyDocumentLink(id) {
+  const { error } = await requireDb().delete().eq('id', id);
+  if (error) throw new Error('링크를 삭제하지 못했습니다. 관리자에게 권한을 확인해 주세요.');
+}
