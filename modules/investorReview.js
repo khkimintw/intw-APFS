@@ -52,8 +52,11 @@ export function reviewValues({ company, rows, meta = {}, consultant = '' }) {
     values['INVESTOR_' + n] = row.investor || '투자사 미기재';
     values['SCORE_' + n] = row.score || '—';
     values['FOLLOWUP_' + n] = row.followup || '—';
-    const request = row.request && !/^(해당\s*없음|없음|-)$/.test(row.request.trim()) ? '보완 요청 · ' + row.request : '';
-    values['COMMENT_' + n] = [row.comment || '의견 미기재', request].filter(Boolean).join('\n');
+    const request = row.request && !/^(해당\s*없음|없음|-|—)$/.test(row.request.trim()) ? row.request.trim() : '';
+    values['OPINION_' + n] = row.comment || '의견 미기재';
+    values['REQUEST_' + n] = request || '없음';
+    // 직접 만든 양식용: 의견과 보완 요청을 한 칸에
+    values['COMMENT_' + n] = [values['OPINION_' + n], request ? '보완 요청 · ' + request : ''].filter(Boolean).join('\n');
   });
   return values;
 }
@@ -75,7 +78,7 @@ function replaceInParagraph(paragraph, values, count, used) {
     const key = match[2] ? match[1] + '_' + match[2] : match[1];
     const value = match[2] && Number(match[2]) > count ? '' : (values[key] ?? '');
     if (Object.hasOwn(values, key)) used.add(key);
-    if (key.startsWith('COMMENT_')) longest = Math.max(longest, value.length);
+    if (/^(COMMENT|OPINION)_/.test(key)) longest = Math.max(longest, value.length);
     const end = match.index + match[0].length;
     let inserted = false;
     runs.forEach((run, i) => {
@@ -87,7 +90,7 @@ function replaceInParagraph(paragraph, values, count, used) {
     });
   }
   // 긴 코멘트는 칸을 넘지 않게 글자 크기를 줄인다.
-  if (longest > 230) for (const rPr of elements(paragraph, NS.a, 'rPr')) rPr.setAttribute('sz', longest > 420 ? '900' : '1000');
+  if (longest > 150) for (const rPr of elements(paragraph, NS.a, 'rPr')) rPr.setAttribute('sz', longest > 230 ? '900' : '1000');
   // 값 안의 줄바꿈은 문단을 나눠야 PowerPoint에서 보인다.
   const brokenIndex = runs.findIndex(run => run.textContent.includes('\n'));
   if (brokenIndex < 0) return;

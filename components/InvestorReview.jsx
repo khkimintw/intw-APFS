@@ -27,20 +27,23 @@ async function historyRequest(account, entry) {
   } finally { db.close(); }
 }
 
-// 실제 PPT 양식(public/templates)과 같은 배치로 그린 축소 미리보기
+// 실제 PPT 양식(public/templates · LightBlue 레이아웃)과 같은 배치로 그린 축소 미리보기
 function SlideThumbs({ values, rows }) {
   const pages = [];
   for (let i = 0; i < rows.length; i += 2) pages.push(rows.slice(i, i + 2).map((row, j) => ({ row, n: i + j + 1 })));
+  const head = (title, line) => <><b className="thumb-title">{title}</b><span className="thumb-line">✔ {line}</span></>;
   const slides = [
-    <div className="thumb-cover" key="cover"><div className="thumb-panel"><i /><b>IR 투자사<br />검토 의견서</b></div>
-      <div className="thumb-cover-body"><small>{values.ROUND} 농식품 투자 IR</small><strong>{values.COMPANY}</strong><span>발표일 {values.IR_DATE}</span><span>담당 {values.CONSULTANT}</span></div></div>,
-    <div className="thumb-body" key="summary"><b className="thumb-title">투자사 평가 요약</b>
-      <div className="thumb-kpis"><span><em>{values.INVESTOR_COUNT}곳</em>참여 투자사</span><span><em>{values.AVG_SCORE}</em>평균 점수</span><span><em>{values.FOLLOWUP_YES}곳</em>후속 미팅 희망</span></div>
-      <table><tbody>{rows.map((row, i) => <tr key={i}><td>{row.investor || '—'}</td><td>{row.score || '—'}</td><td className={wantsFollowup(row.followup) ? 'yes' : ''}>{row.followup || '—'}</td></tr>)}</tbody></table></div>,
-    ...pages.map((page, p) => <div className="thumb-body" key={'c' + p}><b className="thumb-title">투자사별 의견</b>
-      <div className="thumb-cards">{page.map(({ row, n }) => <div key={n}><b>{row.investor || '투자사 미기재'}</b><span className="thumb-score">{row.score || '—'} · {row.followup || '—'}</span>
-        <p>{values['COMMENT_' + n]}</p></div>)}</div></div>),
-    <div className="thumb-body" key="next"><b className="thumb-title">다음 단계</b><ol><li>보완 요청 자료 준비</li><li>후속 미팅 희망 투자사 연락</li><li>담당 컨설턴트와 일정 조율</li></ol></div>,
+    <div className="thumb-cover" key="cover"><span className="thumb-tag">농업정책보험금융원 투자 전 지원사업</span>
+      <strong>{values.COMPANY}<br />IR 투자사 검토 의견서</strong><i className="thumb-bar" /><small>{values.ROUND} 농식품 투자 IR · 발표 {values.IR_DATE}</small>
+      <span className="thumb-meta">작성 {values.DATE}<br />담당 컨설턴트 {values.CONSULTANT} · 인트윈</span></div>,
+    <div className="thumb-body" key="summary">{head('1. 투자사 평가 요약', `참여 투자사 ${values.INVESTOR_COUNT}곳 중 ${values.FOLLOWUP_YES}곳이 후속 미팅 희망`)}
+      <div className="thumb-kpis"><span>참여 투자사<em>{values.INVESTOR_COUNT}곳</em></span><span>평균 점수<em>{values.AVG_SCORE}</em></span><span>후속 미팅 희망<em>{values.FOLLOWUP_YES}곳</em></span></div>
+      <table><thead><tr><th>투자사</th><th>점수</th><th>후속 미팅</th></tr></thead><tbody>{rows.map((row, i) => <tr key={i}><td>{row.investor || '—'}</td><td>{row.score || '—'}</td><td className={wantsFollowup(row.followup) ? 'yes' : ''}>{row.followup || '—'}</td></tr>)}</tbody></table></div>,
+    ...pages.map((page, p) => <div className="thumb-body" key={'c' + p}>{head('2. 투자사별 의견', '점수 · 후속 미팅 의향 · 종합 의견 · 보완 요청')}
+      <div className="thumb-cards">{page.map(({ row, n }) => <div key={n}><header><b>{row.investor || '투자사 미기재'}</b><span>{row.score || '—'}</span></header>
+        <em>후속 미팅 {row.followup || '—'}</em><p>{values['OPINION_' + n]}</p><footer>보완 요청 · {values['REQUEST_' + n]}</footer></div>)}</div></div>),
+    <div className="thumb-body" key="next">{head('3. 다음 단계', '보완 요청 반영 · 후속 미팅 일정 조율')}<div className="thumb-steps"><span>01 의견 정리</span><span>02 후속 미팅</span><span>03 자료 회신</span></div></div>,
+    <div className="thumb-end" key="end"><b>감사합니다</b><small>{values.COMPANY}의 다음 단계를 인트윈이 함께 준비하겠습니다</small></div>,
   ];
   return <ol className="review-thumbs">{slides.map((slide, i) => <li key={i}><div className="review-thumb">{slide}</div><small>{i + 1}장</small></li>)}</ol>;
 }
