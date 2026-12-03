@@ -1,6 +1,6 @@
 'use client';
-import { koreaDate } from '../modules/operationsDashboard';
-import { useMemo, useState } from 'react';
+import { companyRegion, koreaDate } from '../modules/operationsDashboard';
+import { Fragment, useMemo, useState } from 'react';
 import { buildWeeklyConsultingXlsx, fridayReportPeriod, isValidReportPeriod, scheduledInPeriod } from '../modules/weeklyConsultingReport';
 import { downloadBlob } from '../modules/exportXlsx';
 import { sessionLabel } from '../modules/workflow';
@@ -223,15 +223,47 @@ function WeeklyConsultingExport({ sessions, companies, peopleById, disabled }) {
   </section>;
 }
 
-export function SettlementView({ sessions, companies, peopleById = {}, admin = false, loading, error, onPick }) {
-  const rows = useMemo(() => companies.map(company => { const own = sessions.filter(item => item.company_id === company.id); const done = own.filter(item => item.report_status === '제출 완료').length; return { company, total: own.length, done, open: own.length - done }; }).filter(row => row.total).sort((a, b) => b.open - a.open || a.company.business_name.localeCompare(b.company.business_name, 'ko')), [sessions, companies]);
-  const total = rows.reduce((sum, row) => sum + row.total, 0), done = rows.reduce((sum, row) => sum + row.done, 0);
-  return <Frame title="보고·정산" desc="기업별 보고 제출 현황입니다. 정산 금액·기록은 아직 연결된 데이터가 없습니다." loading={loading} error={error}>
-    {admin && <WeeklyConsultingExport sessions={sessions} companies={companies} peopleById={peopleById} disabled={!!error}/>}
-    <div className="stat-grid view-stats"><div className="stat-card"><span>등록 회차</span><strong>{total}<small>회차</small></strong></div><div className="stat-card"><span>보고 제출 완료</span><strong>{done}<small>회차</small></strong></div><div className="stat-card"><span>미완료</span><strong>{total - done}<small>회차</small></strong></div></div>
-    {!rows.length ? <Empty>등록된 회차가 없어 보고 제출 현황이 없습니다.</Empty>
-      : <div className="table-wrap"><table className="view-table"><caption className="sr-only">기업별 보고 제출 현황</caption><thead><tr><th>기업명</th><th>등록 회차</th><th>제출 완료</th><th>미완료</th><th>상세</th></tr></thead><tbody>{rows.map(row => <tr key={row.company.id}><td><b>{row.company.business_name}</b></td><td className="num">{row.total}</td><td className="num">{row.done}</td><td className="num">{row.open ? <Badge tone="amber">{row.open}</Badge> : <Badge tone="green">0</Badge>}</td><td><button className="row-arrow" aria-label={`${row.company.business_name} 상세 보기`} onClick={() => onPick(row.company)}>→</button></td></tr>)}</tbody></table></div>}
-    <h3>정산 기록</h3>
-    <Empty>등록된 정산 기록이 없습니다. 정산 금액·지급 내역 기능은 아직 연결되지 않았습니다.</Empty>
+const reportQuarter = date => date?.match(/^\d{4}-\d{2}-\d{2}$/)
+  ? date.slice(0,4)+'-Q'+Math.ceil(Number(date.slice(5,7))/3) : '';
+
+export function SettlementView({ sessions, companies, peopleById = {}, loading, error }) {
+  const [quarter,setQuarter]=useState(()=>reportQuarter(koreaDate()));
+  const [expanded,setExpanded]=useState(null);
+  const {byId,consultant}=useJoin(companies,peopleById);
+  const quarters=[...new Set([reportQuarter(koreaDate()),...sessions.map(item=>reportQuarter(item.scheduled_on)).filter(Boolean)])].sort().reverse();
+  const groups=new Map();
+  for(const item of sessions){
+    if(!byId[item.company_id]||reportQuarter(item.scheduled_on)!==quarter)continue;
+    if(!groups.has(item.company_id))groups.set(item.company_id,[]);
+    groups.get(item.company_id).push(item);
+  }
+  const rows=[...groups].sort(([a],[b])=>byId[a].business_name.localeCompare(byId[b].business_name,'ko'));
+  const count=rows.reduce((sum,[,items])=>sum+items.length,0);
+  return <Frame title="보고·정산" desc="분기를 선택해 경영체별 방문 회차를 확인하세요." loading={loading} error={error}>
+    <div className="settlement-toolbar"><Badge tone="amber">관리자 전용</Badge><label>조회 분기<select value={quarter} onChange={e=>{setQuarter(e.target.value);setExpanded(null);}}>
+      {quarters.map(value=><option key={value} value={value}>{value.slice(0,4)}년 {value.slice(-1)}분기</option>)}
+    </select></label></div>
+    <div className="stat-grid view-stats settlement-totals">
+      <div className="stat-card"><span>외부용 (농금원 보고) 합계</span><strong>—</strong></div>
+      <div className="stat-card"><span>내부용 합계</span><strong>—</strong></div>
+      <div className="stat-card"><span>정산 확인</span><strong>—<small> / {count}건</small></strong></div>
+    </div>
+    <p className="settlement-note">외부용·내부용 금액과 정산 확인 내역은 원본 자료 연결 후 표시됩니다.</p>
+    <div className="table-wrap"><table className="view-table settlement-table">
+      <thead><tr>{['경영체·회차','방문지','권역','담당 컨설턴트','외부용 (보고)','내부용','정산 확인'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{rows.map(([id,items])=>{
+        const company=byId[id];
+        const open=expanded===id;
+        return <Fragment key={id}>
+          <tr><td><button type="button" className="text-button" aria-expanded={open} onClick={()=>setExpanded(open?null:id)}>{open?'⌄':'›'} <b>{company.business_name}</b> <small>{items.length}건</small></button></td>
+          <td>—</td><td>—</td><td>{consultant(company)}</td><td>—</td><td>—</td><td>—</td></tr>
+          {open&&[...items].sort((a,b)=>a.scheduled_on.localeCompare(b.scheduled_on)).map(item=><tr className="settlement-round" key={item.id}>
+            <td>{sessionLabel(item)} <small>{item.scheduled_on}</small></td><td>{item.remote?'비대면':company.address||'—'}</td><td>{item.remote?'—':companyRegion(company)}</td><td>{consultant(company)}</td><td>—</td><td>—</td><td>—</td>
+          </tr>)}
+        </Fragment>;
+      })}
+      {!rows.length&&<tr><td colSpan={7}>이 분기에 등록된 방문 회차가 없습니다.</td></tr>}</tbody>
+    </table></div>
+    <WeeklyConsultingExport sessions={sessions} companies={companies} peopleById={peopleById} disabled={!!error}/>
   </Frame>;
 }

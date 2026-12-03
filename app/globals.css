@@ -602,3 +602,10 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .review-previews dt{font-weight:750;color:#2c6856}.review-previews dd{margin:3px 0 9px;white-space:pre-wrap}
 .report-status-tabs{display:flex;gap:12px;margin-bottom:12px}.report-status-tabs [aria-pressed=true]{color:#2c6856;border-bottom:2px solid #2c6856}
 @media(max-width:800px){.investor-review-grid{grid-template-columns:1fr}}
+.settlement-toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:20px}
+.settlement-toolbar label{display:flex;align-items:center;gap:8px}
+.settlement-totals .stat-card span{border-inline-start:4px solid #336caa;padding-inline-start:8px}
+.settlement-totals .stat-card:nth-child(2) span{border-color:#2c6856}
+.settlement-totals .stat-card:nth-child(3) span{border-color:#d8a54a}
+.settlement-table{min-width:760px}.settlement-table small,.settlement-note{color:#536678}
+.settlement-round{background:#f5f9f6}.settlement-round td:first-child{padding-inline-start:26px}
