@@ -170,7 +170,7 @@ export default function InvestorReview({ companies, session, account, peopleById
               {draft.map((row, i) => <fieldset key={i}><legend>{i + 1}. {row.investor || '투자사'}{row.page ? <small> · PDF {row.page}쪽</small> : null}</legend>
                 {FIELDS.map(([field, label, kind]) => <label key={field} className={kind === 'textarea' ? 'wide' : ''}>{label}
                   {kind === 'textarea' ? <textarea rows={field === 'comment' ? 4 : 2} value={row[field] || ''} onChange={e => editRow(i, field, e.target.value)} /> : <input value={row[field] || ''} onChange={e => editRow(i, field, e.target.value)} />}</label>)}
-                <button type="button" className="text-button danger" onClick={() => setDraft(rows => rows.filter((_, j) => j !== i))}>이 투자사 빼기</button>
+                <button type="button" className="text-button danger" onClick={() => { if (window.confirm('이 투자사 의견을 목록에서 뺄까요? 작성한 내용이 함께 지워집니다.')) setDraft(rows => rows.filter((_, j) => j !== i)); }}>이 투자사 빼기</button>
               </fieldset>)}
               <button className="primary" onClick={rebuild}>고친 값으로 다시 만들기</button>
             </div>

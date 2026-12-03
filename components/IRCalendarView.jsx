@@ -62,7 +62,7 @@ function EventPanel({event,companies,received,today,busy,onClose,onPick,onEdit,o
       {members.map(company=>{const state=irMaterialState(received[company.id],company,today);return <div className="irc-member" key={company.id}>
         <button type="button" className="irc-member-name" onClick={()=>onPick(company)}>{company.business_name}</button>
         <Badge tone={state.tone}>{state.label}</Badge>
-        {round&&<button type="button" className="irc-remove" aria-label={company.business_name+' 회차에서 빼기'} disabled={busy} onClick={()=>onSetRound(company,null)}>×</button>}
+        {round&&<button type="button" className="irc-remove" aria-label={company.business_name+' 회차에서 빼기'} disabled={busy} onClick={()=>{if(window.confirm(`${company.business_name}을(를) 이 IR 회차에서 뺄까요?\n\n기업 정보는 그대로 남고 회차 연결만 해제됩니다.`))onSetRound(company,null);}}>×</button>}
       </div>;})}
       {round&&!members.length&&<p className="fine-print">아직 이 회차에 연결된 기업이 없습니다.</p>}
       {round&&candidates.length>0&&<div className="irc-add-member"><select aria-label="회차에 추가할 기업" value={adding} onChange={e=>setAdding(e.target.value)}>

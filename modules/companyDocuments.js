@@ -54,9 +54,14 @@ export async function downloadCompanyDocument(path) {
   if (error || !data) throw new Error('자료를 내려받지 못했습니다. 파일 권한 또는 저장 상태를 확인하세요.');
   return data;
 }
+// 바로 지우지 않고 {회사}/trash/{시각}/{구분}/{파일} 로 옮긴다. 관리자는 활동 기록에서 원래 자리로 되돌릴 수 있다.
+export function trashPathFor(path) {
+  const [companyId, ...rest] = String(path).split('/');
+  return companyId + '/trash/' + Date.now() + '/' + rest.join('/');
+}
 export async function deleteCompanyDocument(path) {
-  const { error } = await requireStorage().remove([path]);
-  if (error) throw new Error('자료를 삭제하지 못했습니다. 관리자에게 권한을 확인해 주세요.');
+  const { error } = await requireStorage().move(path, trashPathFor(path));
+  if (error) throw new Error('자료를 빼지 못했습니다. 관리자에게 권한을 확인해 주세요.');
 }
 export function companyDocumentCategoryLabel(category) {
   return COMPANY_DOCUMENT_CATEGORIES.find(item => item.id === category)?.label || '기타 자료';

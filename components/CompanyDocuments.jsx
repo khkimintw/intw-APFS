@@ -98,7 +98,7 @@ export default function CompanyDocuments({ company, session, profile }) {
   }
   async function remove(doc) {
     if (doc.link) {
-      if (!admin || !window.confirm(doc.title + ' 링크를 목록에서 뺄까요? 원본 파일은 그대로 남습니다.')) return;
+      if (!admin || !window.confirm('‘' + doc.title + '’ 링크를 목록에서 뺄까요?\n\nGoogle Drive 원본 파일은 그대로 남고, 실수로 뺐다면 관리자가 활동 기록에서 되돌릴 수 있습니다.')) return;
       setBusy(true); setMessage('');
       try { await deleteCompanyDocumentLink(doc.id); await refresh(); notifyDocumentsUpdated(); setMessage('링크를 뺐습니다.'); }
       catch (error) { setMessage(error.message); }
@@ -106,6 +106,7 @@ export default function CompanyDocuments({ company, session, profile }) {
       return;
     }
     if (doc.pseudo) {
+      if (!window.confirm('‘' + displayFileName(doc.name) + '’ 자료를 뺄까요?\n\n가상 미리보기 자료는 이 브라우저에서 바로 지워지고 되돌릴 수 없습니다.')) return;
       try {
         await removePseudoFile(session, company.id, doc.id);
         await refresh();
@@ -113,9 +114,9 @@ export default function CompanyDocuments({ company, session, profile }) {
       } catch (error) { setMessage(error.message); }
       return;
     }
-    if (!admin || !window.confirm(displayFileName(doc.name) + ' 자료를 삭제할까요?')) return;
+    if (!admin || !window.confirm('‘' + displayFileName(doc.name) + '’ 자료를 뺄까요?\n\n파일은 휴지통으로 옮겨지며, 실수로 뺐다면 관리자가 활동 기록에서 되돌릴 수 있습니다.')) return;
     setBusy(true); setMessage('');
-    try { await deleteCompanyDocument(doc.path); await refresh(); notifyDocumentsUpdated(); setMessage('자료를 삭제했습니다.'); }
+    try { await deleteCompanyDocument(doc.path); await refresh(); notifyDocumentsUpdated(); setMessage('자료를 뺐습니다. 휴지통에 보관됩니다.'); }
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
