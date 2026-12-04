@@ -39,13 +39,13 @@ export default function PersonProfileView({ id }) {
     <div className="profile-layout">
       <section className="tile profile-main">
         <div className="profile-hero">
-          {editing && canEdit ? <AvatarEditor person={person} session={serviceSession} isSelf={isSelf} onChanged={afterSave} size={104} /> : <Avatar person={person} session={serviceSession} size={104} />}
+          <Avatar person={person} session={serviceSession} size={104} />
           <div className="ph-text"><h2>{person.display_name}</h2><p>{[person.title, person.department].filter(Boolean).join(' · ') || '직함·소속 미입력'}</p>
-            <p className="chips"><span className={`chip chip-${person.role === 'user' ? person.user_kind : person.role}`}>{roleChip(person)}</span>{person.can_manage_people && <span className="chip chip-mgr" title="다른 구성원의 프로필 정보를 고칠 수 있어요.">구성원 정보 관리</span>}{isSelf && <span className="chip">나</span>}</p></div>
+            <p className="chips"><span className={`role-chip chip-${person.role === 'user' ? person.user_kind : person.role}`}>{roleChip(person)}</span>{person.can_manage_people && <span className="role-chip chip-mgr" title="다른 구성원의 프로필 정보를 고칠 수 있어요.">구성원 정보 관리</span>}{isSelf && <span className="role-chip">나</span>}</p></div>
           {canEdit && <button type="button" className={editing ? 'ghost-button' : 'primary'} onClick={() => setEditing(!editing)}>{editing ? '편집 닫기' : (isSelf ? '내 정보 수정' : '정보 수정')}</button>}
         </div>
         {editing && canEdit
-          ? <ProfileForm person={person} session={serviceSession} isSelf={isSelf} departments={departments} onSaved={afterSave} />
+          ? <><div className="edit-avatar"><AvatarEditor person={person} session={serviceSession} isSelf={isSelf} onChanged={afterSave} size={64} /></div><ProfileForm person={person} session={serviceSession} isSelf={isSelf} departments={departments} onSaved={afterSave} /></>
           : <dl className="kv-list">
             {row('소개', masked.includes('bio') ? <PrivacyLock /> : person.bio || <span className="muted">아직 소개가 없어요.</span>)}
             {row('전문분야', masked.includes('expertise') ? <PrivacyLock /> : person.expertise?.length ? <span className="tags">{person.expertise.map(item => <span className="tag soft" key={item}>{item}</span>)}</span> : <span className="muted">—</span>)}

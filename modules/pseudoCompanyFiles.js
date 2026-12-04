@@ -43,6 +43,12 @@ export async function readPseudoFile(session, companyId, id) {
   return row.file;
 }
 
+export async function changePseudoFileCategory(session, companyId, id, category) {
+  const row = await withFiles('readonly', store => store.get(id));
+  if (!row || row.scope !== fileScope(session, companyId)) throw new Error('자료를 찾을 수 없습니다.');
+  await withFiles('readwrite', store => store.put({ ...row, category }));
+}
+
 export async function removePseudoFile(session, companyId, id) {
   await readPseudoFile(session, companyId, id);
   await withFiles('readwrite', store => store.delete(id));

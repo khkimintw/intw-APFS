@@ -1,6 +1,6 @@
 // Pseudo(가상 미리보기) 전용 예시 데이터. 실제 DB와 무관하며 브라우저 localStorage/IndexedDB에만 저장된다.
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
-import { ASSESSMENT_RUBRIC } from './assessmentWeights';
+import { ASSESSMENT_RUBRIC } from './assessmentWeights.js';
 
 export const PSEUDO_SEED_VERSION = 7;
 const DAY = 86400000;

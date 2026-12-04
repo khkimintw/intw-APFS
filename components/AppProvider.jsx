@@ -20,7 +20,12 @@ export default function AppProvider({ children }) {
   const [message, setMessage] = useState('');
   const [form, setForm] = useState({ email: '', password: '', name: '' });
   const [pseudoTick, setPseudoTick] = useState(0);
-  const [previewOnly, setPreviewOnly] = useState(false);
+  const [previewOnly, setPreviewOnlyState] = useState(false);
+  const setPreviewOnly = useCallback(value => {
+    setPreviewOnlyState(value);
+    try { if (value) sessionStorage.setItem('apfs-preview-only', '1'); else sessionStorage.removeItem('apfs-preview-only'); } catch { /* storage may be blocked */ }
+  }, []);
+  useEffect(() => { try { if (PREVIEW_ALLOWED && sessionStorage.getItem('apfs-preview-only') === '1') setPreviewOnlyState(true); } catch { /* ignore */ } }, []);
   const requestSequence = useRef(0);
   const sessionRef = useRef(null);
   const googleAppEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true';

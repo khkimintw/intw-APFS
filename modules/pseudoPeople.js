@@ -1,5 +1,5 @@
 // Pseudo(가상 미리보기)의 사람·프로필·공개 범위·의견·활동 기록 API. 브라우저 localStorage에만 쓴다.
-import { applyPrivacy, canEditPerson, canManagePeople, profileFieldsPayload, PRIVACY_FIELDS, PROFILE_FIELDS, DEFAULT_PRIVACY } from './people';
+import { applyPrivacy, canEditPerson, canManagePeople, profileFieldsPayload, PRIVACY_FIELDS, PROFILE_FIELDS, DEFAULT_PRIVACY } from './people.js';
 
 export const PSEUDO_SELF = { admin: 'p-admin', user: 'p-user', manager: 'p-planner' };
 const tx = () => Date.now();

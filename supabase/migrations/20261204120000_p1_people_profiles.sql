@@ -34,6 +34,12 @@ do $$ begin
   alter table public.profiles add constraint profiles_avatar_path_shape check (avatar_path is null or avatar_path ~ '^[0-9a-f-]{36}/[A-Za-z0-9._-]+$');
 exception when duplicate_object then null; end $$;
 
+-- 1-1) 열 단위 권한: 이 표는 열마다 읽기·쓰기 권한을 준다. 일반 정보 열만 API가 읽게 하고,
+--      연락처·소개·지역·전문분야는 공개 범위를 적용하는 list_people()로만 읽는다(직접 조회 불가).
+grant select (title, department, avatar_path, can_manage_people) on public.profiles to authenticated;
+-- 구성원 정보 관리 권한은 host 화면에서 /profiles/:id 로 바꾼다. 아래 트리거가 host 외에는 막는다.
+grant update (can_manage_people) on public.profiles to authenticated;
+
 -- 2) 권한 도우미
 create or replace function private.can_manage_people() returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -64,6 +70,61 @@ end $$;
 drop trigger if exists guard_profile_columns_trg on public.profiles;
 create trigger guard_profile_columns_trg before update on public.profiles
   for each row execute function private.guard_profile_columns();
+
+-- 3-1) 기존 프로필 보호 트리거(private.guard_profile_change)가 있으면, 위의 프로필 저장 함수가 거는 표시가 있을 때
+--      '이름·직함 같은 일반 칸'만 통과시키도록 맞춘다. 역할·유형·승인·활성·소속·id는 그 경우에도 그대로 막는다.
+do $do$
+begin
+  if to_regprocedure('private.guard_profile_change()') is not null then
+    execute $f$
+      create or replace function private.guard_profile_change() returns trigger
+      language plpgsql security definer set search_path=public
+      as $body$
+      declare actor_role public.app_role;
+      begin
+       if auth.uid() is null then
+        if current_user in ('postgres','supabase_admin') then return new; end if;
+        raise insufficient_privilege using message='Authenticated profile administrator required';
+       end if;
+       if current_setting('app.profile_details_edit', true) = 'on' then
+        if new.id<>old.id or new.role is distinct from old.role or new.user_kind is distinct from old.user_kind
+           or new.company_id is distinct from old.company_id or new.approved is distinct from old.approved
+           or new.active is distinct from old.active then
+         raise insufficient_privilege using message='Profile administrator required';
+        end if;
+        return new;
+       end if;
+       actor_role := private.current_app_role();
+       if actor_role is null or actor_role not in ('host','admin') then
+        raise insufficient_privilege using message='Profile administrator required';
+       end if;
+       if actor_role <> 'host' and (old.role='host' or new.role='host') then
+        raise insufficient_privilege using message='Only host may change host privileges';
+       end if;
+       if old.id=auth.uid() and old.role='host' and (new.role<>'host' or not new.active or not new.approved) then
+        raise check_violation using message='Host cannot revoke own access';
+       end if;
+       if new.id<>old.id then raise check_violation using message='Profile identity cannot change'; end if;
+       return new;
+      end $body$
+    $f$;
+  end if;
+end $do$;
+
+-- 기존 update_own_profile(text)는 같은 모양 그대로 두고 위 표시만 추가한다.
+create or replace function public.update_own_profile(p_display_name text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v text := btrim(coalesce(p_display_name, ''));
+begin
+  if auth.uid() is null then raise exception 'login required' using errcode = '42501'; end if;
+  if length(v) < 1 or length(v) > 100 then raise exception 'invalid display name' using errcode = '23514'; end if;
+  perform set_config('app.profile_details_edit', 'on', true);
+  update public.profiles set display_name = v where id = auth.uid();
+  if not found then raise exception 'profile not found' using errcode = '42501'; end if;
+  perform set_config('app.profile_details_edit', 'off', true);
+end $$;
+revoke all on function public.update_own_profile(text) from public, anon;
+grant execute on function public.update_own_profile(text) to authenticated;
 
 -- 4) 공개 범위 설정
 create table if not exists public.privacy_settings (
@@ -134,6 +195,7 @@ language plpgsql security definer set search_path = '' as $$
 declare k text; v text; tags text[];
 begin
   if p_fields is null or jsonb_typeof(p_fields) <> 'object' then raise exception 'invalid fields' using errcode = '22023'; end if;
+  perform set_config('app.profile_details_edit', 'on', true);
   for k in select jsonb_object_keys(p_fields) loop
     if k not in ('display_name','title','department','phone','bio','expertise','region','avatar_path') then
       raise exception 'field not allowed: %', k using errcode = '22023';
@@ -154,6 +216,7 @@ begin
     select coalesce(array_agg(x), '{}') into tags from jsonb_array_elements_text(p_fields->'expertise') x;
     update public.profiles set expertise = tags where id = p_id;
   end if;
+  perform set_config('app.profile_details_edit', 'off', true);
 end $$;
 revoke all on function private.apply_profile_fields(uuid, jsonb) from public, anon, authenticated;
 

@@ -1,6 +1,6 @@
 const KEY='apfs-pseudo-v1';
-import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed';
-import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople';
+import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed.js';
+import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople.js';
 const makeSeed=makePseudoSeed;
 function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}

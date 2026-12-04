@@ -57,7 +57,7 @@ kbd{font:inherit;font-size:11px;color:var(--muted);border:1px solid var(--line-s
 .pill,.badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;line-height:1.5;padding:1px 9px;border-radius:999px;background:#eef0f2;color:#555;border:0;white-space:nowrap}
 .pill.green,.badge.green{background:var(--ok-soft);color:var(--ok)}.pill.amber,.badge.amber{background:var(--warn-soft);color:var(--warn)}
 .pill.blue,.badge.blue{background:var(--accent-soft);color:var(--accent)}.pill.red,.badge.red{background:var(--bad-soft);color:var(--bad)}
-.chip{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;background:#eef0f2;color:#555;white-space:nowrap}
+.role-chip{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;background:#eef0f2;color:#555;white-space:nowrap;border:0;min-height:0}
 .chip-consultant{background:var(--brand-soft);color:var(--brand-ink)}.chip-client{background:var(--accent-soft);color:var(--accent)}
 .chip-admin,.chip-host{background:#2b2f33;color:#fff}.chip-mgr{background:var(--warn-soft);color:var(--warn)}
 .chip-bug{background:var(--bad-soft);color:var(--bad)}.chip-idea{background:var(--accent-soft);color:var(--accent)}.chip-praise{background:var(--ok-soft);color:var(--ok)}
@@ -221,3 +221,14 @@ td small{display:block;color:var(--muted);font-size:12px}td b{color:var(--ink)}
 .page-heading .eyebrow{display:none}.page-heading h1{margin:0}.page-heading p{margin:4px 0 0;font-size:13.5px}
 .ops-heading-actions{display:flex;gap:8px;flex-wrap:wrap}
 .seg-small{display:flex;width:100%}.seg-small button{flex:1;justify-content:center;padding:5px 4px;font-size:12.5px}
+.main,.tile,.surface{min-width:0}.board{max-width:100%}
+.form-grid{align-items:start}
+.board-card .move-picker{flex-basis:100%}.board-card .move-picker select{width:100%;max-width:none}
+.profile-hero .avatar{flex:none}
+.edit-avatar{margin:0 0 18px;padding:0 0 18px;border-bottom:1px solid var(--line)}
+.site-footer{padding-right:176px}
+@media (max-width:640px){.site-footer{padding-right:64px}}
+.board-card .text-card{background:none;border:0;padding:0;text-align:left;color:inherit}.board-col.unassigned{background:#fff8ec;border-color:#efd9a0}
+.category-drop{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}.cat-chip{border:1px solid var(--line-strong);border-radius:999px;background:#fff;padding:0}.cat-chip button{background:none;border:0;padding:5px 12px;font-size:13px;color:var(--body);font-weight:500}.cat-chip b{color:var(--brand);margin-left:3px}.cat-chip.on{background:var(--brand-soft);border-color:#b7d3c9}.cat-chip.on button{color:var(--brand-ink);font-weight:700}.cat-chip.over{outline:2px dashed var(--brand)}
+.company-document-row.draggable{cursor:grab}.company-document-row.dragging{opacity:.5}.company-document-row .grip{margin-right:4px}
+.board,.move-picker,.radio-cell,.tag-input{position:relative}

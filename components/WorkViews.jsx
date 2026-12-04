@@ -1,4 +1,5 @@
 'use client';
+import AssignBoard from './AssignBoard';
 import { companyRegion, koreaDate } from '../modules/operationsDashboard';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { buildWeeklyConsultingXlsx, fridayReportPeriod, isValidReportPeriod, scheduledInPeriod } from '../modules/weeklyConsultingReport';
@@ -23,7 +24,7 @@ export const ASSIGN_NOTICE_SUBJECT='담당 컨설턴트 배정 안내';
 export const assignNoticeSent=(emails,companyId)=>emails.find(item=>item.company_id===companyId&&item.status!=='failed'&&String(item.subject||'').includes(ASSIGN_NOTICE_SUBJECT));
 const kstDate=value=>value?new Date(value).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'}):'';
 
-export function AssignmentView({ companies, peopleById, people = [], sessions = [], loading, error, onPick, admin = false, onAssign, onBatchAssign, onOpenBatch, onMail, emails = [], emailReady = false, mutationBusy = false }) {
+export function AssignmentView({ companies, peopleById, people = [], sessions = [], loading, error, onPick, admin = false, onAssign, onMove, onBatchAssign, onOpenBatch, onMail, emails = [], emailReady = false, mutationBusy = false }) {
   const { consultant } = useJoin(companies, peopleById);
   const [noticeFilter,setNoticeFilter]=useState('unsent');
   const [checked,setChecked]=useState([]);
@@ -45,6 +46,7 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
       <i aria-hidden="true">›</i>
       <div><span>3</span><b>진단 일정 조율</b><small>기업 상세 › 진단·컨설팅</small></div>
     </div>}
+    {admin&&onMove&&<AssignBoard companies={companies} people={people} onMove={onMove} onPick={onPick} busy={mutationBusy}/>}
     {admin&&<RegionMatchingPanel companies={companies} people={people} sessions={sessions} onAssign={onAssign} onBatchAssign={onBatchAssign} onOpenBatch={onOpenBatch} onPick={onPick} loading={loading} mutationBusy={mutationBusy}/>}
     <section className="assign-done" aria-labelledby="assign-done-title">
       <div className="section-head"><div><h3 id="assign-done-title">배정 완료 기업 <span className="pill">{assigned.length}곳</span></h3>

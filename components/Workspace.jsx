@@ -351,6 +351,17 @@ export default function Workspace() {
       setJustAssigned([company.id]);
     }, (consultant?.display_name || '컨설턴트')+'에게 배정했습니다.');
   }
+  async function moveAssignment(company, consultantId) {
+    if (!admin || company.status === '포기') return;
+    const nameOf = id => (id ? peopleById[id]?.display_name || '선택한 컨설턴트' : '미배정');
+    if (!window.confirm(`${company.business_name}의 담당을 '${nameOf(company.assigned_consultant_id)}'에서 '${nameOf(consultantId)}'(으)로 바꿀까요?`)) return;
+    await mutate(async () => {
+      if (consultantId) await assignBatchCompany(company, consultantId);
+      else await apiRequest(serviceSession, '/companies/' + company.id, { method: 'PATCH', body: { assigned_consultant_id: null } });
+      await refresh();
+      if (consultantId) setJustAssigned([company.id]);
+    }, consultantId ? `${nameOf(consultantId)}에게 배정했습니다.` : '담당을 비웠습니다. 미배정으로 돌아갔어요.');
+  }
   async function abandonCompany(company) {
     if (!admin) return;
     const restoring=company.status==='포기';
@@ -690,7 +701,7 @@ export default function Workspace() {
       {admin&&irEditingId&&(()=>{const company=companies.find(item=>item.id===irEditingId);if(!company)return null;
         return <IRScheduleDialog key={irEditingId} company={company} busy={mutationBusy} onClose={()=>setIrEditingId(null)}
           onSave={async patch=>{const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:patch});await refresh();},'IR 일정을 저장했습니다.');if(ok){setIrEditingId(null);loadOperations();}return ok;}}/>;})()}
-      {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={people} admin={admin} onAssign={quickAssignRegion}
+      {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={people} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment}
         onBatchAssign={batchAssign} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
         mutationBusy={mutationBusy} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {section === 'reports' && <ReportsView sessions={allSessions} companies={companies} peopleById={peopleById} loading={sessionsBusy || busy} error={sessionsError} onPick={pick} onMail={admin?targets=>setBulk({task:{id:'report',subject:'컨설팅 보고서 제출 안내',body:'지난 회차 컨설팅 보고서가 아직 제출되지 않았습니다.\n작성하신 보고서를 담당 컨설턴트에게 전달해 주시면 제출 처리하겠습니다.'},targets}):undefined}/>}

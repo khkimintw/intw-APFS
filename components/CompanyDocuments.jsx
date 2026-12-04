@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { COMPANY_DOCUMENT_CATEGORIES, addCompanyDocumentLink, companyDocumentCategoryLabel, deleteCompanyDocument, deleteCompanyDocumentLink, downloadCompanyDocument, listCompanyDocumentLinks, listCompanyDocuments, updateCompanyDocumentLink, uploadCompanyDocument, validateCompanyDocument } from '../modules/companyDocuments';
-import { listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
+import { COMPANY_DOCUMENT_CATEGORIES, addCompanyDocumentLink, companyDocumentCategoryLabel, deleteCompanyDocument, deleteCompanyDocumentLink, downloadCompanyDocument, listCompanyDocumentLinks, listCompanyDocuments, moveCompanyDocument, updateCompanyDocumentLink, uploadCompanyDocument, validateCompanyDocument } from '../modules/companyDocuments';
+import { changePseudoFileCategory, listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
+import { DragItem, DropZone, Grip } from './dnd';
 import { isAdmin } from '../modules/workflow';
 
 const bytesLabel = size => {
@@ -89,6 +90,19 @@ export default function CompanyDocuments({ company, session, profile }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
+  const movable = doc => (doc.link ? canEditLinks : (pseudo || admin));
+  async function moveDoc(doc, next) {
+    if (!doc || doc.category === next || busy || !movable(doc)) return;
+    const label = companyDocumentCategoryLabel(next), name = displayFileName(doc.name);
+    if (!doc.link && !window.confirm('‘' + name + '’ 자료를 ‘' + label + '’(으)로 옮길까요?')) return;
+    if (doc.link) { await changeLink(doc, { category: next, needs_review: false, basis: 'manual' }, '자료 구분을 바꿨습니다.'); return; }
+    setBusy(true); setMessage('');
+    try {
+      if (doc.pseudo) await changePseudoFileCategory(session, company.id, doc.id, next); else await moveCompanyDocument(doc.path, next);
+      await refresh(); notifyDocumentsUpdated(); setMessage('자료 구분을 ‘' + label + '’(으)로 바꿨습니다.');
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
   async function saveLink(event) {
     event.preventDefault();
     setBusy(true); setMessage('');
@@ -131,6 +145,11 @@ export default function CompanyDocuments({ company, session, profile }) {
       {canEditLinks && <button type="button" className="ghost-button document-link-toggle" disabled={busy} onClick={() => setLinkForm(form => form ? null : { category, title: '', url: '' })} aria-expanded={!!linkForm}>링크 추가</button>}
       <label className="company-document-upload"><input type="file" multiple accept=".pdf,.hwp,.hwpx,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt" onChange={chooseFiles} disabled={busy}/><span>{busy ? '처리 중…' : '자료 올리기'}</span></label>
     </div>
+    {documents.length > 0 && <div className="category-drop" role="group" aria-label="자료 구분 — 자료를 끌어서 옮길 수 있어요">
+      <button type="button" className={'cat-chip' + (filter === 'all' ? ' on' : '')} onClick={() => setFilter('all')}>전체 <b>{documents.length}</b></button>
+      {COMPANY_DOCUMENT_CATEGORIES.map(item => <DropZone key={item.id} className={'cat-chip' + (filter === item.id ? ' on' : '')} label={item.label + ' 구분'} accept={payload => payload.type === 'doc' && movable(payload.doc)} onDrop={payload => moveDoc(payload.doc, item.id)}>
+        <button type="button" onClick={() => setFilter(item.id)}>{item.label} <b>{categoryCounts[item.id]}</b></button></DropZone>)}
+    </div>}
     <p className="fine-print company-documents-hint">PDF, HWP/HWPX, Word, PowerPoint, Excel, CSV, TXT · 파일당 50MB 이하 · 여러 파일을 한 번에 올릴 수 있습니다.</p>
     {linkForm && <form className="document-link-form" onSubmit={saveLink}>
       <label>자료 구분<select value={linkForm.category} onChange={event => setLinkForm({ ...linkForm, category: event.target.value })}>{COMPANY_DOCUMENT_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
@@ -139,6 +158,6 @@ export default function CompanyDocuments({ company, session, profile }) {
       <div className="document-link-form-actions"><button type="button" className="ghost-button" onClick={() => setLinkForm(null)}>취소</button><button type="submit" className="primary" disabled={busy}>저장</button></div>
     </form>}
     {message && <p className="form-message" role="status">{message}</p>}
-    {loading ? <div className="progress-box compact-progress" role="status"><progress aria-label="자료 목록을 불러오는 중"/><span>자료 목록 불러오는 중…</span></div> : visible.length ? <div className="company-document-list">{visible.map(doc => <article className={'company-document-row' + (doc.link && doc.needs_review ? ' needs-review' : '')} key={doc.path || doc.id}><span className={'document-file-icon' + (doc.link ? ' is-link' : '')} aria-hidden="true">{fileBadge(doc)}</span><div className="company-document-meta"><b title={displayFileName(doc.name)}>{displayFileName(doc.name)}</b><span>{doc.link && canEditLinks ? <select className="document-category-select" aria-label={displayFileName(doc.name) + ' 자료 구분'} value={doc.category} disabled={busy} onChange={event => changeLink(doc, { category: event.target.value, needs_review: false, basis: 'manual' }, '자료 구분을 바꿨습니다.')}>{COMPANY_DOCUMENT_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select> : <i>{companyDocumentCategoryLabel(doc.category)}</i>}{doc.link ? <><em className={'document-basis' + (doc.needs_review ? ' warn' : '')}>{doc.needs_review ? '분류 확인 필요' : BASIS_LABEL[doc.basis] || '링크'}</em>{doc.note && <em title={doc.note}>{doc.note}</em>}<em>Google Drive 링크</em></> : <><time>{dateLabel(doc.created_at)}</time><em>{bytesLabel(doc.size)}</em></>}</span></div><div className="company-document-actions">{doc.link ? <><a className="ghost-button" href={doc.url} target="_blank" rel="noopener noreferrer">열기</a>{canEditLinks && doc.needs_review && <button type="button" className="ghost-button" disabled={busy} onClick={() => changeLink(doc, { needs_review: false }, '분류를 확인했습니다.')}>분류 맞음</button>}</> : <button type="button" className="ghost-button" onClick={() => download(doc)}>내려받기</button>}{(admin || doc.pseudo) && <button type="button" className="ghost-button danger-button" disabled={busy} onClick={() => remove(doc)}>{doc.link ? '빼기' : '삭제'}</button>}</div></article>)}</div> : <div className="empty-state document-empty">{filter === 'all' ? '아직 등록된 자료가 없습니다.' : companyDocumentCategoryLabel(filter) + ' 자료가 없습니다.'}</div>}
+    {loading ? <div className="progress-box compact-progress" role="status"><progress aria-label="자료 목록을 불러오는 중"/><span>자료 목록 불러오는 중…</span></div> : visible.length ? <div className="company-document-list">{visible.map(doc => <DragItem payload={{ type: 'doc', doc }} disabled={!movable(doc) || busy} label={displayFileName(doc.name) + ' 자료'} className={'company-document-row' + (doc.link && doc.needs_review ? ' needs-review' : '')} key={doc.path || doc.id}>{movable(doc) && <Grip />}<span className={'document-file-icon' + (doc.link ? ' is-link' : '')} aria-hidden="true">{fileBadge(doc)}</span><div className="company-document-meta"><b title={displayFileName(doc.name)}>{displayFileName(doc.name)}</b><span>{movable(doc) ? <select className="document-category-select" aria-label={displayFileName(doc.name) + ' 자료 구분'} value={doc.category} disabled={busy} onChange={event => moveDoc(doc, event.target.value)}>{COMPANY_DOCUMENT_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select> : <i>{companyDocumentCategoryLabel(doc.category)}</i>}{doc.link ? <><em className={'document-basis' + (doc.needs_review ? ' warn' : '')}>{doc.needs_review ? '분류 확인 필요' : BASIS_LABEL[doc.basis] || '링크'}</em>{doc.note && <em title={doc.note}>{doc.note}</em>}<em>Google Drive 링크</em></> : <><time>{dateLabel(doc.created_at)}</time><em>{bytesLabel(doc.size)}</em></>}</span></div><div className="company-document-actions">{doc.link ? <><a className="ghost-button" href={doc.url} target="_blank" rel="noopener noreferrer">열기</a>{canEditLinks && doc.needs_review && <button type="button" className="ghost-button" disabled={busy} onClick={() => changeLink(doc, { needs_review: false }, '분류를 확인했습니다.')}>분류 맞음</button>}</> : <button type="button" className="ghost-button" onClick={() => download(doc)}>내려받기</button>}{(admin || doc.pseudo) && <button type="button" className="ghost-button danger-button" disabled={busy} onClick={() => remove(doc)}>{doc.link ? '빼기' : '삭제'}</button>}</div></DragItem>)}</div> : <div className="empty-state document-empty">{filter === 'all' ? '아직 등록된 자료가 없습니다.' : companyDocumentCategoryLabel(filter) + ' 자료가 없습니다.'}</div>}
   </section>;
 }

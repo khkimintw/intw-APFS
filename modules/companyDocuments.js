@@ -63,6 +63,13 @@ export async function deleteCompanyDocument(path) {
   const { error } = await requireStorage().move(path, trashPathFor(path));
   if (error) throw new Error('자료를 빼지 못했습니다. 관리자에게 권한을 확인해 주세요.');
 }
+// 자료 구분을 바꾼다 = 같은 회사 폴더 안에서 구분 폴더로 옮긴다. 활동 기록에서 되돌릴 수 있다.
+export async function moveCompanyDocument(path, category) {
+  if (!COMPANY_DOCUMENT_CATEGORIES.some(item => item.id === category)) throw new Error('자료 구분을 확인하세요.');
+  const [companyId, , ...rest] = String(path).split('/');
+  const { error } = await requireStorage().move(path, companyId + '/' + category + '/' + rest.join('/'));
+  if (error) throw new Error('자료 구분을 바꾸지 못했습니다. 같은 이름의 파일이 있거나 권한이 없을 수 있어요.');
+}
 export function companyDocumentCategoryLabel(category) {
   return COMPANY_DOCUMENT_CATEGORIES.find(item => item.id === category)?.label || '기타 자료';
 }
