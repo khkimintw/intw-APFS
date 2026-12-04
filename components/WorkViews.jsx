@@ -16,7 +16,7 @@ function Frame({ title, desc, loading, error, children }) {
 const Empty = ({ children }) => <div className="empty-state">{children}</div>;
 function useJoin(companies, peopleById) {
   const byId = useMemo(() => Object.fromEntries(companies.map(company => [company.id, company])), [companies]);
-  const consultant = company => company ? (peopleById[company.assigned_consultant_id]?.display_name || (company.assigned_consultant_id ? '배정됨' : '미배정')) : '—';
+  const consultant = company => company ? (peopleById[company.consultant_id]?.display_name || (company.consultant_id ? '배정됨' : '미배정')) : '—';
   return { byId, consultant };
 }
 
@@ -24,13 +24,13 @@ export const ASSIGN_NOTICE_SUBJECT='담당 컨설턴트 배정 안내';
 export const assignNoticeSent=(emails,companyId)=>emails.find(item=>item.company_id===companyId&&item.status!=='failed'&&String(item.subject||'').includes(ASSIGN_NOTICE_SUBJECT));
 const kstDate=value=>value?new Date(value).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'}):'';
 
-export function AssignmentView({ companies, peopleById, people = [], sessions = [], loading, error, onPick, admin = false, onAssign, onMove, onBatchAssign, onOpenBatch, onMail, emails = [], emailReady = false, mutationBusy = false }) {
+export function AssignmentView({ companies, peopleById, people = [], sessions = [], loading, error, onPick, admin = false, onAssign, onMove, onQuickAssign, rosterActions, onAutoAssign, onBatchAssign, onOpenBatch, onMail, emails = [], emailReady = false, mutationBusy = false }) {
   const { consultant } = useJoin(companies, peopleById);
   const [noticeFilter,setNoticeFilter]=useState('unsent');
   const [checked,setChecked]=useState([]);
-  const assigned=useMemo(()=>companies.filter(item=>item.assigned_consultant_id&&item.status!=='포기')
+  const assigned=useMemo(()=>companies.filter(item=>item.consultant_id&&item.status!=='포기')
     .sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))),[companies]);
-  const unassignedCount=companies.filter(item=>!item.assigned_consultant_id&&item.status!=='포기').length;
+  const unassignedCount=companies.filter(item=>!item.consultant_id&&item.status!=='포기').length;
   const sentOf=company=>assignNoticeSent(emails,company.id);
   const unsent=assigned.filter(company=>!sentOf(company));
   const rows=noticeFilter==='unsent'&&emailReady?unsent:assigned;
@@ -46,7 +46,7 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
       <i aria-hidden="true">›</i>
       <div><span>3</span><b>진단 일정 조율</b><small>기업 상세 › 진단·컨설팅</small></div>
     </div>}
-    {admin&&onMove&&<AssignBoard companies={companies} people={people} onMove={onMove} onPick={onPick} busy={mutationBusy}/>}
+    {admin&&onMove&&<AssignBoard companies={companies} consultants={people} onMove={onMove} onQuickAssign={onQuickAssign} onPick={onPick} busy={mutationBusy} roster={rosterActions} onAutoAssign={onAutoAssign}/>}
     {admin&&<RegionMatchingPanel companies={companies} people={people} sessions={sessions} onAssign={onAssign} onBatchAssign={onBatchAssign} onOpenBatch={onOpenBatch} onPick={onPick} loading={loading} mutationBusy={mutationBusy}/>}
     <section className="assign-done" aria-labelledby="assign-done-title">
       <div className="section-head"><div><h3 id="assign-done-title">배정 완료 기업 <span className="pill">{assigned.length}곳</span></h3>
@@ -85,20 +85,20 @@ function regionCandidates(company,companies,people,sessions) {
   const activeByConsultant={}, visitsByConsultant={};
   const companyById=Object.fromEntries(companies.map(item=>[item.id,item]));
   for(const item of companies) {
-    const id=item.assigned_consultant_id;
+    const id=item.consultant_id;
     if(!id||item.status==='포기'||/완료/.test(item.status||''))continue;
     activeByConsultant[id]=(activeByConsultant[id]||0)+1;
   }
   const today=new Date().toISOString().slice(0,10);
   const nearDate=new Date(Date.now()+30*86400000).toISOString().slice(0,10);
   for(const item of sessions) {
-    const assigned=companyById[item.company_id]?.assigned_consultant_id;
+    const assigned=companyById[item.company_id]?.consultant_id;
     if(assigned&&!item.remote&&item.scheduled_on>=today&&item.scheduled_on<=nearDate)
       visitsByConsultant[assigned]=(visitsByConsultant[assigned]||0)+1;
   }
   return people.filter(person=>person.role==='user'&&person.user_kind==='consultant'&&person.approved&&person.active)
     .map(person=>{
-      const history=companies.filter(item=>item.assigned_consultant_id===person.id&&item.address&&item.status!=='포기').map(item=>areaParts(item.address)).filter(Boolean);
+      const history=companies.filter(item=>item.consultant_id===person.id&&item.address&&item.status!=='포기').map(item=>areaParts(item.address)).filter(Boolean);
       let proximity=0;
       if(target)for(const old of history) {
         const level=old.exact===target.exact?3:old.parent===target.parent?2:old.province===target.province?1:0;
@@ -115,7 +115,7 @@ export function RegionMatchingPanel({companies,people,sessions,onAssign,onBatchA
   const [areaFilter,setAreaFilter]=useState('전체');
   const [chosen,setChosen]=useState({});
   const [checked,setChecked]=useState([]);
-  const unassigned=useMemo(()=>companies.filter(item=>!item.assigned_consultant_id&&item.status!=='포기'),[companies]);
+  const unassigned=useMemo(()=>companies.filter(item=>!item.consultant_id&&item.status!=='포기'),[companies]);
   const areas=useMemo(()=>['전체',...Array.from(new Set(unassigned.map(item=>areaParts(item.address)?.label||'행정구역 미확인'))).sort((a,b)=>a.localeCompare(b,'ko'))],[unassigned]);
   const rows=useMemo(()=>unassigned.filter(item=>areaFilter==='전체'||(areaParts(item.address)?.label||'행정구역 미확인')===areaFilter),[unassigned,areaFilter]);
   const missingAddress=unassigned.filter(item=>!areaParts(item.address)).length;
@@ -175,13 +175,13 @@ export function ReportsView({sessions,companies,peopleById,loading,error,onPick,
    const active=slots.filter(Boolean);
    const complete=active.length>0&&active.every(item=>item.report_status==='제출 완료');
    return {company,slots,missing,complete};
- }).filter(({company})=>(!person||company.assigned_consultant_id===person)&&company.business_name.toLowerCase().includes(search.trim().toLowerCase()));
+ }).filter(({company})=>(!person||company.consultant_id===person)&&company.business_name.toLowerCase().includes(search.trim().toLowerCase()));
  const missingCount=rows.filter(row=>row.missing).length;
  const visible=filter==='missing'?rows.filter(row=>row.missing):rows;
  const missingTargets=rows.filter(row=>row.missing&&row.company.status!=='포기').map(row=>row.company);
  return <Frame title="보고 현황" desc="기업별 진단·컨설팅 보고서 제출 상태를 확인하세요." loading={loading} error={error}>
  <div className="report-status-tabs" aria-label="제출 상태"><button type="button" aria-pressed={filter==='missing'} onClick={()=>setFilter('missing')}>누락 {missingCount}</button><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>전체 {rows.length}</button>{onMail&&missingTargets.length>0&&<button type="button" className="primary report-remind" onClick={()=>onMail(missingTargets)}>누락 {missingTargets.length}곳에 제출 안내 메일</button>}</div>
- <div className="form-grid"><label>기업명<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="기업명 검색"/></label><label>담당<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">전체</option>{Object.entries(peopleById).filter(([id])=>companies.some(company=>company.assigned_consultant_id===id)).map(([id,profile])=><option value={id} key={id}>{profile.display_name||'업무 담당자'}</option>)}</select></label></div>
+ <div className="form-grid"><label>기업명<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="기업명 검색"/></label><label>담당<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">전체</option>{Object.entries(peopleById).filter(([id])=>companies.some(company=>company.consultant_id===id)).map(([id,profile])=><option value={id} key={id}>{profile.display_name||'업무 담당자'}</option>)}</select></label></div>
  <div className="table-wrap"><table className="view-table"><thead><tr>{['경영체명','담당','진단','1차','2차','3차','상태'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
  {visible.map(({company,slots,missing,complete})=><tr key={company.id}><td><button type="button" className="text-button report-company" onClick={()=>onPick(company,'sessions')}><b>{company.business_name}</b> ›</button><small className="report-brn">{company.business_registration_number}</small></td><td>{consultant(company)}</td>
  {slots.map((item,i)=><td key={i}>{!item?'—':item.report_status==='제출 완료'?<Badge tone="green">✓ {kstDate(item.report_file_uploaded_at)||'제출 완료'}</Badge>:item.scheduled_on&&item.scheduled_on<today?<Badge tone="amber">누락</Badge>:'예정'}</td>)}

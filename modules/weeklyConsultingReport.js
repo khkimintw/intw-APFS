@@ -50,8 +50,8 @@ export async function buildWeeklyConsultingXlsx({ companies, sessions, start, en
     sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } };
     return sheet;
   };
-  const consultant = company => peopleById[company.assigned_consultant_id]?.display_name ||
-    (company.assigned_consultant_id ? '배정됨' : '미배정');
+  const consultant = company => peopleById[company.consultant_id]?.display_name ||
+    (company.consultant_id ? '배정됨' : '미배정');
   const roster = addTable('누적 컨설팅관리일지', ['경영체명', '테마', '접수일자', '발표일정', '진행 상태', '담당 컨설턴트',
     'IR 구분', 'IR 회차', '기업진단', '컨설팅 1차', '컨설팅 2차', '컨설팅 3차', '컨설팅 4차', '제출 완료 회차', '경영체 보고 상태'],
     [32, 18, 14, 16, 16, 20, 12, 10, 23, 23, 23, 23, 23, 18, 20]);

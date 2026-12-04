@@ -4,6 +4,7 @@ import { companyRegion, dayGap, intakeDate, koreaDate, koreaTimestamp } from '..
 import { listCompanyDocumentLinks, listCompanyDocuments } from '../modules/companyDocuments';
 import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
 import { aiStatus } from './OperationsDashboard';
+import ConsultantSelect from './roster/ConsultantSelect';
 
 const maskName = name => name ? name[0] + '**' : '—';
 const maskPhone = phone => phone ? String(phone).replace(/\d(?=(?:\D*\d){4})/g,'*') : '—';
@@ -11,13 +12,13 @@ const maskPhone = phone => phone ? String(phone).replace(/\d(?=(?:\D*\d){4})/g,'
 export default function CompanyQuickPreview({ company, session, people, peopleById, ops, admin, busy, onAssign, onClose, onOpen }) {
   const closeRef = useRef(null);
   const [files,setFiles]=useState(null);
-  const [person,setPerson]=useState(company.assigned_consultant_id || '');
+  const [person,setPerson]=useState(company.consultant_id || '');
   const [assigning,setAssigning]=useState(false);
   const today=koreaDate();
   const due=intakeDate(company,today);
   const elapsed=due?dayGap(today,due):null;
   const categories = files && new Set(files.map(file=>file.category));
-  const consultant=peopleById[company.assigned_consultant_id]?.display_name || (company.assigned_consultant_id?'배정됨':'미배정');
+  const consultant=peopleById[company.consultant_id]?.display_name || (company.consultant_id?'배정됨':'미배정');
   const lastRun=ops.aiRuns.find(run=>run.company_id===company.id);
   useEffect(()=>{closeRef.current?.focus({preventScroll:true});},[]);
   useEffect(()=>{
@@ -49,7 +50,7 @@ export default function CompanyQuickPreview({ company, session, people, peopleBy
     </div>
     <footer>
       {admin&&company.status!=='포기'&&(!assigning?<button type="button" onClick={()=>setAssigning(true)}>배정 변경</button>:<form onSubmit={async e=>{e.preventDefault();if(await onAssign(company,person))setAssigning(false);}}>
-        <select aria-label="담당 컨설턴트 선택" value={person} onChange={e=>setPerson(e.target.value)}><option value="">미배정</option>{people.filter(p=>p.role==='user'&&p.user_kind==='consultant'&&p.approved&&p.active).map(p=><option key={p.id} value={p.id}>{p.display_name || '업무 계정'}</option>)}</select>
+        <ConsultantSelect value={person} consultants={people} company={company} companies={[]} onChange={value=>setPerson(value||'')}/>
         <button type="submit" disabled={busy}>저장</button><button type="button" onClick={()=>setAssigning(false)}>취소</button></form>)}
       <button type="button" className="primary" onClick={()=>onOpen(company)}>상세 열기 ›</button>
     </footer>

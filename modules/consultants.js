@@ -153,3 +153,12 @@ export function totalAssigned(companies) {
 }
 
 export const consultantLabel = item => item ? [item.team, item.name].filter(Boolean).join(' · ') : '';
+
+/** 명단 행을 기존 화면(담당 선택·표시)이 쓰는 사람 모양으로 바꾼다. id는 명단 id다. 담당 수는 경영체 목록에서 센다. */
+export function rosterAsPerson(row, load = {}, total = {}) {
+  return {
+    id: row.id, name: row.name, display_name: row.name, department: row.team, email: row.email, role: 'user', user_kind: 'consultant',
+    approved: true, active: row.active !== false, region: row.region || [], expertise: row.expertise || [], capacity: row.capacity || DEFAULT_CAPACITY,
+    profile_id: row.profile_id || null, account: row.account || null, load: load[row.id] || 0, total: total[row.id] || 0, roster: row,
+  };
+}

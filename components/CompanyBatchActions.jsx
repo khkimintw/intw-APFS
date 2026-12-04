@@ -98,7 +98,7 @@ export function AssignmentBatch({companies,allCompanies,people,onAssign,onClose,
   const [busy,setBusy]=useState(false);
   const lock=useRef(false);
   const consultants=people.filter(p=>p.role==='user'&&p.user_kind==='consultant'&&p.approved&&p.active).map(person=>{
-    const assigned=allCompanies.filter(c=>c.assigned_consultant_id===person.id);
+    const assigned=allCompanies.filter(c=>c.consultant_id===person.id);
     const regions=[...new Set(assigned.map(companyRegion).filter(region=>region!=='미확인'))];
     return {person,regions,active:assigned.filter(c=>!['포기','완료'].includes(c.status)).length};
   });

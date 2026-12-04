@@ -101,7 +101,7 @@ export function handlePseudoPeople(d, session, path, method, body, id) {
       const before = Number(params.get('before'));
       if (before) rows = rows.filter(r => r.id < before);
       rows = rows.slice(0, 150);
-      const people = d.profiles.map(p => ({ id: p.id, display_name: p.display_name, email: p.email }));
+      const people = [...d.profiles.map(p => ({ id: p.id, display_name: p.display_name, email: p.email })), ...(d.consultants || []).map(c => ({ id: c.id, display_name: c.name, email: c.email }))];
       return result({ rows, people, companies: d.companies.map(c => ({ id: c.id, business_name: c.business_name })) });
     }
   }

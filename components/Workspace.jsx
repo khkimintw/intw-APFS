@@ -13,6 +13,10 @@ import CompanyDetailOverview, { receivedSummary, useReceivedDocuments } from './
 import InvestorReview from './InvestorReview';
 import CompanyQuickPreview from './CompanyQuickPreview';
 import BulkNotice from './BulkNotice';
+import useRoster from './roster/useRoster';
+import AutoAssignDialog from './roster/AutoAssignDialog';
+import ConsultantSelect from './roster/ConsultantSelect';
+import { rosterAsPerson, workloadByConsultant, totalAssigned } from '../modules/consultants';
 import { aiLabel, companyIRDate, companyRegion, koreaDate, reportingWeek, within } from '../modules/operationsDashboard';
 import { listPseudoFiles, ensurePseudoSampleFiles } from '../modules/pseudoCompanyFiles';
 import { pseudoSampleFiles, makePseudoSeed } from '../modules/pseudoSeed';
@@ -27,7 +31,7 @@ import { AssignmentView, ASSIGN_NOTICE_SUBJECT, ReportsView, SettlementView, REP
 import { buildCompanyXlsx, downloadBlob, resolveRange } from '../modules/exportXlsx';
 import { canEditSessions, companyReportLabel, isAdmin, REPORT_STATUSES, sessionError, sessionLabel } from '../modules/workflow';
 
-const blank = { business_name: '', business_registration_number: '', founded_year: '', theme: '', presentation_date: '', program_year: String(new Date().getFullYear()), business_summary: '', assigned_consultant_id: '', status: '배정 대기', cooperation_level: '', report_status: '미제출', ir_direct: false, ir_confirmed: false, ir_scheduled_at:'', representative_name:'', representative_phone:'', representative_email:'', representative_birth_year:'', representative_gender:'', contact_name:'', contact_phone:'', contact_email:'', address:'', address_verification:'미확인', notes:'', intween_notes:'' };
+const blank = { business_name: '', business_registration_number: '', founded_year: '', theme: '', presentation_date: '', program_year: String(new Date().getFullYear()), business_summary: '', consultant_id: '', status: '배정 대기', cooperation_level: '', report_status: '미제출', ir_direct: false, ir_confirmed: false, ir_scheduled_at:'', representative_name:'', representative_phone:'', representative_email:'', representative_birth_year:'', representative_gender:'', contact_name:'', contact_phone:'', contact_email:'', address:'', address_verification:'미확인', notes:'', intween_notes:'' };
 const DETAIL_TABS=[['overview','개요'],['documents','받은 자료'],['sessions','진단·컨설팅'],['analysis','사수래 AI 보고서'],['history','이력']];
 const DESTINATION_TABS={'company-documents-title':'documents','sasurae-ai-analysis':'analysis','company-contacts':'overview',sessions:'sessions',history:'history'};
 const EMPTY_OPS = {emails:[],aiRuns:[],irFiles:{},emailReady:false,aiReady:false,irReady:false};
@@ -61,13 +65,13 @@ export default function Workspace() {
   const urlSection = urlParams?.get('s'), urlCompany = urlParams?.get('c');
   const [section, setSection] = useState(urlCompany ? 'detail' : (SECTION_IDS.includes(urlSection) ? urlSection : (LEGACY_REDIRECT[urlSection || uiSeed.section] ? 'overview' : uiSeed.section || 'overview')));
   const [returnTo,setReturnTo]=useState(uiSeed.returnTo||'companies');
-  const [companies, setCompanies] = useState([]), [people, setPeople] = useState([]), [selectedId, setSelectedId] = useState(urlCompany || uiSeed.selectedId || '');
+  const [companies, setCompanies] = useState([]), [autoOpen, setAutoOpen] = useState(false), [selectedId, setSelectedId] = useState(urlCompany || uiSeed.selectedId || '');
   const [sessions, setSessions] = useState([]), [audits, setAudits] = useState([]), [loadedCompany, setLoadedCompany] = useState('');
   const [search, setSearch] = useState(uiSeed.search || ''), [searchDraft, setSearchDraft] = useState(uiSeed.search || ''), [categoryFilter, setCategoryFilter] = useState(uiSeed.categoryFilter || '전체');
   const [regionFilter,setRegionFilter]=useState(uiSeed.regionFilter || '');
   const directOnly = categoryFilter === 'ir';
   const [allSessions, setAllSessions] = useState([]), [sessionsBusy, setSessionsBusy] = useState(false), [sessionsError, setSessionsError] = useState('');
-  const [statusFilter, setStatusFilter] = useState(uiSeed.statusFilter || '전체'), [consultantFilter, setConsultantFilter] = useState(uiSeed.consultantFilter || '전체'), [intakeFilter, setIntakeFilter] = useState(uiSeed.intakeFilter || '전체');
+  const [statusFilter, setStatusFilter] = useState(uiSeed.statusFilter || '전체'), [consultantFilter, setConsultantFilter] = useState(urlParams?.get('k') || uiSeed.consultantFilter || '전체'), [intakeFilter, setIntakeFilter] = useState(uiSeed.intakeFilter || '전체');
   const [busy, setBusy] = useState(true), [mutationBusy, setMutationBusy] = useState(false), [detailBusy, setDetailBusy] = useState(false);
   const [previewId,setPreviewId]=useState(null);
   const [irEditingId,setIrEditingId]=useState(null);
@@ -88,7 +92,7 @@ export default function Workspace() {
   const [ops,setOps]=useState(EMPTY_OPS);
   const [batches,setBatches]=useState(null);
   const operationRequest=useRef(0);
-  const [error, setError] = useState(''), [toast, setToast] = useState(''), [auditMessage, setAuditMessage] = useState('');
+  const [error, setError] = useState(''), [toast, setToast] = useState(''), [toastAction, setToastAction] = useState(null), [auditMessage, setAuditMessage] = useState('');
   const [editing, setEditing] = useState(null), [form, setForm] = useState(blank);
   const [emailMessages,setEmailMessages]=useState([]),[emailComposeOpen,setEmailComposeOpen]=useState(false),[emailSending,setEmailSending]=useState(false),[notifyKey,setNotifyKey]=useState(0),[emailDraft,setEmailDraft]=useState({recipient:'',subject:'',body:'',replyToPrevious:true});
   const [sessionForm, setSessionForm] = useState({ kind: 'consulting', round_number: 1, scheduled_on: '', scheduled_time:'' });
@@ -125,7 +129,12 @@ export default function Workspace() {
   const [irMonth,setIrMonth]=useState(()=>koreaDate().slice(0,7));
   const [exportState, setExportState] = useState(null), [exportError, setExportError] = useState('');
   const detailSequence = useRef(0), mutationLock = useRef(false);
-  const peopleById = useMemo(() => ({ ...(isAdmin(profile) ? {} : { [profile.id]: profile }), ...Object.fromEntries(people.map(person => [person.id, person])) }), [people, profile.id, profile.display_name]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 명단(로스터)이 담당 컨설턴트의 기준이다. 로그인 계정이 없어도 이름이 보이도록 화면 곳곳이 쓰는 사람 모양으로 바꿔 둔다.
+  const rosterReload = useRef(null);
+  const rosterApi = useRoster(serviceSession, admin || profile.user_kind === 'consultant');
+  const consultantPeople = useMemo(() => { const load = workloadByConsultant(companies), total = totalAssigned(companies); return rosterApi.rows.map(row => rosterAsPerson(row, load, total)); }, [rosterApi.rows, companies]);
+  rosterReload.current = rosterApi.reload;
+  const peopleById = useMemo(() => Object.fromEntries(consultantPeople.map(person => [person.id, person])), [consultantPeople]);
   const selected = companies.find(company => company.id === selectedId) || companies[0];
   const received=useReceivedDocuments(selected?.id,serviceSession,section==='detail');
   const editor = canEditSessions(profile) && selected?.status !== '포기';
@@ -148,8 +157,8 @@ export default function Workspace() {
   const statuses = useMemo(() => ['전체', ...new Set(companies.map(company => company.status).filter(Boolean))], [companies]);
   const intakeName = useMemo(() => intakeLabel(companies), [companies]);
   const intakes = useMemo(() => ['전체', ...intakeOptions(companies)], [companies]);
-  const consultants = useMemo(() => admin ? [...new Set(companies.map(company => company.assigned_consultant_id).filter(Boolean))].filter(id => peopleById[id]).map(id => ({ id, name: peopleById[id].display_name || '업무 담당자' })) : [], [companies, peopleById, admin]);
-  const hasUnassigned = useMemo(() => admin && companies.some(company => !company.assigned_consultant_id), [companies, admin]);
+  const consultants = useMemo(() => admin ? consultantPeople.filter(person => companies.some(company => company.consultant_id === person.id)).map(person => ({ id: person.id, name: person.display_name })) : [], [companies, consultantPeople, admin]);
+  const hasUnassigned = useMemo(() => admin && companies.some(company => !company.consultant_id), [companies, admin]);
   const filtersActive = !!(search || regionFilter || statusFilter !== '전체' || consultantFilter !== '전체' || intakeFilter !== '전체' || categoryFilter !== '전체');
   useEffect(() => { const id = setTimeout(() => setSearch(searchDraft.trim()), 250); return () => clearTimeout(id); }, [searchDraft]);
   useEffect(() => {
@@ -165,11 +174,11 @@ export default function Workspace() {
     setBusy(true); setError('');
     // 같은 탭에서 다시 열 때는 직전 목록을 먼저 보여주고(즉시 표시) 뒤에서 최신 데이터로 교체한다.
     const cacheKey='apfs-cache-'+profile.id+'-'+(pseudoMode||'live');
-    try{const cached=JSON.parse(sessionStorage.getItem(cacheKey)||'null');if(cached?.companies&&Date.now()-cached.at<30*60000){setCompanies(current=>current.length?current:cached.companies);setPeople(current=>current.length?current:cached.people||[]);}}catch{}
+    try{const cached=JSON.parse(sessionStorage.getItem(cacheKey)||'null');if(cached?.companies&&Date.now()-cached.at<30*60000){setCompanies(current=>current.length?current:cached.companies);}}catch{}
     try {
-      const [nextCompanies, nextPeople] = await Promise.all([apiRequest(serviceSession, '/companies'), admin ? apiRequest(serviceSession, '/profiles') : Promise.resolve([])]);
-      setCompanies(nextCompanies || []); setPeople(nextPeople || []);
-      try{sessionStorage.setItem(cacheKey,JSON.stringify({at:Date.now(),companies:nextCompanies||[],people:nextPeople||[]}));}catch{}
+      const nextCompanies = await apiRequest(serviceSession, '/companies');
+      setCompanies(nextCompanies || []); rosterReload.current?.();
+      try{sessionStorage.setItem(cacheKey,JSON.stringify({at:Date.now(),companies:nextCompanies||[]}));}catch{}
       setSelectedId(id => nextCompanies?.some(company => company.id === id) ? id : nextCompanies?.[0]?.id || '');
     } catch (problem) { setError(problem.message); }
     finally { setBusy(false); }
@@ -181,7 +190,7 @@ export default function Workspace() {
     if (legacy) { setSection('overview'); router.replace(legacy); return; }
     if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname);
   }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 4500); return () => clearTimeout(timer); }, [toast]);
+  useEffect(() => { if (!toast) { setToastAction(null); return; } const timer = setTimeout(() => setToast(''), toastAction ? 9000 : 4500); return () => clearTimeout(timer); }, [toast, toastAction]);
 
   const refreshDetail = useCallback(async (companyId, signal) => {
     const sequence = ++detailSequence.current;
@@ -226,7 +235,7 @@ export default function Workspace() {
   }
   async function assignFromPreview(company, consultantId) {
     return mutate(async()=>{
-      await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{assigned_consultant_id:consultantId || null}});
+      await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{consultant_id:consultantId || null}});
       await refresh();
     },'담당 컨설턴트 배정을 저장했습니다.');
   }
@@ -288,7 +297,7 @@ export default function Workspace() {
     const onKey = event => { if (event.key !== 'Escape') return; if (editing) closeEditor(); else closeEmail(); };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   });
-  function startCreate() { if (!canAddCompany) return; openEditor({ ...blank, assigned_consultant_id: admin ? '' : profile.id, status: admin ? '배정 대기' : '등록 검토' }, 'new'); }
+  function startCreate() { if (!canAddCompany) return; openEditor({ ...blank, consultant_id: '', status: admin ? '배정 대기' : '등록 검토' }, 'new'); }
   function startEdit(company) { if (!admin) return; const values=Object.fromEntries(Object.keys(blank).map(key => [key, key === 'ir_scheduled_at' ? inputInSeoul(company[key]) : company[key] ?? blank[key]])); if(company.status==='포기'){values.ir_confirmed=false;values.ir_scheduled_at='';} openEditor(values, company.id); }
   async function exportXlsx() {
     if (exportState) return;
@@ -297,7 +306,7 @@ export default function Workspace() {
     if (range.error) { setExportError(range.error); return; }
     setExportState({ phase: '준비 중', done: 0, total: range.to - range.from + 1 });
     try {
-      const blob = await buildCompanyXlsx(sorted, { ...range, intakeName, resolveConsultant: company => peopleById[company.assigned_consultant_id]?.display_name || (company.assigned_consultant_id ? '배정됨' : '미배정'), onProgress: setExportState });
+      const blob = await buildCompanyXlsx(sorted, { ...range, intakeName, resolveConsultant: company => peopleById[company.consultant_id]?.display_name || (company.consultant_id ? '배정됨' : '미배정'), onProgress: setExportState });
       downloadBlob(blob, `경영체목록_${new Date().toISOString().slice(0, 10)}_${range.from}-${range.to}.xlsx`);
       setToast(`${(range.to - range.from + 1).toLocaleString()}행을 XLSX로 내보냈습니다.`);
     } catch { setExportError('XLSX 파일을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
@@ -316,7 +325,7 @@ export default function Workspace() {
       ...form,
       business_name: form.business_name.trim(),
       program_year: form.program_year ? Number(form.program_year) : null,
-      assigned_consultant_id: form.assigned_consultant_id || null,
+      consultant_id: form.consultant_id || null,
       ir_scheduled_at: timestampFromSeoul(form.ir_scheduled_at)
     } : {
       business_name: form.business_name.trim(),
@@ -355,14 +364,33 @@ export default function Workspace() {
   async function moveAssignment(company, consultantId) {
     if (!admin || company.status === '포기') return;
     const nameOf = id => (id ? peopleById[id]?.display_name || '선택한 컨설턴트' : '미배정');
-    if (!window.confirm(`${company.business_name}의 담당을 '${nameOf(company.assigned_consultant_id)}'에서 '${nameOf(consultantId)}'(으)로 바꿀까요?`)) return;
+    if (!window.confirm(`${company.business_name}의 담당을 '${nameOf(company.consultant_id)}'에서 '${nameOf(consultantId)}'(으)로 바꿀까요?`)) return;
     await mutate(async () => {
       if (consultantId) await assignBatchCompany(company, consultantId);
-      else await apiRequest(serviceSession, '/companies/' + company.id, { method: 'PATCH', body: { assigned_consultant_id: null } });
+      else await apiRequest(serviceSession, '/companies/' + company.id, { method: 'PATCH', body: { consultant_id: null } });
       await refresh();
       if (consultantId) setJustAssigned([company.id]);
     }, consultantId ? `${nameOf(consultantId)}에게 배정했습니다.` : '담당을 비웠습니다. 미배정으로 돌아갔어요.');
   }
+  // 추천 칩: 확인 창 없이 바로 배정하고, 알림에서 되돌릴 수 있게 한다.
+  async function quickAssign(company, consultantId) {
+    if (!admin || !consultantId || company.status === '포기') return;
+    const before = company.consultant_id || null, previousStatus = company.status;
+    const ok = await mutate(async () => { await assignBatchCompany(company, consultantId); await refresh(); setJustAssigned([company.id]); }, `${company.business_name} → ${peopleById[consultantId]?.display_name || '컨설턴트'}에게 배정했어요.`);
+    if (ok) setToastAction({ label: '되돌리기', run: () => mutate(async () => { await apiRequest(serviceSession, '/companies/' + company.id, { method: 'PATCH', body: { consultant_id: before, status: previousStatus } }); await refresh(); setJustAssigned([]); }, '배정을 되돌렸어요.') });
+  }
+  // 컨설턴트 명단 편집(배정 보드·명단 화면 공용). 추가·수정은 오류를 입력 칸에 보여 주려고 그대로 던진다.
+  const rosterActions = {
+    create: async payload => { await rosterApi.create(payload); setToast('컨설턴트를 추가했어요.'); },
+    update: async (id, payload) => { await rosterApi.update(id, payload); setToast('저장했어요.'); },
+    importRows: async rows => { const out = await rosterApi.importRows(rows); setToast(`${out.inserted}명을 추가했어요.${out.duplicate ? ` 이미 있는 ${out.duplicate}명은 건너뛰었어요.` : ''}`); return out; },
+    toggleActive: row => mutate(() => rosterApi.update(row.id, { active: !row.active }), row.active ? `${row.name}을(를) 비활성으로 바꿨어요. 새 배정에서는 빠져요.` : `${row.name}을(를) 다시 활성화했어요.`),
+    remove: async (row, total) => {
+      const note = total > 0 ? `\n\n담당 경영체 ${total}곳은 미배정으로 돌아가요.` : '';
+      if (!window.confirm(`'${row.name}'을(를) 명단에서 삭제할까요?${note}`)) return false;
+      return mutate(async () => { await rosterApi.remove(row.id, { unassign: total > 0 }); await refresh(); }, '명단에서 삭제했어요.');
+    },
+  };
   async function abandonCompany(company) {
     if (!admin) return;
     const restoring=company.status==='포기';
@@ -483,7 +511,7 @@ export default function Workspace() {
   }
   function assignBatchCompany(company,consultantId){
     const status=['배정 대기','등록 검토'].includes(company.status)?'진단 대기':undefined;
-    return apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{assigned_consultant_id:consultantId,...(status?{status}:{})}});
+    return apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{consultant_id:consultantId||null,...(status?{status}:{})}});
   }
   async function batchAssign(items){
     if(!admin||!items.length)return false;
@@ -502,7 +530,7 @@ export default function Workspace() {
     return ok;
   }
   function openAssignNotice(targets){
-    const list=targets.map(target=>companies.find(company=>company.id===(target.id||target))).filter(company=>company&&company.assigned_consultant_id&&company.status!=='포기');
+    const list=targets.map(target=>companies.find(company=>company.id===(target.id||target))).filter(company=>company&&company.consultant_id&&company.status!=='포기');
     if(!list.length)return;
     setBulk({task:{id:'assign',subject:ASSIGN_NOTICE_SUBJECT,body:'농금원 투자 전 지원사업의 담당 컨설턴트가 배정되었습니다.\n담당 컨설턴트가 기업진단 일정 조율을 위해 곧 연락드릴 예정입니다.'},targets:list});
     setJustAssigned([]);
@@ -586,11 +614,11 @@ export default function Workspace() {
   const TITLES = { overview: admin ? '대시보드' : '내 배정 업무', import: '엑셀 업로드', companies: '기업 목록', ir: 'IR 캘린더', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
   const title = TITLES[section] || '기업 목록';
 
-  const unassignedCount = admin ? companies.filter(company => !company.assigned_consultant_id && company.status !== '포기').length : 0;
+  const unassignedCount = admin ? companies.filter(company => !company.consultant_id && company.status !== '포기').length : 0;
   const badges = { ...(admin && pendingUpload ? { import: '이번 주' } : {}), ...(unassignedCount ? { assign: String(unassignedCount) } : {}) };
   return <MemberShell active={section} onNavigate={id => { setSection(id); window.scrollTo({ top: 0 }); }} badges={badges} notifyKey={notifyKey}>
     <AIRunTracker runs={analysisRuns} companies={companies} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions"><button type="button" className="ghost-button" onClick={refresh} disabled={busy||mutationBusy}>새로고침</button>{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
-      {error && <div className="alert error" role="alert">{error}<button onClick={() => setError('')}>닫기</button></div>}{toast && <div className="toast" role="status">✓ {toast}</div>}
+      {error && <div className="alert error" role="alert">{error}<button onClick={() => setError('')}>닫기</button></div>}{toast && <div className="toast" role="status">✓ {toast}{toastAction && <button type="button" className="toast-action" onClick={async()=>{const run=toastAction.run;setToastAction(null);setToast('');await run();}}>{toastAction.label}</button>}</div>}
       {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={dashboardOps}
         loading={busy||sessionsBusy} sessionsError={sessionsError} onOpen={company=>{setPreviewId(company.id);setSection('companies');}} onNavigate={(section,date)=>{if(section==='ir'&&date)setIrMonth(date.slice(0,7));setSection(section);}} onMail={(task,targets)=>setBulk({task,targets})}/> :
         <section className="surface"><div className="section-head"><h2>내 배정 기업</h2><button className="text-button" onClick={()=>setSection('companies')}>전체 보기 →</button></div><CompanyTable rows={companies.slice(0,7)} peopleById={peopleById} onPick={pick} empty={!busy} ops={dashboardOps}/></section>)}
@@ -605,11 +633,12 @@ export default function Workspace() {
       </div>}
       {batchAction?.kind==='analysis'&&<AnalysisBatch companies={dialogCompanies} session={serviceSession} runs={analysisRuns}
         onAccepted={()=>reloadAnalysis()} onClose={()=>setBatchAction(null)} onUpload={company=>{setBatchAction(null);pick(company,'company-documents-title');}}/>}
-      {batchAction?.kind==='assign'&&admin&&<AssignmentBatch companies={dialogCompanies} allCompanies={companies} people={people}
+      {autoOpen&&admin&&<AutoAssignDialog unassigned={companies.filter(company=>!company.consultant_id&&company.status!=='포기')} consultants={consultantPeople} companies={companies} busy={mutationBusy} onClose={()=>setAutoOpen(false)} onApply={async items=>{const ok=await batchAssign(items);if(ok)setAutoOpen(false);}}/>}
+      {batchAction?.kind==='assign'&&admin&&<AssignmentBatch companies={dialogCompanies} allCompanies={companies} people={consultantPeople}
         onAssign={assignBatchCompany} onSaved={refresh} onClose={()=>setBatchAction(null)}
         onNotify={ids=>{setBatchAction(null);openAssignNotice(ids);}}/>}
       {bulk&&admin&&<BulkNotice task={bulk.task} companies={bulk.targets} pseudo={!!pseudoMode} onSend={sendNotice} onClose={()=>{setBulk(null);loadOperations();}}
-        extra={bulk.task.id==='assign'?company=>`담당 컨설턴트 · ${peopleById[company.assigned_consultant_id]?.display_name||'배정 완료'}`:undefined}/>}
+        extra={bulk.task.id==='assign'?company=>`담당 컨설턴트 · ${peopleById[company.consultant_id]?.display_name||'배정 완료'}`:undefined}/>}
       {admin&&justAssigned.length>0&&!bulk&&<div className="assign-followup" role="status"><span>✓ <b>{justAssigned.length}곳 배정 완료.</b> 기업에 배정 안내 메일을 보낼까요?</span>
         <div><button type="button" onClick={()=>setJustAssigned([])}>나중에</button><button type="button" className="primary" onClick={()=>openAssignNotice(justAssigned)}>배정 안내 메일 보내기</button></div></div>}
       {section === 'companies' && <div className={`company-layout${preview?' has-company-preview':''}`}><section className="surface list-card" aria-busy={busy}><div className="section-head"><div><h2>{admin ? '기업 목록' : '내 배정 기업'}</h2><p>전체 {companies.length.toLocaleString()}개 · 조회 결과 <b>{sorted.length.toLocaleString()}</b>개</p></div></div>
@@ -634,12 +663,12 @@ export default function Workspace() {
         {busy && <div className="progress-box" role="status"><progress aria-label="경영체 목록 불러오는 중"/><span>경영체 목록을 불러오는 중입니다. 데이터가 많으면 시간이 걸릴 수 있습니다.</span></div>}
         <CompanyTable rows={pageRows} peopleById={peopleById} onPick={company=>setPreviewId(company.id)} selectedId={previewId} empty={!busy} intakeName={intakeName} ops={dashboardOps} admin={admin} startIndex={pageFrom} checkedIds={checkedIds} onToggle={toggleCompany} onToggleAll={(ids,on)=>setCheckedIds(current=>on?[...new Set([...current,...ids])]:current.filter(id=>!ids.includes(id)))} onAnalysis={company=>pick(company,'sasurae-ai-analysis')} sort={{key:sortKey,dir:sortDir}} onSort={key=>{if(key===sortKey)setSortDir(sortDir==='asc'?'desc':'asc');else{setSortKey(key);setSortDir('asc');}}} onReset={filtersActive?resetFilters:undefined}/>
         <nav className="pager" aria-label="경영체 목록 페이지"><span aria-live="polite">{sorted.length ? `${pageFrom.toLocaleString()}–${pageTo.toLocaleString()} / ${sorted.length.toLocaleString()}행` : '표시할 행 없음'}</span>{pageSize !== 'all' && <div className="pager-buttons"><button disabled={currentPage <= 1} onClick={() => setPage(1)} aria-label="첫 페이지">«</button><button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>이전</button><span>{currentPage} / {totalPages}</span><button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>다음</button><button disabled={currentPage >= totalPages} onClick={() => setPage(totalPages)} aria-label="마지막 페이지">»</button></div>}</nav>
-</section>{preview&&<CompanyQuickPreview key={preview.id} company={preview} session={serviceSession} people={people} peopleById={peopleById}
+</section>{preview&&<CompanyQuickPreview key={preview.id} company={preview} session={serviceSession} people={consultantPeople} peopleById={peopleById}
         ops={dashboardOps} admin={admin} busy={mutationBusy} onAssign={assignFromPreview} onClose={()=>setPreviewId(null)} onOpen={pick}/>}</div>}
       {section==='detail'&&selected&&(()=>{
         const materials=receivedSummary(received,currentSessions);
         const count=materials?Object.values(materials).filter(item=>item.received).length:null;
-        const consultant=peopleById[selected.assigned_consultant_id]?.display_name || (selected.assigned_consultant_id?'배정됨':'미배정');
+        const consultant=peopleById[selected.consultant_id]?.display_name || (selected.consultant_id?'배정됨':'미배정');
         const run=analysisRuns.find(item=>item.company_id===selected.id);
         const tabs=DETAIL_TABS.filter(([id])=>id!=='history'||admin||pseudoMode);
         const activeTab=tabs.some(([id])=>id===detailTab)?detailTab:'overview';
@@ -702,7 +731,7 @@ export default function Workspace() {
       {admin&&irEditingId&&(()=>{const company=companies.find(item=>item.id===irEditingId);if(!company)return null;
         return <IRScheduleDialog key={irEditingId} company={company} busy={mutationBusy} onClose={()=>setIrEditingId(null)}
           onSave={async patch=>{const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:patch});await refresh();},'IR 일정을 저장했습니다.');if(ok){setIrEditingId(null);loadOperations();}return ok;}}/>;})()}
-      {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={people} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment}
+      {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={consultantPeople} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment} onQuickAssign={quickAssign} rosterActions={rosterActions} onAutoAssign={()=>setAutoOpen(true)}
         onBatchAssign={batchAssign} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
         mutationBusy={mutationBusy} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {section === 'reports' && <ReportsView sessions={allSessions} companies={companies} peopleById={peopleById} loading={sessionsBusy || busy} error={sessionsError} onPick={pick} onMail={admin?targets=>setBulk({task:{id:'report',subject:'컨설팅 보고서 제출 안내',body:'지난 회차 컨설팅 보고서가 아직 제출되지 않았습니다.\n작성하신 보고서를 담당 컨설턴트에게 전달해 주시면 제출 처리하겠습니다.'},targets}):undefined}/>}
@@ -722,7 +751,7 @@ export default function Workspace() {
             {admin && <>
               <label>IR 예정 일시 <small>예정 날짜와 시간을 등록하면 IR 캘린더에 표시됩니다.</small><input type="datetime-local" value={form.ir_scheduled_at||''} disabled={editing!=='new'&&selected?.status==='포기'} onChange={event => setForm({ ...form, ir_scheduled_at: event.target.value })}/></label>
               <label>진행 상태<select value={form.status} disabled={editing!=='new'&&selected?.status==='포기'} onChange={event => setForm({ ...form, status: event.target.value })}>{!statusOptions.includes(form.status) && <option>{form.status}</option>}{statusOptions.map(value => <option key={value}>{value}</option>)}</select></label>
-              <label>담당 컨설턴트<select value={form.assigned_consultant_id} onChange={event => setForm({ ...form, assigned_consultant_id: event.target.value })}><option value="">미배정</option>{people.filter(person => person.role === 'user' && person.user_kind === 'consultant' && person.approved && person.active).map((person, index) => <option value={person.id} key={person.id}>{person.display_name || `컨설턴트 ${index + 1}`}</option>)}</select></label>
+              <label>담당 컨설턴트<ConsultantSelect value={form.consultant_id} consultants={consultantPeople} company={form} companies={companies} onChange={value => setForm({ ...form, consultant_id: value || '' })} label="담당 컨설턴트"/></label>
               <label>협조도<input maxLength={100} value={form.cooperation_level} onChange={event => setForm({ ...form, cooperation_level: event.target.value })}/></label>
               <label>회사 보고 상태<select value={form.report_status} onChange={event => setForm({ ...form, report_status: event.target.value })}>{!REPORT_STATUSES.includes(form.report_status) && <option value={form.report_status}>{companyReportLabel(form.report_status)}</option>}{REPORT_STATUSES.map(value => <option key={value}>{value}</option>)}</select></label>
               <label className="checkbox-label"><input type="checkbox" checked={form.ir_direct} disabled={editing!=='new'&&selected?.status==='포기'} onChange={event => setForm({ ...form, ir_direct: event.target.checked })}/>IR 직행 태그 (진행 상태와 별개)</label>
@@ -770,7 +799,7 @@ function CompanyTable({rows,peopleById,onPick,empty,intakeName='접수일',admin
           <small>{company.business_registration_number||'—'}</small>{newer&&<Pill tone="red">신규</Pill>}</td>
         <td>{companyRegion(company)}</td><td>{company.ir_direct&&<Pill tone="blue">IR 직행</Pill>}{/재도전|^(o|y|true|1|예)$/i.test(company.reapplicant||'')&&<Pill tone="blue">재도전</Pill>}</td>
         <td><Pill tone={statusTone(company.status)}>{company.status||'상태 미기재'}</Pill></td>
-        <td>{peopleById[company.assigned_consultant_id]?.display_name||(company.assigned_consultant_id?'배정됨':'미배정')}</td>
+        <td>{peopleById[company.consultant_id]?.display_name||(company.consultant_id?'배정됨':'미배정')}</td>
         <td>{company.intake_date||'—'}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td><td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
       </tr>;
     })}</tbody></table>{empty&&!rows.length&&<div className="empty-state">{onReset?<>조건에 맞는 기업이 없어요. <button type="button" className="text-button" onClick={onReset}>필터 초기화</button></>:'기업이 없습니다. 검색어와 필터를 확인하세요.'}</div>}</div>;

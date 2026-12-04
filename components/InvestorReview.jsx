@@ -62,7 +62,7 @@ export default function InvestorReview({ companies, session, account, peopleById
   const [dragging, setDragging] = useState(false);
   const busy = Boolean(run);
   const company = eligible.find(item => item.id === companyId);
-  const consultantOf = target => peopleById[target?.assigned_consultant_id]?.display_name || '';
+  const consultantOf = target => peopleById[target?.consultant_id]?.display_name || '';
   const refresh = () => historyRequest(account).then(rows => setHistory(rows.sort((a, b) => b.time.localeCompare(a.time))));
   useEffect(() => { refresh().catch(() => setError('이 브라우저에 저장된 이력을 읽지 못했습니다.')); }, [account]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -4,11 +4,11 @@ import { apiRequest } from '../modules/api';
 import { companyDocumentCategoryLabel } from '../modules/companyDocuments';
 
 const TABLE = {
-  companies: '경영체', company_admin_private: '경영체 연락처·메모', consultation_sessions: '진단·컨설팅 회차',
+  companies: '경영체', consultants: '컨설턴트 명단', company_admin_private: '경영체 연락처·메모', consultation_sessions: '진단·컨설팅 회차',
   company_document_links: '자료 링크', ir_events: 'IR 일정', profiles: '계정·프로필', privacy_settings: '공개 범위', 'storage.objects': '자료 파일',
 };
 const FIELD = {
-  business_name: '기업명', status: '단계', assigned_consultant_id: '담당 컨설턴트', report_status: '보고 상태', cooperation_level: '협조도',
+  business_name: '기업명', status: '단계', consultant_id: '담당 컨설턴트', assigned_consultant_id: '담당 계정', profile_id: '연결 계정', team: '팀', email: '이메일', capacity: '정원', memo: '메모', report_status: '보고 상태', cooperation_level: '협조도',
   ir_round: 'IR 회차', ir_direct: 'IR 직행', ir_confirmed: 'IR 확정', ir_scheduled_at: 'IR 일시', ir_material_due_at: '자료 마감', ir_rehearsal_at: '리허설',
   business_summary: '사업 요약', theme: '테마', intake_date: '접수일', presentation_date: '발표일정', business_registration_number: '사업자번호', founded_year: '설립연도',
   category: '자료 구분', title: '제목·직함', url: '링크', note: '메모', needs_review: '분류 확인 필요', basis: '분류 근거',
@@ -62,7 +62,7 @@ function show(key, value, names) {
 }
 function changes(entry, names) {
   if (entry.action !== 'UPDATE') return [];
-  return (entry.changed_keys || []).map(key => ({ key, label: FIELD[key] || key, from: show(key, entry.old_row?.[key], names), to: show(key, entry.new_row?.[key], names) }));
+  return (entry.changed_keys || []).map(key => ({ key, label: (entry.table_name === 'consultants' && key === 'name' ? '이름' : FIELD[key]) || key, from: show(key, entry.old_row?.[key], names), to: show(key, entry.new_row?.[key], names) }));
 }
 
 export default function ActivityLog({ session, people = [], companies = [], host }) {

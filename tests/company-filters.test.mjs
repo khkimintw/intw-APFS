@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { filterCompanies, intakeLabel, intakeOptions, ALL } from '../modules/companyFilters.js';
 const rows = [
-  { id: 1, business_name: '가상 A', theme: 't1', status: '진행', intake_date: '2026-03-02', program_year: 2026, assigned_consultant_id: 'c1', ir_direct: true },
-  { id: 2, business_name: '가상 B', theme: 't1', status: '대기', intake_date: '2026-03-09', program_year: 2026, assigned_consultant_id: null },
-  { id: 3, business_name: '가상 C', theme: 't2', status: '진행', intake_date: ' 2026-03-02 ', program_year: 2025, assigned_consultant_id: 'c1' },
+  { id: 1, business_name: '가상 A', theme: 't1', status: '진행', intake_date: '2026-03-02', program_year: 2026, consultant_id: 'c1', ir_direct: true },
+  { id: 2, business_name: '가상 B', theme: 't1', status: '대기', intake_date: '2026-03-09', program_year: 2026, consultant_id: null },
+  { id: 3, business_name: '가상 C', theme: 't2', status: '진행', intake_date: ' 2026-03-02 ', program_year: 2025, consultant_id: 'c1' },
   { id: 4, business_name: '가상 D', theme: 't2', status: '진행', intake_date: '', program_year: 2026 },
   { id: 5, business_name: '가상 E', theme: 't2', status: '진행', intake_date: null, program_year: 2026 },
 ];

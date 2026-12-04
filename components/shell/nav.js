@@ -2,7 +2,7 @@
 export const MEMBER_NAV = [
   ['', [['overview', 'home', '대시보드', false]]],
   ['접수', [['import', 'upload', '엑셀 업로드', true], ['companies', 'building', '기업 목록', false]]],
-  ['수행', [['assign', 'assign', '배정 관리', true], ['review', 'edit', '검토 의견서', true]]],
+  ['수행', [['assign', 'assign', '배정 관리', true], ['roster', 'users', '컨설턴트 명단', true, '/consultants'], ['review', 'edit', '검토 의견서', true]]],
   ['보고·정산', [['reports', 'check', '보고 현황', false], ['settlement', 'coin', '보고·정산', true]]],
   ['일정', [['ir', 'calendar', 'IR 캘린더', true]]],
   ['구성원', [['people', 'users', '사람', false, '/people']]],
@@ -10,7 +10,7 @@ export const MEMBER_NAV = [
 export const ADMIN_NAV = [
   ['', [['home', 'home', '관리 홈', '/admin']]],
   ['구성원', [['accounts', 'shield', '계정 및 권한', '/admin/accounts'], ['people', 'users', '사람 관리', '/admin/people'], ['privacy', 'lock', '개인정보 공개 범위', '/admin/privacy']]],
-  ['운영', [['activity', 'history', '활동 기록', '/admin/activity'], ['delivery', 'mail', '발송 이력', '/admin/delivery'], ['data', 'database', '데이터 관리', '/admin/data'], ['feedback', 'chat', '받은 의견', '/admin/feedback']]],
+  ['운영', [['consultants', 'users', '컨설턴트 명단', '/admin/consultants'], ['activity', 'history', '활동 기록', '/admin/activity'], ['delivery', 'mail', '발송 이력', '/admin/delivery'], ['data', 'database', '데이터 관리', '/admin/data'], ['feedback', 'chat', '받은 의견', '/admin/feedback']]],
 ];
 // 예전 화면 이름 → 새 주소
 export const LEGACY_REDIRECT = { users: '/admin/accounts', activity: '/admin/activity', delivery: '/admin/delivery', settings: '/settings/profile' };

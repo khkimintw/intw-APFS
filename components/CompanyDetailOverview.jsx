@@ -94,7 +94,7 @@ export default function CompanyDetailOverview({company,notes,internalNotes,consu
       </section>}
     </div>
     <div className="overview-stack">
-      <section className="overview-card"><header><h2>담당 컨설턴트</h2>{admin&&<button type="button" disabled={busy||active<0} onClick={onAssign}>{company.assigned_consultant_id?'변경':'배정'}</button>}</header>
+      <section className="overview-card"><header><h2>담당 컨설턴트</h2>{admin&&<button type="button" disabled={busy||active<0} onClick={onAssign}>{company.consultant_id?'변경':'배정'}</button>}</header>
         <div className="overview-consultant"><span aria-hidden="true">{consultant?.[0]||'–'}</span><div><b>{consultant||'미배정'}</b></div></div>
       </section>
       <IRDetailCard company={company} received={materials?.ir_materials?.received} admin={admin} onEdit={onEditIR} onFiles={onFiles}/>

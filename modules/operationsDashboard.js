@@ -64,8 +64,8 @@ export function dashboardRows(companies, sessions, ops, today) {
     const finished = /완료|종료/.test(company.status || '');
     if (company.status !== '포기') {
       if (!finished && !phoneLogged(company)) tasks.push('phone');
-      if (!finished && !company.assigned_consultant_id) tasks.push('unassigned');
-      if (!finished && company.assigned_consultant_id && !rounds.some(s => s.scheduled_on && s.appointment_confirmed)) tasks.push('visit');
+      if (!finished && !company.consultant_id) tasks.push('unassigned');
+      if (!finished && company.consultant_id && !rounds.some(s => s.scheduled_on && s.appointment_confirmed)) tasks.push('visit');
       if (rounds.some(s => s.scheduled_on && s.scheduled_on <= today && s.report_status !== '제출 완료')) tasks.push('report');
       if (company.ir_confirmed && ops.irFiles[company.id] === false) tasks.push('ir');
       if (ops.emailReady && finished && !mailed.has(company.id)) tasks.push('survey');
