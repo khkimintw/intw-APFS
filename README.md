@@ -39,6 +39,7 @@
 - 구성원 화면(`/`): 왼쪽 사이드바 + 상단 헤더 + 푸터. 화면 전환은 `components/Workspace.jsx`의 `section` 상태, 공통 틀은 `components/shell/MemberShell.jsx`.
 - 사람: `/people`(카드·부서별 보드), `/people/[id]`(프로필), `/settings/profile`(내 프로필·사진). 규칙은 `modules/people.js` 한 파일에 있고 서버 API·화면·Pseudo가 함께 씁니다.
 - 관리자 사이트: `/admin/*` (`components/admin/AdminPages.jsx`, 틀은 `components/shell/AdminShell.jsx`). 계정 및 권한 · 사람 관리 · 개인정보 공개 범위 · 활동 기록 · 발송 이력 · 데이터 관리 · 받은 의견.
+- 컨설턴트 명단(로스터): 배정은 로그인 계정이 아니라 명단(`consultants`) 기준입니다. 화면은 `/consultants`(구성원 화면)·`/admin/consultants`, 배정 보드는 `components/AssignBoard.jsx`, 추천은 `modules/consultantRecommend.js`, 명단 규칙·붙여넣기 해석은 `modules/consultants.js`.
 - 디자인 토큰과 새 컴포넌트 스타일은 `app/theme.css`(예전 `globals.css` 뒤에서 덮어씀).
 - Pseudo(가상 미리보기)는 `modules/pseudoApi.js` + `modules/pseudoPeople.js` + `modules/pseudoSeed.js`. 시드 구조를 바꾸면 `PSEUDO_SEED_VERSION`을 올리세요. 로그인 없이 `npm run dev` 후 로그인 화면의 '가상 화면 둘러보기'로 확인할 수 있습니다.
 - 시험: `npm test` (규칙·Pseudo·필터·PostgreSQL 권한 시험).

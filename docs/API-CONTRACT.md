@@ -68,3 +68,19 @@ capabilities.departureBase=true와 reportFiles=true는 방문 거점 입력과 �
 | `PATCH /profiles/:id` | 관리자 | 기존 칸에 더해 `can_manage_people`(소유자만 변경 가능). |
 
 마이그레이션 `20261204120000_p1_people_profiles.sql`을 먼저 적용해야 새 칸이 생긴다. 적용 전에는 서버가 기본 열로만 읽어 로그인과 기존 화면이 그대로 동작한다.
+
+## 컨설턴트 명단 (2026-12-04 라운드 2)
+
+배정의 기준은 로그인 계정이 아니라 **명단(`consultants`)** 이다. 경영체에는 `consultant_id`(명단)가 있고, 기존 `assigned_consultant_id`(계정)는 DB 트리거가 맞춰 둔다(RLS·저장소 정책이 계속 쓴다).
+
+| 메서드·경로 | 누가 | 설명 |
+| --- | --- | --- |
+| `GET /consultants` | 관리자: 전체 / 컨설턴트: 본인 행 / 그 밖: 빈 목록 | 명단 + `load`(진행 중 담당 수)·`total`(완료 포함)·`account`(연결된 계정). |
+| `POST /consultants` | 관리자 | `{name, email?, phone?, team?, region?, expertise?, capacity?, memo?}`. 이름만 필수. 이메일이 같은 승인된 컨설턴트 계정이 있으면 자동 연결. |
+| `PATCH /consultants/:id` | 관리자 | 칸별 수정, `active`, `profile_id`(계정 연결·해제). |
+| `DELETE /consultants/:id` | 관리자 | 담당 경영체가 있으면 409. `?unassign=1`이면 배정을 비우고 삭제. |
+| `POST /consultants/import` | 관리자 | `{rows:[…]}` 최대 300명. 같은 이메일은 건너뛴다. `{inserted, duplicate, invalid}`. |
+| `GET /consultants/recommend?company=<id>` | 관리자 | 상위 3명 `{consultant_id, score, text, full}`. `company`가 없으면 미배정 전체의 자동 배정 제안 `[{company_id, consultant_id, text}]`(저장하지 않음). |
+| `PATCH /companies/:id` | 관리자 | `consultant_id`(명단 id, 활성만)를 받는다. 예전 `assigned_consultant_id`도 계속 받는다. |
+
+마이그레이션 `20261204140000_p1_consultant_roster.sql`을 **앱 배포보다 먼저** 적용해야 한다(`companies.consultant_id` 열을 읽는다).
