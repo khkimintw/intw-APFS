@@ -239,3 +239,5 @@ td small{display:block;color:var(--muted);font-size:12px}td b{color:var(--ink)}
 .board-card .bc-main{min-width:0}
 @media (hover:hover){.board-card .move-picker select{color:var(--faint)}.board-card:hover .move-picker select,.board-card .move-picker select:focus{color:var(--ink)}}
 .table-wrap,.tile,.surface,.modal{position:relative}
+.table-wrap+.form-actions,.table-wrap+.hint{margin-top:14px}
+tbody th{background:#fff;color:var(--ink);font-size:14px;font-weight:600;border-bottom:1px solid #f0f1f3}
