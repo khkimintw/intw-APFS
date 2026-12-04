@@ -236,6 +236,7 @@ function pseudoProfiles() {
     P('p-c3', 'user', 'consultant', '가상 컨설턴트 하늘', { title: '컨설턴트', department: '컨설팅 1팀', phone: '010-0000-2003', region: '영남', expertise: ['축산', '유통'] }),
     P('p-c4', 'user', 'consultant', '가상 컨설턴트 바람', { title: '선임 컨설턴트', department: '컨설팅 2팀', phone: '010-0000-2004', region: '수도권', expertise: ['농업 로봇', '투자 유치'] }),
     P('p-c5', 'user', 'consultant', '가상 컨설턴트 들', { title: '컨설턴트', department: '컨설팅 2팀', region: '강원·제주', expertise: ['유기농'] }),
+    P('p-new', 'user', 'client', '가상 신규 가입자', { approved: false, active: true, email: 'saebyeok@example.invalid' }),
     P('p-client1', 'user', 'client', '푸른들스마트팜 담당자', { title: '대표', department: '경영체', company_id: 'p-company-u3', phone: '010-0000-3001', region: '충남' }),
     P('p-client2', 'user', 'client', '해담버섯농원 담당자', { title: '팀장', department: '경영체', company_id: 'p-company-u4', phone: '010-0000-3002', region: '충북' }),
   ];

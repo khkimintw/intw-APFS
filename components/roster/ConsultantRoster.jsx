@@ -92,6 +92,7 @@ export default function ConsultantRoster({ variant = 'member' }) {
           <button type="button" className="primary" onClick={() => setAdding(true)}>+ 컨설턴트</button>
         </div></div>
       {checked.length > 0 && <div className="bulk-bar" role="status"><span>{checked.length}명 선택</span><button type="button" className="danger" disabled={busy} onClick={removeChecked}>선택 삭제</button><button type="button" onClick={() => setChecked([])}>선택 해제</button></div>}
+      <p className="hint roster-scroll-hint">표를 좌우로 밀어서 모든 칸을 볼 수 있어요.</p>
       <div className="table-wrap"><table className="view-table roster-table"><caption className="sr-only">컨설턴트 명단</caption>
         <thead><tr><th scope="col"><input type="checkbox" aria-label="모두 선택" checked={allOn} onChange={() => setChecked(allOn ? [] : shown.map(row => row.id))} /></th>
           <th scope="col">이름</th><th scope="col">팀</th><th scope="col">이메일</th><th scope="col">지역</th><th scope="col">전문분야</th><th scope="col">정원</th><th scope="col">담당</th><th scope="col">로그인 계정</th><th scope="col">사용</th><th scope="col"><span className="sr-only">삭제</span></th></tr></thead>
@@ -111,7 +112,7 @@ export default function ConsultantRoster({ variant = 'member' }) {
               <td><Cell label={`${row.name} 지역`} value={(row.region || []).join(', ')} placeholder="지역" onSave={value => save(row, { region: value })} /></td>
               <td><Cell label={`${row.name} 전문분야`} value={(row.expertise || []).join(', ')} placeholder="전문분야" onSave={value => save(row, { expertise: value })} /></td>
               <td><Cell label={`${row.name} 정원`} type="number" value={String(row.capacity)} onSave={value => save(row, { capacity: value })} width={64} /></td>
-              <td><Link className={`load-link${over ? ' over' : ''}`} href={`/?s=companies&k=${row.id}`} title="이 컨설턴트의 경영체 보기">{row.load}/{row.capacity}곳{row.total > row.load ? <small className="muted"> (완료 포함 {row.total})</small> : null}</Link></td>
+              <td><Link className={`load-link${over ? ' over' : ''}`} href={`/?s=companies&k=${row.id}`} title={`진행 중 ${row.load}곳 · 완료 포함 ${row.total}곳 — 경영체 보기`}>{row.load}/{row.capacity}곳</Link></td>
               <td className="account-cell">{row.profile_id
                 ? <><span className="chip ok">연결됨</span><small>{row.account?.display_name || row.account?.email || '계정'}</small><button type="button" className="text-button" disabled={busy} onClick={() => unlink(row)}>해제</button></>
                 : <><span className="chip warn" title={row.email ? '이 이메일로 로그인하면 자동으로 연결돼요' : '이메일을 적어 두면 로그인할 때 자동으로 연결돼요'}>초대 필요</span>

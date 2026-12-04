@@ -53,6 +53,8 @@ export function AccountsPage() {
   const { serviceSession, profile, isHost, actualProfile } = useApp();
   const accounts = useLoad(() => apiRequest(serviceSession, '/profiles'), [serviceSession]);
   const companies = useLoad(() => apiRequest(serviceSession, '/companies'), [serviceSession]);
+  const roster = useLoad(() => apiRequest(serviceSession, '/consultants').catch(() => []), [serviceSession]);
+  const rosterByEmail = useMemo(() => new Map((roster.data || []).filter(row => row.email).map(row => [row.email.toLowerCase(), row])), [roster.data]);
   const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all');
   useAvatarUrls(serviceSession, accounts.data || []);
   const viewer = { ...profile, role: isHost ? 'host' : profile.role };
@@ -90,7 +92,7 @@ export function AccountsPage() {
             <select aria-label={`${person.display_name} 유형`} value={person.user_kind || 'client'} disabled={protectedAccount || busy} onChange={e => update(person, { user_kind: e.target.value })}><option value="consultant">컨설턴트</option><option value="client">경영체</option></select></div></td>
           <td><select aria-label={`${person.display_name} 경영체`} value={person.company_id || ''} disabled={protectedAccount || busy} onChange={e => update(person, { company_id: e.target.value || null })}><option value="">미배정</option>{(companies.data || []).map(company => <option key={company.id} value={company.id}>{company.business_name}</option>)}</select></td>
           <td>{isAdminRole(person) ? <span className="muted">관리자 권한 포함</span> : <button className={`toggle ${person.can_manage_people ? 'on' : ''}`} disabled={!canGrantPeopleManager(viewer) || busy} aria-pressed={!!person.can_manage_people} onClick={() => update(person, { can_manage_people: !person.can_manage_people })} title={canGrantPeopleManager(viewer) ? '' : '소유자만 바꿀 수 있어요.'}>{person.can_manage_people ? '권한 있음' : '없음'}</button>}</td>
-          <td><div className="stack row"><button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button><button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button></div></td>
+          <td><div className="stack row"><button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button><button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button>{!person.approved && rosterByEmail.get(String(person.email || '').toLowerCase()) && !rosterByEmail.get(String(person.email || '').toLowerCase()).profile_id && <button type="button" className="toggle" disabled={busy || protectedAccount} title="컨설턴트 명단에 같은 이메일이 있어요. 승인하면 명단과 자동으로 연결돼요." onClick={() => update(person, { user_kind: 'consultant', approved: true })}>컨설턴트로 승인 ({rosterByEmail.get(String(person.email || '').toLowerCase()).name})</button>}</div></td>
         </tr>; })}</tbody></table>
         {accounts.data && !list.length && <p className="empty">조건에 맞는 계정이 없어요.</p>}</div>
     </section>
