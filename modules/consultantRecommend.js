@@ -1,0 +1,88 @@
+// 컨설턴트 추천. 지역 일치 + 전문분야 + 남은 정원으로 점수를 매기는 순수 함수 모음.
+import { workloadByConsultant } from './consultants.js';
+
+const PROVINCES = [
+  ['서울', /^서울/], ['부산', /^부산/], ['대구', /^대구/], ['인천', /^인천/], ['광주', /^광주/], ['대전', /^대전/], ['울산', /^울산/], ['세종', /^세종/],
+  ['경기', /^경기/], ['강원', /^강원/], ['충북', /^충(청북|북)/], ['충남', /^충(청남|남)/], ['전북', /^전(라북|북)/], ['전남', /^전(라남|남)/],
+  ['경북', /^경(상북|북)/], ['경남', /^경(상남|남)/], ['제주', /^제주/],
+];
+// 명단에 “충청”, “수도권”처럼 묶음으로 적은 지역을 시·도로 풀어 준다.
+const GROUPS = {
+  수도권: ['서울', '경기', '인천'], 충청: ['충북', '충남', '대전', '세종'], 호남: ['전북', '전남', '광주'], 영남: ['경북', '경남', '부산', '대구', '울산'],
+  강원제주: ['강원', '제주'], 강원: ['강원'], 제주: ['제주'], 전라: ['전북', '전남', '광주'], 경상: ['경북', '경남', '부산', '대구', '울산'],
+};
+
+export function provinceOf(address) {
+  const head = String(address || '').trim();
+  if (!head) return '';
+  return PROVINCES.find(([, pattern]) => pattern.test(head))?.[0] || '';
+}
+
+export function expandRegions(values) {
+  const out = new Set();
+  for (const value of values || []) {
+    const key = String(value).replace(/[\s·,]/g, '');
+    if (!key) continue;
+    if (GROUPS[key]) { GROUPS[key].forEach(p => out.add(p)); continue; }
+    const province = PROVINCES.find(([short, pattern]) => short === key || pattern.test(key))?.[0];
+    if (province) { out.add(province); continue; }
+    // “충청남도 천안시”처럼 길게 적은 값은 앞부분으로 시·도를 찾는다.
+    const loose = PROVINCES.find(([, pattern]) => pattern.test(String(value).trim()))?.[0];
+    if (loose) out.add(loose);
+  }
+  return out;
+}
+
+function companyText(company) {
+  const payload = company.source_payload || {};
+  const extra = ['업종', '품목', '주요 품목', '주요품목', '분야'].map(key => payload[key]).filter(Boolean);
+  return [company.theme, company.business_summary, company.business_name, ...extra].filter(Boolean).join(' ').toLowerCase();
+}
+
+/** 한 컨설턴트의 점수와 이유. 정원이 찼으면 full=true. */
+export function scoreConsultant(company, consultant, load) {
+  const reasons = [];
+  let score = 0;
+  const province = provinceOf(company.address);
+  const regionMatch = !!province && expandRegions(consultant.region).has(province);
+  if (regionMatch) { score += 50; reasons.push('지역 일치'); }
+  const body = companyText(company);
+  const hits = (consultant.expertise || []).filter(tag => tag && body.includes(String(tag).toLowerCase()));
+  if (hits.length) { score += Math.min(40, 25 + (hits.length - 1) * 8); reasons.push(`전문분야 일치(${hits.slice(0, 2).join('·')})`); }
+  const capacity = consultant.capacity || 10;
+  const used = load[consultant.id] || 0;
+  const full = used >= capacity;
+  score += full ? -100 : Math.round(20 * (1 - used / capacity));
+  reasons.push(`담당 ${used}/${capacity}${full ? ' (정원 참)' : ''}`);
+  return { score, reasons, full, regionMatch, used, capacity };
+}
+
+/** 활성 컨설턴트 중 상위 후보. 정원이 찬 사람은 맨 뒤로 보낸다. */
+export function recommend(company, consultants, companies, { limit = 3, load } = {}) {
+  const current = load || workloadByConsultant(companies);
+  return (consultants || []).filter(item => item.active !== false)
+    .map(consultant => ({ consultant, ...scoreConsultant(company, consultant, current) }))
+    .sort((a, b) => Number(a.full) - Number(b.full) || b.score - a.score || a.used - b.used || String(a.consultant.name).localeCompare(String(b.consultant.name), 'ko'))
+    .slice(0, limit)
+    .map(item => ({ ...item, text: item.reasons.join(' · ') }));
+}
+
+/**
+ * 미배정 경영체 전부에 대한 자동 배정 제안. 한 명씩 배정하면서 담당 수를 올려 가며 고르게 나눈다.
+ * 후보가 없거나 모두 정원이 찼으면 consultant가 null이다. 화면에서 고친 뒤 적용한다.
+ */
+export function planAutoAssign(unassigned, consultants, companies) {
+  const load = { ...workloadByConsultant(companies) };
+  const ordered = [...unassigned].sort((a, b) => {
+    const pa = recommend(a, consultants, companies, { limit: 99, load }).filter(r => r.regionMatch && !r.full).length;
+    const pb = recommend(b, consultants, companies, { limit: 99, load }).filter(r => r.regionMatch && !r.full).length;
+    return (pa || 99) - (pb || 99) || String(a.business_name).localeCompare(String(b.business_name), 'ko');
+  });
+  const plan = ordered.map(company => {
+    const [best] = recommend(company, consultants, companies, { limit: 1, load });
+    if (!best || best.full) return { company, consultant: null, text: '맡을 수 있는 컨설턴트가 없어요' };
+    load[best.consultant.id] = (load[best.consultant.id] || 0) + 1;
+    return { company, consultant: best.consultant, text: best.text };
+  });
+  return plan;
+}

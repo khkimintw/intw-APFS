@@ -9,7 +9,8 @@
     "test:rls": "node --test tests/rls.test.mjs",
     "test:filters": "node --test tests/company-filters.test.mjs",
     "test:people": "node --test tests/people.test.mjs tests/pseudo-people.test.mjs tests/people-rls.test.mjs",
-    "test": "node --test tests/people.test.mjs tests/pseudo-people.test.mjs tests/people-rls.test.mjs tests/company-filters.test.mjs"
+    "test": "node --test tests/people.test.mjs tests/pseudo-people.test.mjs tests/people-rls.test.mjs tests/company-filters.test.mjs tests/consultants.test.mjs tests/pseudo-consultants.test.mjs tests/consultants-rls.test.mjs",
+    "test:roster": "node --test tests/consultants.test.mjs tests/pseudo-consultants.test.mjs tests/consultants-rls.test.mjs"
   },
   "engines": {
     "node": ">=22.0.0"

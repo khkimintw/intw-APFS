@@ -2,7 +2,7 @@
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
 import { ASSESSMENT_RUBRIC } from './assessmentWeights.js';
 
-export const PSEUDO_SEED_VERSION = 7;
+export const PSEUDO_SEED_VERSION = 8;
 const DAY = 86400000;
 const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
@@ -97,8 +97,11 @@ export function makePseudoSeed() {
     sampleRun('p-run-u5', 'p-company-u5', '다온곡물가공', -10, 61),
     sampleRun('p-run-o2', 'p-company-o2', '바다향수산식품', -6, 47),
   ];
+  // 명단 기준 배정: 기존 담당 계정 → 명단 행
+  const rosterOf = { 'p-user': 'p-con-1', 'p-other': 'p-con-2' };
+  for (const company of companies) company.consultant_id = rosterOf[company.assigned_consultant_id] || null;
   return {
-    seedVersion: PSEUDO_SEED_VERSION, companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
+    seedVersion: PSEUDO_SEED_VERSION, consultants: pseudoRoster(), companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
     profiles: pseudoProfiles(),
     privacy: { phone: 'managers', email: 'managers', region: 'members', bio: 'members', expertise: 'members' },
     feedback: [], avatars: {}, activity: [],
@@ -202,6 +205,18 @@ ${company.business_summary || company.theme || ''}
 - 최근 결산 매출 11.4억 원, 영업이익 0.9억 원
 - 부채비율 140%
 `;
+}
+
+// 컨설턴트 명단(가상). 일부는 로그인 계정과 연결돼 있고, 일부는 아직 계정이 없다.
+function pseudoRoster() {
+  const R = (id, name, extra) => ({ id, name, email: null, phone: null, team: null, region: [], expertise: [], capacity: 10, memo: null, active: true, profile_id: null, created_at: new Date(Date.now() - 60 * DAY).toISOString(), ...extra });
+  return [
+    R('p-con-1', '가상 컨설턴트', { email: 'user@example.invalid', phone: '010-0000-2001', team: '컨설팅 1팀', region: ['충남', '충북', '대전'], expertise: ['스마트농업', '농식품 가공', 'IR 코칭'], capacity: 8, profile_id: 'p-user' }),
+    R('p-con-2', '다른 가상 담당자', { email: 'other@example.invalid', phone: '010-0000-2002', team: '컨설팅 2팀', region: ['전남', '전북', '광주'], expertise: ['수산 가공', '특용작물'], capacity: 6, profile_id: 'p-other' }),
+    R('p-con-3', '가상 컨설턴트 하늘', { email: 'c3@example.invalid', phone: '010-0000-2003', team: '컨설팅 1팀', region: ['경북', '경남', '대구'], expertise: ['축산', '유통'], capacity: 8, profile_id: 'p-c3' }),
+    R('p-con-4', '가상 컨설턴트 새벽', { email: 'saebyeok@example.invalid', phone: '010-0000-2005', team: '컨설팅 2팀', region: ['서울', '경기', '인천'], expertise: ['스마트농업', '투자 유치'], capacity: 10, memo: '아직 로그인 계정이 없어요.' }),
+    R('p-con-5', '가상 컨설턴트 이슬', { team: '컨설팅 1팀', region: ['강원', '제주'], expertise: ['유기농', '곤충'], capacity: 4 }),
+  ];
 }
 
 // 사람 디렉터리·프로필·관리자 화면 체험용 가상 구성원. 이름·연락처는 모두 가상 값이다.

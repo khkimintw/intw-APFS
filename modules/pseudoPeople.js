@@ -108,7 +108,7 @@ export function handlePseudoPeople(d, session, path, method, body, id) {
   return undefined;
 }
 
-const TABLE_KEY = { companies: 'companies', consultation_sessions: 'sessions', profiles: 'profiles' };
+const TABLE_KEY = { companies: 'companies', consultation_sessions: 'sessions', profiles: 'profiles', consultants: 'consultants' };
 function revertPseudo(d, session, entryId) {
   const entry = (d.activity || []).find(x => x.id === entryId);
   if (!entry) throw Error('기록을 찾을 수 없습니다.');
