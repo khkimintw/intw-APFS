@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../modules/api';
+import Icon from './Icons';
 
 const POLL_MS = 60000;
 
@@ -44,7 +45,7 @@ export default function NotificationBell({ session, disabled = false, refreshKey
   if (disabled) return null;
   return <div className="bell-wrap" ref={rootRef}>
     <button type="button" className="bell-button" aria-label={unread ? `알림 ${unread}건 읽지 않음` : '알림'} aria-haspopup="true" aria-expanded={open} onClick={() => { setOpen(!open); if (!open) load(); }}>
-      <span aria-hidden="true">🔔</span>{unread > 0 && <b className="bell-badge">{unread > 99 ? '99+' : unread}</b>}
+      <Icon name="bell" size={18} />{unread > 0 && <b className="bell-badge">{unread > 99 ? '99+' : unread}</b>}
     </button>
     {open && <div className="bell-panel" role="region" aria-label="알림 목록">
       <div className="bell-head"><b>알림</b><button type="button" className="text-button" disabled={!unread} onClick={() => markRead({ all: true })}>모두 읽음</button></div>

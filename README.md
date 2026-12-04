@@ -34,6 +34,15 @@
 - 회차별 비공개 보고서 업로드와 다운로드 (PDF/HWP/HWPX/DOC/DOCX/XLS/XLSX, 20MB 이하)
 - Pseudo User/Admin은 화면 왼쪽 아래에서 전환합니다. 가상 데이터 변경은 현재 브라우저에만 저장됩니다. Pseudo Admin과 Pseudo User 미리보기에서 테스트 메일을 실제로 보낼 수 있으며, 서버에서 GIA·IIA 테스트 주소만 허용합니다.
 
+## 화면 구조 (2026-12 리디자인)
+
+- 구성원 화면(`/`): 왼쪽 사이드바 + 상단 헤더 + 푸터. 화면 전환은 `components/Workspace.jsx`의 `section` 상태, 공통 틀은 `components/shell/MemberShell.jsx`.
+- 사람: `/people`(카드·부서별 보드), `/people/[id]`(프로필), `/settings/profile`(내 프로필·사진). 규칙은 `modules/people.js` 한 파일에 있고 서버 API·화면·Pseudo가 함께 씁니다.
+- 관리자 사이트: `/admin/*` (`components/admin/AdminPages.jsx`, 틀은 `components/shell/AdminShell.jsx`). 계정 및 권한 · 사람 관리 · 개인정보 공개 범위 · 활동 기록 · 발송 이력 · 데이터 관리 · 받은 의견.
+- 디자인 토큰과 새 컴포넌트 스타일은 `app/theme.css`(예전 `globals.css` 뒤에서 덮어씀).
+- Pseudo(가상 미리보기)는 `modules/pseudoApi.js` + `modules/pseudoPeople.js` + `modules/pseudoSeed.js`. 시드 구조를 바꾸면 `PSEUDO_SEED_VERSION`을 올리세요. 로그인 없이 `npm run dev` 후 로그인 화면의 '가상 화면 둘러보기'로 확인할 수 있습니다.
+- 시험: `npm test` (규칙·Pseudo·필터·PostgreSQL 권한 시험).
+
 ## Excel 가져오기 안내
 
 업로드는 XLS, XLSX, CSV를 지원하고 파일 열기 암호 2026을 자동으로 시도합니다. 시트 편집 보호만 걸린 파일은 읽을 수 있습니다. XLS의 일부 구형 암호 방식도 지원합니다. Excel AES로 암호화한 XLSX는 사용 중인 무료 파서에서 복호화할 수 없으므로 Excel에서 파일을 열어 암호 보호를 해제한 뒤 다시 저장해야 합니다. 농금원 샘플이 없어 정확한 주간 파일 암호화 방식은 확인하지 못했습니다.

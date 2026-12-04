@@ -53,3 +53,18 @@ capabilities.departureBase=true와 reportFiles=true는 방문 거점 입력과 �
 - 앱 자체 이메일 발송은 미구현이며 메일 앱 작성 링크만 있다.
 - 경로 자동 최적화는 미구현이다. 컨설턴트가 입력한 출발 거점과 주소로 Google 지도 링크를 연다.
 - 전체 direct Data API 접근과 역할별 RLS는 추가 점검이 필요하다. OAuth 실제 로그인, Vercel 최종 배포/브라우저 검증도 배포 뒤 확인한다.
+
+## 사람·프로필·공개 범위·의견 (2026-12-04 추가)
+
+| 메서드·경로 | 누가 | 설명 |
+| --- | --- | --- |
+| `GET /people` | 승인된 구성원 | 승인·활성 구성원 목록. 연락처·이메일·지역·소개·전문분야는 공개 범위에 따라 서버(`list_people()`)가 비워서 주고 `masked` 배열로 알려 준다. |
+| `PATCH /me` | 본인 | `display_name`만 보내면 기존 동작. 직함·소속 부서·연락처·소개·전문분야·지역·`avatar_path`도 보낼 수 있다. 역할·승인·소속 경영체는 받지 않는다(400). |
+| `PATCH /people/:id` | 본인 또는 관리자·구성원 정보 관리 권한자 | 같은 프로필 칸을 대신 고친다. 소유자(host) 정보는 소유자만 고칠 수 있다. |
+| `POST /avatar-urls` | 승인된 구성원 | `{paths:[…]}` → 1시간짜리 서명 주소. 사진 파일은 브라우저가 `avatars` 저장소에 직접 올린다(1MB, jpg/png/webp). |
+| `GET·PATCH /privacy-settings` | 읽기: 구성원 / 쓰기: 관리자 | 정보별 공개 범위 `members`·`managers`·`admins`. |
+| `POST /feedback` | 승인된 구성원 | 의견 보내기. |
+| `GET·PATCH /feedback` | 관리자 | 받은 의견 목록, 상태(`new`·`read`·`done`) 변경. |
+| `PATCH /profiles/:id` | 관리자 | 기존 칸에 더해 `can_manage_people`(소유자만 변경 가능). |
+
+마이그레이션 `20261204120000_p1_people_profiles.sql`을 먼저 적용해야 새 칸이 생긴다. 적용 전에는 서버가 기본 열로만 읽어 로그인과 기존 화면이 그대로 동작한다.
