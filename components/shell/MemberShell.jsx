@@ -78,7 +78,7 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
             <button type="button" className="util-link" onClick={onSignOut}><Icon name="logout" size={16} /><span className="hide-narrow">로그아웃</span></button>
           </div>
         </div>
-        {pseudoMode && <div className="pseudo-strip" role="status"><b>가상 미리보기</b><span>이 브라우저에만 저장되는 연습 화면이에요. 실제 데이터는 바뀌지 않아요.</span></div>}
+        {pseudoMode && <div className="pseudo-strip" role="status"><b>가상 미리보기</b><span>이 브라우저에만 저장되는 연습 화면이에요. 실제 데이터는 바뀌지 않지만, 메일 발송 테스트는 허용된 테스트 주소로 실제 발송돼요.</span></div>}
       </header>
       <main className="main" id="main-content">
         {(title || crumbs) && <div className="page-head"><div>{crumbs && <nav className="crumbs" aria-label="현재 위치">{crumbs}</nav>}{title && <h1>{title}</h1>}</div>{onRefresh && <button type="button" className="text-button" onClick={onRefresh}>새로고침</button>}</div>}

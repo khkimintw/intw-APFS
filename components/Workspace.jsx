@@ -71,7 +71,7 @@ export default function Workspace() {
   const [previewId,setPreviewId]=useState(null);
   const [irEditingId,setIrEditingId]=useState(null);
   const [irRounds,setIrRounds]=useState([]),[roundsError,setRoundsError]=useState('');
-  const [detailTab,setDetailTab]=useState('overview');
+  const [detailTab,setDetailTab]=useState(()=>DETAIL_TABS.some(([id])=>id===urlParams?.get('t'))?urlParams.get('t'):'overview');
   const lastDetailTabs=useRef({});
   function selectDetailTab(tab,companyId=selected?.id){
     if(companyId)lastDetailTabs.current[profile.id+':'+companyId]=tab;
@@ -588,7 +588,7 @@ export default function Workspace() {
   const unassignedCount = admin ? companies.filter(company => !company.assigned_consultant_id && company.status !== '포기').length : 0;
   const badges = { ...(admin && pendingUpload ? { import: '이번 주' } : {}), ...(unassignedCount ? { assign: String(unassignedCount) } : {}) };
   return <MemberShell active={section} onNavigate={id => { setSection(id); window.scrollTo({ top: 0 }); }} badges={badges} notifyKey={notifyKey}>
-    <AIRunTracker runs={analysisRuns} companies={companies} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions">{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
+    <AIRunTracker runs={analysisRuns} companies={companies} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions"><button type="button" className="ghost-button" onClick={refresh} disabled={busy||mutationBusy}>새로고침</button>{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
       {error && <div className="alert error" role="alert">{error}<button onClick={() => setError('')}>닫기</button></div>}{toast && <div className="toast" role="status">✓ {toast}</div>}
       {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={dashboardOps}
         loading={busy||sessionsBusy} sessionsError={sessionsError} onOpen={company=>{setPreviewId(company.id);setSection('companies');}} onNavigate={(section,date)=>{if(section==='ir'&&date)setIrMonth(date.slice(0,7));setSection(section);}} onMail={(task,targets)=>setBulk({task,targets})}/> :

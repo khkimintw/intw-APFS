@@ -36,7 +36,7 @@ export function normalizeExpertise(value) {
 }
 
 // 입력을 검사해 저장할 값만 돌려준다. 문제가 있으면 { error } 를 돌려준다.
-export function profileFieldsPayload(input, { allowed = PROFILE_FIELDS } = {}) {
+export function profileFieldsPayload(input, { allowed = PROFILE_FIELDS, pseudo = false } = {}) {
   const payload = {};
   if (!input || typeof input !== 'object') return { error: '저장할 내용이 없습니다.' };
   for (const key of Object.keys(input)) {
@@ -59,7 +59,8 @@ export function profileFieldsPayload(input, { allowed = PROFILE_FIELDS } = {}) {
   }
   if ('avatar_path' in input) {
     const path = input.avatar_path;
-    if (path !== null && (typeof path !== 'string' || path.length > 300 || !/^[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/.test(path))) return { error: '프로필 사진 경로가 올바르지 않습니다.' };
+    const shape = pseudo ? /^[A-Za-z0-9-]{1,40}\/[A-Za-z0-9._-]+$/ : /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/;
+    if (path !== null && (typeof path !== 'string' || path.length > 300 || !shape.test(path))) return { error: '프로필 사진 경로가 올바르지 않습니다.' };
     payload.avatar_path = path;
   }
   if (!Object.keys(payload).length) return { error: '저장할 내용이 없습니다.' };

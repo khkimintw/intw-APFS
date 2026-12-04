@@ -12,8 +12,9 @@ const PROVIDER = { google: 'Google 계정', email: '이메일·비밀번호' };
 // 내 프로필 수정: 이름·직함·소속·연락처·소개·전문분야·지역·사진. 역할·승인·소속 경영체는 관리자가 정한다.
 export default function MyProfile() {
   const { serviceSession, session, profile, pseudoMode, onProfile } = useApp();
-  const { people, reload } = usePeople(serviceSession);
-  const me = useMemo(() => (people || []).find(p => p.id === profile.id), [people, profile.id]);
+  const { people, error, reload } = usePeople(serviceSession);
+  // 사람 목록을 못 읽어도 내 정보는 고칠 수 있게 로그인 정보로 대신한다.
+  const me = useMemo(() => (people || []).find(p => p.id === profile.id) || (people && error ? { ...profile, email: session?.user?.email, expertise: profile.expertise || [], masked: [] } : null), [people, profile, error, session]);
   const departments = useMemo(() => [...new Set((people || []).map(p => p.department).filter(Boolean))], [people]);
   const provider = session?.user?.app_metadata?.provider;
   const after = async patch => { await reload(); onProfile?.({ ...profile, ...patch }); };
@@ -21,6 +22,7 @@ export default function MyProfile() {
     <div className="profile-layout">
       <section className="tile profile-main">
         {!me ? <p className="empty" role="status">불러오는 중…</p> : <>
+          {error && <p className="alert error" role="alert">{error}</p>}
           <div className="tile-head"><div><h2>내 정보</h2><p className="sub">구성원 목록과 배정 화면에 보이는 정보예요. 역할·승인·소속 경영체는 관리자가 지정해요.</p></div></div>
           {pseudoMode && <p className="alert info">가상 미리보기라서 이 브라우저에만 저장돼요.</p>}
           <AvatarEditor person={me} session={serviceSession} isSelf onChanged={after} />

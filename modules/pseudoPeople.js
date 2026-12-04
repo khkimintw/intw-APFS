@@ -30,7 +30,7 @@ export function handlePseudoPeople(d, session, path, method, body, id) {
   const result = (out, changed = false) => ({ out, changed });
   if (path === '/me' && method === 'GET') return result(self);
   if (path === '/me' && method === 'PATCH') {
-    const checked = profileFieldsPayload(body);
+    const checked = profileFieldsPayload(body, { pseudo: true });
     if (checked.error) throw Error(checked.error);
     const before = { ...self };
     Object.assign(self, checked.payload);
@@ -43,7 +43,7 @@ export function handlePseudoPeople(d, session, path, method, body, id) {
     const target = d.profiles.find(p => p.id === pm[1]);
     if (!target) throw Error('구성원을 찾을 수 없습니다.');
     if (!canEditPerson(self, target)) throw Error('이 구성원의 정보를 고칠 권한이 없습니다.');
-    const checked = profileFieldsPayload(body);
+    const checked = profileFieldsPayload(body, { pseudo: true });
     if (checked.error) throw Error(checked.error);
     const before = { ...target };
     Object.assign(target, checked.payload);

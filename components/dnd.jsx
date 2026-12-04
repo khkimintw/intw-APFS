@@ -23,8 +23,8 @@ export function Grip() { return <span className="grip" aria-hidden="true"><Icon 
 // 끌기 대신 쓰는 이동 선택창
 export function MovePicker({ options, current, onPick, label = '이동', disabled }) {
   return <label className="move-picker"><span className="sr-only">{label}</span>
-    <select value="" disabled={disabled} onChange={event => { if (event.target.value !== '') onPick(event.target.value === '__none' ? null : event.target.value); event.target.value = ''; }} aria-label={label}>
-      <option value="">{label}…</option>
-      {options.map(option => <option key={option.value ?? '__none'} value={option.value ?? '__none'} disabled={option.value === current}>{option.label}{option.value === current ? ' (현재)' : ''}</option>)}
+    <select value="__pick" disabled={disabled} onChange={event => { const value = event.target.value; event.target.value = '__pick'; if (value !== '__pick') onPick(value === '__none' ? null : value === '__empty' ? '' : value); }} aria-label={label}>
+      <option value="__pick">{label}…</option>
+      {options.map(option => <option key={option.value ?? '__none'} value={option.value === null ? '__none' : option.value === '' ? '__empty' : option.value} disabled={option.value === current}>{option.label}{option.value === current ? ' (현재)' : ''}</option>)}
     </select></label>;
 }

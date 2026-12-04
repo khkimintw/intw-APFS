@@ -159,7 +159,7 @@ export function DeliveryPage() {
   const mails = useLoad(() => apiRequest(serviceSession, '/delivery-history'), [serviceSession]);
   const companies = useLoad(() => apiRequest(serviceSession, '/companies'), [serviceSession]);
   return <AdminShell title="발송 이력" subtitle="경영체에 보낸 안내 메일의 처리 결과를 확인해요.">
-    <DeliveryHistory messages={mails.data || []} companies={companies.data || []} error={mails.error} onRefresh={mails.reload} onOpen={company => router.push('/?c=' + company.id)} />
+    <DeliveryHistory messages={mails.data || []} companies={companies.data || []} error={mails.error} onRefresh={mails.reload} onOpen={company => router.push('/?c=' + company.id + '&t=history')} />
   </AdminShell>;
 }
 

@@ -56,12 +56,12 @@ export default function PeopleView() {
         : view === 'cards' ? (filtered.length ? <div className="people-grid">{filtered.map(person => <PersonCard key={person.id} person={person} session={serviceSession} />)}</div> : <p className="empty">조건에 맞는 사람이 없어요.</p>)
         : <>
           {manager && <form className="dept-add" onSubmit={addDept}><input value={newDept} onChange={e => setNewDept(e.target.value)} placeholder="새 부서 이름" maxLength={60} aria-label="새 부서 이름" /><button className="ghost-button" disabled={!newDept.trim()}><Icon name="plus" size={15} /> 부서 칸 추가</button></form>}
-          <p className="hint">{manager ? '카드를 다른 부서 칸으로 끌어 놓으면 소속이 바뀌어요. 끌기 대신 카드의 “소속 이동”을 써도 돼요.' : '부서별로 모아 본 모습이에요. 소속 변경은 기획실·인사팀과 관리자만 할 수 있어요.'}</p>
+          <p className="hint">{manager ? '카드를 다른 부서 칸으로 끌어 놓으면 소속이 바뀌어요. 끌기 대신 카드의 “소속 이동”을 써도 돼요.' : '부서별로 모아 본 모습이에요. 소속 변경은 관리자와 ‘구성원 정보 관리’ 권한이 있는 사람만 할 수 있어요.'}</p>
           <div className="board">{columns.map(col => <DropZone key={col.name || '__none'} className="board-col" label={`${col.name || '소속 없음'} 칸`} accept={item => item.type === 'person' && manager} onDrop={item => { const person = (people || []).find(p => p.id === item.id); if (person) move(person, col.name); }}>
             <h3>{col.name || '소속 없음'} <span className="count">{col.items.length}</span></h3>
             <div className="board-list">{col.items.map(person => <DragItem key={person.id} payload={{ type: 'person', id: person.id }} disabled={!manager || !canEditPerson(profile, person)} className="board-card" label={`${person.display_name} 카드`}>
               {manager && canEditPerson(profile, person) && <Grip />}
-              <Link href={'/people/' + person.id} className="bc-main"><Avatar person={person} session={serviceSession} size={32} /><span><b>{person.display_name}</b><small>{person.title || roleChip(person)}</small></span></Link>
+              <Link href={'/people/' + person.id} className="bc-main" draggable={false}><Avatar person={person} session={serviceSession} size={32} /><span><b>{person.display_name}</b><small>{person.title || roleChip(person)}</small></span></Link>
               {manager && canEditPerson(profile, person) && <MovePicker label="소속 이동" current={person.department || NONE} disabled={busy} options={[...departments.map(name => ({ value: name, label: name })), { value: NONE, label: '소속 없음' }]} onPick={value => move(person, value === null ? NONE : value)} />}
             </DragItem>)}{!col.items.length && <p className="drop-hint">여기에 놓기</p>}</div>
           </DropZone>)}</div>

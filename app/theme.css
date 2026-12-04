@@ -233,3 +233,9 @@ td small{display:block;color:var(--muted);font-size:12px}td b{color:var(--ink)}
 .company-document-row.draggable{cursor:grab}.company-document-row.dragging{opacity:.5}.company-document-row .grip{margin-right:4px}
 .board,.move-picker,.radio-cell,.tag-input{position:relative}
 .pseudo-strip b{white-space:nowrap}
+.toast{top:auto;left:auto;background:#22302b;box-shadow:0 4px 16px rgba(0,0,0,.2);font-size:13.5px;z-index:130}
+.board-card .move-picker select{height:28px;padding:0 6px;font-size:12px;background:#fafbfb}
+.board-card{gap:6px 8px;padding:8px 10px 8px 8px}
+.board-card .bc-main{min-width:0}
+@media (hover:hover){.board-card .move-picker select{color:var(--faint)}.board-card:hover .move-picker select,.board-card .move-picker select:focus{color:var(--ink)}}
+.table-wrap,.tile,.surface,.modal{position:relative}

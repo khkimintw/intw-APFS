@@ -5,15 +5,15 @@ import { companyDocumentCategoryLabel } from '../modules/companyDocuments';
 
 const TABLE = {
   companies: '경영체', company_admin_private: '경영체 연락처·메모', consultation_sessions: '진단·컨설팅 회차',
-  company_document_links: '자료 링크', ir_events: 'IR 일정', profiles: '계정', 'storage.objects': '자료 파일',
+  company_document_links: '자료 링크', ir_events: 'IR 일정', profiles: '계정·프로필', privacy_settings: '공개 범위', 'storage.objects': '자료 파일',
 };
 const FIELD = {
   business_name: '기업명', status: '단계', assigned_consultant_id: '담당 컨설턴트', report_status: '보고 상태', cooperation_level: '협조도',
   ir_round: 'IR 회차', ir_direct: 'IR 직행', ir_confirmed: 'IR 확정', ir_scheduled_at: 'IR 일시', ir_material_due_at: '자료 마감', ir_rehearsal_at: '리허설',
   business_summary: '사업 요약', theme: '테마', intake_date: '접수일', presentation_date: '발표일정', business_registration_number: '사업자번호', founded_year: '설립연도',
-  category: '자료 구분', title: '제목', url: '링크', note: '메모', needs_review: '분류 확인 필요', basis: '분류 근거',
+  category: '자료 구분', title: '제목·직함', url: '링크', note: '메모', needs_review: '분류 확인 필요', basis: '분류 근거',
   kind: '구분', round_number: '회차', scheduled_on: '일정', scheduled_time: '시간', remote: '비대면', appointment_confirmed: '일정 확정', report_note: '보고 메모', report_file_name: '보고서 파일',
-  role: '역할', user_kind: '유형', approved: '승인', active: '활성', display_name: '이름', company_id: '소속 경영체',
+  role: '역할', user_kind: '유형', approved: '승인', active: '활성', display_name: '이름', company_id: '소속 경영체', department: '소속 부서', phone: '연락처', bio: '소개', expertise: '전문분야', region: '지역', avatar_path: '프로필 사진', can_manage_people: '구성원 정보 관리', level: '공개 범위',
   representative_name: '대표자', representative_phone: '대표 연락처', representative_email: '대표 이메일', contact_name: '담당자', contact_phone: '담당자 연락처', contact_email: '담당자 이메일',
   address: '주소', notes: '특이사항', intween_notes: '인트윈 확인사항', label: '이름', starts_at: '시작', ends_at: '종료', location: '장소', name: '파일 위치',
 };

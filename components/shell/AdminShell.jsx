@@ -47,7 +47,7 @@ export default function AdminShell({ title, subtitle, children, need = 'admin', 
           <Link className="util-link" href="/settings/profile"><Icon name="user" size={16} /><span className="hide-narrow">내 프로필</span></Link>
           <button type="button" className="util-link" onClick={onSignOut}><Icon name="logout" size={16} /><span className="hide-narrow">로그아웃</span></button>
         </div></div>
-        {pseudoMode && <div className="pseudo-strip" role="status"><b>가상 미리보기</b><span>이 브라우저에만 저장되는 연습 화면이에요.</span></div>}
+        {pseudoMode && <div className="pseudo-strip" role="status"><b>가상 미리보기</b><span>이 브라우저에만 저장되는 연습 화면이에요. 메일 발송 테스트만 허용된 테스트 주소로 실제 발송돼요.</span></div>}
       </header>
       <main className="main" id="main-content">
         <div className="page-head"><div><h1>{title}</h1>{subtitle && <p className="sub">{subtitle}</p>}</div>{actions}</div>
