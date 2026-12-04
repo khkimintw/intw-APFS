@@ -1,0 +1,209 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useApp } from '../AppProvider';
+import AdminShell from '../shell/AdminShell';
+import Avatar, { useAvatarUrls } from '../Avatar';
+import Icon from '../Icons';
+import ActivityLog from '../ActivityLog';
+import { DeliveryHistory } from '../OperationsDashboard';
+import usePeople from '../people/usePeople';
+import { apiRequest } from '../../modules/api';
+import { PRIVACY_FIELDS, PRIVACY_LEVELS, DEFAULT_PRIVACY, FIELD_LABELS, canEditRoles, canGrantPeopleManager, roleChip, isAdminRole } from '../../modules/people';
+
+const when = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+function useLoad(loader, deps) {
+  const [data, setData] = useState(null), [error, setError] = useState('');
+  const load = useCallback(async () => { try { setData(await loader()); setError(''); } catch (problem) { setError(problem.message || '불러오지 못했어요.'); setData(current => current ?? null); } }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [load]);
+  return { data, error, reload: load, setData };
+}
+
+/* ───────── 관리 홈 ───────── */
+export function AdminHome() {
+  const { serviceSession, profile } = useApp();
+  const admin = isAdminRole(profile);
+  const accounts = useLoad(() => admin ? apiRequest(serviceSession, '/profiles') : Promise.resolve([]), [serviceSession, admin]);
+  const feedback = useLoad(() => admin ? apiRequest(serviceSession, '/feedback') : Promise.resolve([]), [serviceSession, admin]);
+  const activity = useLoad(() => admin ? apiRequest(serviceSession, '/activity?limit=5') : Promise.resolve({ rows: [] }), [serviceSession, admin]);
+  const pending = (accounts.data || []).filter(p => !p.approved).length, fresh = (feedback.data || []).filter(f => f.status === 'new').length;
+  const links = [
+    ['/admin/accounts', 'shield', '계정 및 권한', '승인·역할·구성원 관리 권한', admin], ['/admin/people', 'users', '사람 관리', '프로필 정보 고치기', true],
+    ['/admin/privacy', 'lock', '개인정보 공개 범위', '연락처 등 누가 볼 수 있는지', admin], ['/admin/activity', 'history', '활동 기록', '변경 내역 보기·되돌리기', admin],
+    ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
+  ].filter(item => item[4]);
+  return <AdminShell title="관리 홈" subtitle="계정, 구성원 정보, 기록을 한곳에서 관리해요." need="people">
+    {admin && <div className="stat-row">
+      <Link className="stat" href="/admin/accounts"><span>승인 대기 계정</span><strong>{accounts.data ? pending : '–'}</strong><small>{pending ? '확인이 필요해요' : '모두 처리했어요'}</small></Link>
+      <Link className="stat" href="/admin/accounts"><span>전체 계정</span><strong>{accounts.data ? accounts.data.length : '–'}</strong><small>승인·활성 상태 확인</small></Link>
+      <Link className="stat" href="/admin/feedback"><span>새 의견</span><strong>{feedback.data ? fresh : '–'}</strong><small>읽지 않은 의견</small></Link>
+    </div>}
+    <div className="grid-2">
+      <section className="tile"><div className="tile-head"><h2>바로가기</h2></div>
+        <ul className="link-list icons">{links.map(([href, icon, label, hint]) => <li key={href}><Link href={href}><Icon name={icon} size={20} /><span>{label}<small>{hint}</small></span><Icon name="chevron" size={15} /></Link></li>)}</ul></section>
+      {admin && <section className="tile"><div className="tile-head"><h2>최근 활동</h2><Link className="text-button" href="/admin/activity">전체 보기</Link></div>
+        {activity.data?.rows?.length ? <ul className="log-list">{activity.data.rows.map(entry => <li key={entry.id}><b>{entry.table_name} {entry.action === 'INSERT' ? '추가' : entry.action === 'DELETE' ? '삭제' : '수정'}</b><time>{when(entry.created_at)}</time></li>)}</ul> : <p className="empty small">{activity.data ? '아직 기록이 없어요.' : '불러오는 중…'}</p>}</section>}
+    </div>
+  </AdminShell>;
+}
+
+/* ───────── 계정 및 권한 ───────── */
+export function AccountsPage() {
+  const { serviceSession, profile, isHost, actualProfile } = useApp();
+  const accounts = useLoad(() => apiRequest(serviceSession, '/profiles'), [serviceSession]);
+  const companies = useLoad(() => apiRequest(serviceSession, '/companies'), [serviceSession]);
+  const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all');
+  useAvatarUrls(serviceSession, accounts.data || []);
+  const viewer = { ...profile, role: isHost ? 'host' : profile.role };
+  async function update(person, patch) {
+    if (busy) return;
+    const name = person.display_name || '이 계정';
+    const roleName = value => ({ host: '소유자', admin: '관리자', user: '사용자' })[value] || value;
+    const risky = 'role' in patch ? `${name}의 역할을 ${roleName(person.role)} → ${roleName(patch.role)}(으)로 바꿀까요?`
+      : patch.approved === false ? `${name}의 승인을 취소할까요? 바로 업무 화면에 접근할 수 없게 됩니다.`
+      : patch.active === false ? `${name} 계정을 중지할까요? 로그인해도 업무를 할 수 없게 됩니다.`
+      : patch.approved === true ? `${name} 계정을 승인할까요?`
+      : patch.can_manage_people === true ? `${name}에게 구성원 정보 관리 권한을 줄까요? 다른 사람의 프로필 정보(역할 제외)를 고칠 수 있게 돼요.`
+      : patch.can_manage_people === false ? `${name}의 구성원 정보 관리 권한을 뺄까요?` : '';
+    if (risky && !window.confirm(risky)) return;
+    setBusy(true); setNote(null);
+    try { await apiRequest(serviceSession, '/profiles/' + person.id, { method: 'PATCH', body: patch }); await accounts.reload(); setNote({ tone: 'ok', text: '저장했습니다.' }); }
+    catch (problem) { setNote({ tone: 'error', text: problem.message }); }
+    finally { setBusy(false); }
+  }
+  const list = (accounts.data || []).filter(p => (filter === 'all' || (filter === 'pending' ? !p.approved : filter === 'admin' ? isAdminRole(p) : p.can_manage_people)) && (!q.trim() || [p.display_name, p.email].some(v => String(v || '').toLowerCase().includes(q.trim().toLowerCase()))));
+  const pending = (accounts.data || []).filter(p => !p.approved).length;
+  return <AdminShell title="계정 및 권한" subtitle="승인과 활성 상태를 확인한 뒤 역할·유형·업무 범위를 정하세요. 로그인 이메일은 누가 어떤 계정인지 확인하는 용도로만 표시해요.">
+    <section className="tile">
+      <div className="filter-row">
+        <label className="search-box"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름이나 이메일로 찾기" aria-label="계정 검색" /></label>
+        <div className="tabs" role="tablist">{[['all', '전체'], ['pending', `승인 대기 ${pending}`], ['admin', '관리자'], ['mgr', '구성원 관리']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+      </div>
+      <p className="alert info">소유자(host) 권한과 “구성원 정보 관리” 권한은 소유자만 줄 수 있어요. 본인과 소유자 계정의 권한 보호는 서버에서도 검사해요.</p>
+      {accounts.error && <p className="alert error" role="alert">{accounts.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
+      <div className="table-wrap"><table className="data-table"><caption className="sr-only">업무 계정별 승인·역할·배정 범위</caption>
+        <thead><tr><th scope="col">계정</th><th scope="col">역할·유형</th><th scope="col">소속 경영체</th><th scope="col">구성원 관리</th><th scope="col">승인·활성</th></tr></thead>
+        <tbody>{list.map((person, index) => { const protectedAccount = !canEditRoles(viewer, person); return <tr key={person.id}>
+          <td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b>{person.display_name || `업무 계정 ${index + 1}`}{person.id === actualProfile.id && <em className="me-tag">나</em>}</b>{person.email && <small className="account-email">{person.email}</small>}<small>{person.user_kind === 'consultant' ? '컨설턴트' : '경영체'} · {person.approved ? (person.active ? '사용 중' : '중지됨') : '승인 대기'}</small></div></div></td>
+          <td><div className="stack"><select aria-label={`${person.display_name} 역할`} value={person.role} disabled={protectedAccount || busy} onChange={e => update(person, { role: e.target.value })}>{isHost && <option value="host">소유자(host)</option>}<option value="admin">관리자</option><option value="user">사용자</option>{!isHost && person.role === 'host' && <option value="host">소유자(host)</option>}</select>
+            <select aria-label={`${person.display_name} 유형`} value={person.user_kind || 'client'} disabled={protectedAccount || busy} onChange={e => update(person, { user_kind: e.target.value })}><option value="consultant">컨설턴트</option><option value="client">경영체</option></select></div></td>
+          <td><select aria-label={`${person.display_name} 경영체`} value={person.company_id || ''} disabled={protectedAccount || busy} onChange={e => update(person, { company_id: e.target.value || null })}><option value="">미배정</option>{(companies.data || []).map(company => <option key={company.id} value={company.id}>{company.business_name}</option>)}</select></td>
+          <td>{isAdminRole(person) ? <span className="muted">관리자 권한 포함</span> : <button className={`toggle ${person.can_manage_people ? 'on' : ''}`} disabled={!canGrantPeopleManager(viewer) || busy} aria-pressed={!!person.can_manage_people} onClick={() => update(person, { can_manage_people: !person.can_manage_people })} title={canGrantPeopleManager(viewer) ? '' : '소유자만 바꿀 수 있어요.'}>{person.can_manage_people ? '권한 있음' : '없음'}</button>}</td>
+          <td><div className="stack row"><button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button><button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button></div></td>
+        </tr>; })}</tbody></table>
+        {accounts.data && !list.length && <p className="empty">조건에 맞는 계정이 없어요.</p>}</div>
+    </section>
+  </AdminShell>;
+}
+
+/* ───────── 사람 관리 ───────── */
+export function AdminPeoplePage() {
+  const { serviceSession } = useApp();
+  const { people, error } = usePeople(serviceSession);
+  const [q, setQ] = useState('');
+  useAvatarUrls(serviceSession, people || []);
+  const list = (people || []).filter(p => !q.trim() || [p.display_name, p.title, p.department, p.region].some(v => String(v || '').toLowerCase().includes(q.trim().toLowerCase())));
+  return <AdminShell title="사람 관리" subtitle="구성원의 직함·소속·연락처 같은 프로필 정보를 고쳐요. 역할과 승인은 ‘계정 및 권한’에서 바꿔요." need="people">
+    <section className="tile">
+      <div className="filter-row"><label className="search-box"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름, 직함, 소속으로 찾기" aria-label="구성원 검색" /></label><Link className="ghost-button" href="/people">부서별 보드에서 옮기기</Link></div>
+      {error && <p className="alert error" role="alert">{error}</p>}
+      <div className="table-wrap"><table className="data-table"><thead><tr><th scope="col">이름</th><th scope="col">직함</th><th scope="col">소속</th><th scope="col">연락처</th><th scope="col">지역</th><th scope="col"><span className="sr-only">수정</span></th></tr></thead>
+        <tbody>{list.map(person => <tr key={person.id}><td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b>{person.display_name}</b><small>{roleChip(person)}{person.can_manage_people ? ' · 구성원 관리' : ''}</small></div></div></td>
+          <td>{person.title || '—'}</td><td>{person.department || '—'}</td><td>{(person.masked || []).includes('phone') ? <span className="lock"><Icon name="lock" size={13} /> 비공개</span> : person.phone || '—'}</td><td>{(person.masked || []).includes('region') ? <span className="lock"><Icon name="lock" size={13} /> 비공개</span> : person.region || '—'}</td>
+          <td><Link className="ghost-button small" href={'/people/' + person.id}>보기·수정</Link></td></tr>)}</tbody></table>
+        {people && !list.length && <p className="empty">조건에 맞는 구성원이 없어요.</p>}</div>
+    </section>
+  </AdminShell>;
+}
+
+/* ───────── 개인정보 공개 범위 ───────── */
+export function PrivacyPage() {
+  const { serviceSession } = useApp();
+  const settings = useLoad(() => apiRequest(serviceSession, '/privacy-settings'), [serviceSession]);
+  const [draft, setDraft] = useState(null), [busy, setBusy] = useState(false), [note, setNote] = useState(null);
+  useEffect(() => { if (settings.data) setDraft({ ...DEFAULT_PRIVACY, ...settings.data }); }, [settings.data]);
+  const changed = draft && PRIVACY_FIELDS.filter(field => draft[field] !== ({ ...DEFAULT_PRIVACY, ...settings.data })[field]);
+  async function save() {
+    if (!changed?.length || busy) return;
+    if (!window.confirm(`${changed.map(f => FIELD_LABELS[f]).join(', ')}의 공개 범위를 바꿀까요? 바로 모든 구성원 화면에 적용돼요.`)) return;
+    setBusy(true); setNote(null);
+    try { await apiRequest(serviceSession, '/privacy-settings', { method: 'PATCH', body: Object.fromEntries(changed.map(f => [f, draft[f]])) }); await settings.reload(); setNote({ tone: 'ok', text: '공개 범위를 저장했어요.' }); }
+    catch (problem) { setNote({ tone: 'error', text: problem.message }); }
+    finally { setBusy(false); }
+  }
+  return <AdminShell title="개인정보 공개 범위" subtitle="구성원 화면에서 각 정보를 누가 볼 수 있는지 정해요. 본인과 관리자는 항상 볼 수 있어요.">
+    <section className="tile">
+      {settings.error && <p className="alert error" role="alert">{settings.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
+      {draft && <div className="table-wrap"><table className="data-table matrix"><caption className="sr-only">정보별 공개 범위</caption><thead><tr><th scope="col">정보</th>{PRIVACY_LEVELS.map(([value, label]) => <th scope="col" key={value}>{label}</th>)}</tr></thead>
+        <tbody>{PRIVACY_FIELDS.map(field => <tr key={field}><th scope="row">{FIELD_LABELS[field]}</th>{PRIVACY_LEVELS.map(([value, label]) => <td key={value}><label className="radio-cell"><input type="radio" name={'privacy-' + field} checked={draft[field] === value} onChange={() => { setDraft({ ...draft, [field]: value }); setNote(null); }} aria-label={`${FIELD_LABELS[field]} — ${label}`} /><span aria-hidden="true" /></label></td>)}</tr>)}</tbody></table></div>}
+      <div className="form-actions"><span className="hint">“관리자·구성원 관리자”는 소유자·관리자와 구성원 정보 관리 권한이 있는 사람이에요.</span><button type="button" className="ghost-button" disabled={!changed?.length || busy} onClick={() => setDraft({ ...DEFAULT_PRIVACY, ...settings.data })}>되돌리기</button><button type="button" className="primary" disabled={!changed?.length || busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button></div>
+    </section>
+  </AdminShell>;
+}
+
+/* ───────── 활동 기록 ───────── */
+export function ActivityPage() {
+  const { serviceSession, isHost } = useApp();
+  const accounts = useLoad(() => apiRequest(serviceSession, '/profiles'), [serviceSession]);
+  const companies = useLoad(() => apiRequest(serviceSession, '/companies'), [serviceSession]);
+  return <AdminShell title="활동 기록" subtitle="사용자들의 변경·삭제 내역을 보고 필요하면 되돌려요.">
+    <ActivityLog session={serviceSession} people={accounts.data || []} companies={companies.data || []} host={isHost} />
+  </AdminShell>;
+}
+
+/* ───────── 발송 이력 ───────── */
+export function DeliveryPage() {
+  const { serviceSession } = useApp();
+  const router = useRouter();
+  const mails = useLoad(() => apiRequest(serviceSession, '/delivery-history'), [serviceSession]);
+  const companies = useLoad(() => apiRequest(serviceSession, '/companies'), [serviceSession]);
+  return <AdminShell title="발송 이력" subtitle="경영체에 보낸 안내 메일의 처리 결과를 확인해요.">
+    <DeliveryHistory messages={mails.data || []} companies={companies.data || []} error={mails.error} onRefresh={mails.reload} onOpen={company => router.push('/?c=' + company.id)} />
+  </AdminShell>;
+}
+
+/* ───────── 데이터 관리 ───────── */
+export function DataPage() {
+  const { serviceSession } = useApp();
+  const history = useLoad(() => apiRequest(serviceSession, '/companies/import-history'), [serviceSession]);
+  const [note, setNote] = useState(null), [busy, setBusy] = useState(false);
+  async function undo(item) {
+    if (!window.confirm(`${item.source_filename || '이 업로드'}에서 추가된 ${item.inserted_count}개 경영체를 되돌릴까요? 수정했거나 회차가 연결된 데이터는 안전을 위해 취소되지 않습니다.`)) return;
+    setBusy(true); setNote(null);
+    try { await apiRequest(serviceSession, '/companies/import-undo', { method: 'POST', body: { batch_id: item.id } }); await history.reload(); setNote({ tone: 'ok', text: '업로드를 취소했어요.' }); }
+    catch (problem) { setNote({ tone: 'error', text: problem.message }); }
+    finally { setBusy(false); }
+  }
+  return <AdminShell title="데이터 관리" subtitle="주간 엑셀 업로드 이력을 보고, 잘못 올린 파일은 취소해요." actions={<Link className="primary" href="/?s=import">엑셀 올리러 가기</Link>}>
+    <section className="tile">
+      {history.error && <p className="alert error" role="alert">{history.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
+      <div className="table-wrap"><table className="data-table"><caption className="sr-only">엑셀 업로드 이력과 취소</caption><thead><tr><th scope="col">파일</th><th scope="col">올린 사람·시각</th><th scope="col">결과</th><th scope="col">작업</th></tr></thead>
+        <tbody>{(history.data || []).map(item => <tr key={item.id}><td>{item.source_filename || '파일명 없음'}</td><td><b>{item.uploaded_by}</b><small><time dateTime={item.created_at}>{when(item.created_at)}</time></small></td><td>받음 {item.received_count ?? '—'} · 등록 {item.inserted_count} · 중복 {item.duplicate_count} · 오류 {item.invalid_count}</td>
+          <td>{item.undone_at ? <span className="pill">취소됨</span> : item.inserted_count > 0 ? <button type="button" className="ghost-button danger small" disabled={busy} onClick={() => undo(item)}>업로드 취소</button> : <span className="muted">등록 없음</span>}</td></tr>)}</tbody></table>
+        {history.data && !history.data.length && <p className="empty">업로드 이력이 없어요.</p>}</div>
+    </section>
+  </AdminShell>;
+}
+
+/* ───────── 받은 의견 ───────── */
+const KIND = { bug: '불편·오류', idea: '아이디어', question: '질문', praise: '좋았어요' };
+const STATUS = { new: '새 의견', read: '확인함', done: '처리 완료' };
+export function FeedbackPage() {
+  const { serviceSession } = useApp();
+  const feedback = useLoad(() => apiRequest(serviceSession, '/feedback'), [serviceSession]);
+  const { people } = usePeople(serviceSession);
+  const names = useMemo(() => Object.fromEntries((people || []).map(p => [p.id, p.display_name])), [people]);
+  const [filter, setFilter] = useState('all');
+  async function mark(item, status) { try { await apiRequest(serviceSession, '/feedback/' + item.id, { method: 'PATCH', body: { status } }); await feedback.reload(); } catch { /* 다시 시도하면 돼요 */ } }
+  const rows = (feedback.data || []).filter(item => filter === 'all' || item.status === filter);
+  return <AdminShell title="받은 의견" subtitle="‘의견 보내기’로 들어온 의견이에요.">
+    <section className="tile">
+      <div className="tabs" role="tablist">{[['all', '전체'], ['new', '새 의견'], ['read', '확인함'], ['done', '처리 완료']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+      {feedback.error && <p className="alert error" role="alert">{feedback.error}</p>}
+      <ul className="feedback-list">{rows.map(item => <li key={item.id}><div className="fl-head"><span className={`chip chip-${item.kind}`}>{KIND[item.kind] || item.kind}</span><b>{names[item.user_id] || '구성원'}</b><time>{when(item.created_at)}</time><span className={`pill ${item.status === 'done' ? 'green' : item.status === 'new' ? 'amber' : ''}`}>{STATUS[item.status]}</span></div>
+        <p>{item.message}</p><div className="fl-foot">{item.page && <small>{item.page}</small>}<span className="spacer" />{item.status !== 'read' && item.status !== 'done' && <button type="button" className="text-button" onClick={() => mark(item, 'read')}>확인함으로</button>}{item.status !== 'done' && <button type="button" className="text-button" onClick={() => mark(item, 'done')}>처리 완료</button>}{item.status === 'done' && <button type="button" className="text-button" onClick={() => mark(item, 'new')}>다시 열기</button>}</div></li>)}</ul>
+      {feedback.data && !rows.length && <p className="empty">받은 의견이 없어요.</p>}
+    </section>
+  </AdminShell>;
+}

@@ -1,2 +1,3 @@
-import AuthApp from '../components/AuthApp';
-export default function Page() { return <AuthApp />; }
+'use client';
+import Workspace from '../components/Workspace';
+export default function Page() { return <Workspace />; }

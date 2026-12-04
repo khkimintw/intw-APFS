@@ -1,14 +1,17 @@
 const KEY='apfs-pseudo-v1';
 import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed';
+import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople';
 const makeSeed=makePseudoSeed;
-function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
+function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
 export function pseudoRequest(session,path,options={}){
  if(typeof window==='undefined')throw Error('시뮬레이션은 브라우저에서만 사용할 수 있습니다.');
  if(options.signal?.aborted)throw new DOMException('Aborted','AbortError');
  const d=read(),method=options.method||'GET',admin=session.pseudoMode==='admin',own=c=>c?.assigned_consultant_id==='p-user',body=options.body||{};
  let out;const cp=path.match(/^\/companies\/([^/?]+)(?:\/(sessions|emails))?/);
- if(path==='/me')out={id:admin?'p-admin':'p-user',role:admin?'admin':'user',user_kind:admin?'client':'consultant',display_name:admin?'가상 관리자':'가상 컨설턴트',approved:true,active:true};
+ const handled=handlePseudoPeople(d,session,path,method,body);
+ const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;
+ if(handled){out=handled.out;if(handled.changed)localStorage.setItem(KEY,JSON.stringify(d))}
  else if(path==='/companies'&&method==='GET')out=d.companies.filter(c=>admin||own(c));
  else if(path==='/delivery-history'&&method==='GET')out=admin?[...d.emails].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))):[];
  else if(path==='/pseudo-ai-runs'&&method==='GET'){let changed=false;for(const run of d.aiRuns||[]){if(run.simulated&&['queued','running'].includes(run.status)&&Date.now()>=Date.parse(run.started_at)+run.simulate_ms){run.status='completed';run.finished_at=new Date(Date.parse(run.started_at)+run.simulate_ms).toISOString();changed=true;}else if(run.simulated&&run.status==='queued'&&Date.now()>=Date.parse(run.started_at)+2500){run.status='running';changed=true;}}if(changed)localStorage.setItem(KEY,JSON.stringify(d));out=(d.aiRuns||[]).filter(run=>admin||own(d.companies.find(c=>c.id===run.company_id)));}
@@ -35,7 +38,7 @@ export function pseudoRequest(session,path,options={}){
  else if(/^\/sessions\/[^/]+\/report$/.test(path)&&method==='POST'){const item=d.sessions.find(x=>x.id===path.split('/')[2]);if(d.companies.find(c=>c.id===item?.company_id)?.status==='포기')throw Error('포기 처리된 기업에는 보고서를 추가할 수 없습니다.');if(!item||!body.name)throw Error('가상 보고서 파일을 찾을 수 없습니다.');item.report_file_name=body.name;item.report_file_size=body.file_size;item.report_file_uploaded_at=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(d));out={name:item.report_file_name,size:item.report_file_size,uploaded_at:item.report_file_uploaded_at}}
  else if(path.startsWith('/sessions/')&&method==='PATCH'){const session=d.sessions.find(s=>s.id===path.split('/')[2]);if(d.companies.find(c=>c.id===session?.company_id)?.status==='포기')throw Error('포기 처리된 기업의 회차는 수정할 수 없습니다.');const i=d.sessions.findIndex(s=>s.id===path.split('/')[2]);if(i<0)throw Error('회차를 찾을 수 없습니다.');d.sessions[i]={...d.sessions[i],...body};out=d.sessions[i];localStorage.setItem(KEY,JSON.stringify(d))}
  else if(path.startsWith('/sessions/')&&method==='DELETE'){if(!admin)throw Error('Pseudo User는 삭제 권한이 없습니다.');d.sessions=d.sessions.filter(s=>s.id!==path.split('/')[2]);localStorage.setItem(KEY,JSON.stringify(d));out={deleted:true}}
- else if(path.startsWith('/profiles/')&&method==='PATCH'){if(!admin)throw Error('가상 관리자만 계정 설정을 바꿀 수 있습니다.');const p=d.profiles.find(x=>x.id===path.split('/')[2]);if(!p)throw Error('가상 계정을 찾을 수 없습니다.');Object.assign(p,body);localStorage.setItem(KEY,JSON.stringify(d));out=p}
+ else if(path.startsWith('/profiles/')&&method==='PATCH'){if(!admin)throw Error('가상 관리자만 계정 설정을 바꿀 수 있습니다.');const p=d.profiles.find(x=>x.id===path.split('/')[2]);if(!p)throw Error('가상 계정을 찾을 수 없습니다.');const before={...p};Object.assign(p,body);logActivity(d,session,{table_name:'profiles',row_id:p.id,action:'UPDATE',old_row:before,new_row:{...p},changed_keys:diffKeys(before,p)});localStorage.setItem(KEY,JSON.stringify(d));out=p}
  else if(path.startsWith('/ir-events')){
   if(!admin)throw Error('가상 관리자만 IR 일정을 관리할 수 있습니다.');
   if(!Array.isArray(d.irEvents))d.irEvents=[];
@@ -47,6 +50,7 @@ export function pseudoRequest(session,path,options={}){
   if(method!=='GET')localStorage.setItem(KEY,JSON.stringify(d));
  }
  else out=[];
+ if(snap){let n=0;for(const [key,table] of [['companies','companies'],['sessions','consultation_sessions']]){const now=Object.fromEntries(d[key].map(c=>[c.id,c]));for(const id of Object.keys(now)){const row=now[id];const before=snap[key][id]?JSON.parse(snap[key][id]):null;if(!before){logActivity(d,session,{table_name:table,row_id:id,company_id:key==='companies'?id:row.company_id,action:'INSERT',old_row:null,new_row:row});n++}else if(JSON.stringify(row)!==snap[key][id]){logActivity(d,session,{table_name:table,row_id:id,company_id:key==='companies'?id:row.company_id,action:'UPDATE',old_row:before,new_row:row,changed_keys:diffKeys(before,row)});n++}}for(const id of Object.keys(snap[key]))if(!now[id]){const before=JSON.parse(snap[key][id]);logActivity(d,session,{table_name:table,row_id:id,company_id:key==='companies'?id:before.company_id,action:'DELETE',old_row:before,new_row:null});n++}}if(n)localStorage.setItem(KEY,JSON.stringify(d))}
  return options.includeMeta?{data:out,capabilities:{audit:true}}:out
 }
 export function resetPseudoData(){localStorage.removeItem(KEY)}

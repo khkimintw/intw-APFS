@@ -2,7 +2,7 @@
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
 import { ASSESSMENT_RUBRIC } from './assessmentWeights';
 
-export const PSEUDO_SEED_VERSION = 6;
+export const PSEUDO_SEED_VERSION = 7;
 const DAY = 86400000;
 const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
@@ -99,11 +99,9 @@ export function makePseudoSeed() {
   ];
   return {
     seedVersion: PSEUDO_SEED_VERSION, companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
-    profiles: [
-      { id: 'p-admin', role: 'admin', user_kind: 'client', display_name: '가상 관리자', approved: true, active: true },
-      { id: 'p-user', role: 'user', user_kind: 'consultant', display_name: '가상 컨설턴트', approved: true, active: true },
-      { id: 'p-other', role: 'user', user_kind: 'consultant', display_name: '다른 가상 담당자', approved: true, active: true },
-    ],
+    profiles: pseudoProfiles(),
+    privacy: { phone: 'managers', email: 'managers', region: 'members', bio: 'members', expertise: 'members' },
+    feedback: [], avatars: {}, activity: [],
   };
 }
 
@@ -204,4 +202,26 @@ ${company.business_summary || company.theme || ''}
 - 최근 결산 매출 11.4억 원, 영업이익 0.9억 원
 - 부채비율 140%
 `;
+}
+
+// 사람 디렉터리·프로필·관리자 화면 체험용 가상 구성원. 이름·연락처는 모두 가상 값이다.
+function pseudoProfiles() {
+  const P = (id, role, user_kind, display_name, extra) => ({
+    id, role, user_kind, display_name, approved: true, active: true, company_id: null, can_manage_people: false,
+    title: null, department: null, phone: null, email: id.replace(/^p-/, '') + '@example.invalid', bio: null, expertise: [], region: null, avatar_path: null,
+    created_at: new Date(Date.now() - 90 * DAY).toISOString(), ...extra,
+  });
+  return [
+    P('p-owner', 'host', 'client', '가상 소유자', { title: '대표', department: '운영팀', phone: '010-0000-1000', region: '서울', bio: '사업 전체 운영과 계정 권한을 맡고 있어요.', expertise: ['사업 총괄', '정책 대응'] }),
+    P('p-admin', 'admin', 'client', '가상 관리자', { title: '운영 매니저', department: '운영팀', phone: '010-0000-1001', region: '서울', bio: '배정·보고·정산 운영을 담당해요.', expertise: ['운영', '정산'] }),
+    P('p-planner', 'user', 'client', '가상 기획실', { title: '기획실장', department: '기획실', phone: '010-0000-1002', region: '서울', can_manage_people: true, bio: '구성원 정보와 조직을 관리해요.', expertise: ['조직 관리', '기획'] }),
+    P('p-hr', 'user', 'client', '가상 인사팀', { title: '인사 담당', department: '인사팀', phone: '010-0000-1003', region: '서울', can_manage_people: true, expertise: ['인사'] }),
+    P('p-user', 'user', 'consultant', '가상 컨설턴트', { title: '수석 컨설턴트', department: '컨설팅 1팀', phone: '010-0000-2001', region: '충청', bio: '스마트팜·농식품 가공 경영체의 진단과 IR 준비를 도와요.', expertise: ['스마트농업', '농식품 가공', 'IR 코칭'] }),
+    P('p-other', 'user', 'consultant', '다른 가상 담당자', { title: '컨설턴트', department: '컨설팅 2팀', phone: '010-0000-2002', region: '호남', bio: '수산·특용작물 경영체를 맡고 있어요.', expertise: ['수산 가공', '특용작물'] }),
+    P('p-c3', 'user', 'consultant', '가상 컨설턴트 하늘', { title: '컨설턴트', department: '컨설팅 1팀', phone: '010-0000-2003', region: '영남', expertise: ['축산', '유통'] }),
+    P('p-c4', 'user', 'consultant', '가상 컨설턴트 바람', { title: '선임 컨설턴트', department: '컨설팅 2팀', phone: '010-0000-2004', region: '수도권', expertise: ['농업 로봇', '투자 유치'] }),
+    P('p-c5', 'user', 'consultant', '가상 컨설턴트 들', { title: '컨설턴트', department: '컨설팅 2팀', region: '강원·제주', expertise: ['유기농'] }),
+    P('p-client1', 'user', 'client', '푸른들스마트팜 담당자', { title: '대표', department: '경영체', company_id: 'p-company-u3', phone: '010-0000-3001', region: '충남' }),
+    P('p-client2', 'user', 'client', '해담버섯농원 담당자', { title: '팀장', department: '경영체', company_id: 'p-company-u4', phone: '010-0000-3002', region: '충북' }),
+  ];
 }

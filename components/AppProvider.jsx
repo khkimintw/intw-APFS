@@ -1,11 +1,17 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SUPABASE_URL, SUPABASE_KEY } from '../lib/public-config';
 import { supabase } from '../lib/supabase';
 import { apiRequest } from '../modules/api';
-import Workspace from './Workspace';
+import { pseudoRequest } from '../modules/pseudoApi';
+import Footer from './shell/Footer';
 
-export default function AuthApp() {
+const AppContext = createContext(null);
+export const useApp = () => useContext(AppContext);
+const PREVIEW_ALLOWED = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_OFFLINE_PREVIEW === 'true';
+const PSEUDO_MODES = ['admin', 'user', 'manager'];
+
+export default function AppProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [capabilities, setCapabilities] = useState({ departureBase: false, audit: true });
@@ -13,6 +19,8 @@ export default function AuthApp() {
   const [mode, setMode] = useState('login');
   const [message, setMessage] = useState('');
   const [form, setForm] = useState({ email: '', password: '', name: '' });
+  const [pseudoTick, setPseudoTick] = useState(0);
+  const [previewOnly, setPreviewOnly] = useState(false);
   const requestSequence = useRef(0);
   const sessionRef = useRef(null);
   const googleAppEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true';
@@ -108,17 +116,46 @@ export default function AuthApp() {
     finally { setBusy(false); }
   }
   const signOut = async () => { if (supabase) await supabase.auth.signOut(); sessionRef.current = null; setSession(null); setProfile(null); setMessage(''); };
-  if (!supabase) return <AuthCard title="연결 설정이 필요합니다"><p>이 배포의 Supabase URL과 publishable key가 아직 설정되지 않았습니다. 관리자가 프로젝트 전용 공개 연결값을 설정해야 로그인할 수 있습니다.</p></AuthCard>;
+  const pseudoStorageKey = profile?.id ? `apfs-pseudo-mode-${profile.id}` : (previewOnly ? 'apfs-pseudo-mode-preview' : null);
+  const [pseudoChoice, setPseudoChoice] = useState({ key: null, value: null });
+  const storedMode = useMemo(() => {
+    if (!pseudoStorageKey) return null;
+    try { const saved = sessionStorage.getItem(pseudoStorageKey); return PSEUDO_MODES.includes(saved) ? saved : (previewOnly ? 'admin' : null); }
+    catch { return previewOnly ? 'admin' : null; }
+  }, [pseudoStorageKey, previewOnly]);
+  const pseudoMode = pseudoChoice.key === pseudoStorageKey ? pseudoChoice.value : storedMode;
+  const setPseudoMode = useCallback(next => {
+    setPseudoChoice({ key: pseudoStorageKey, value: next });
+    try { if (next) sessionStorage.setItem(pseudoStorageKey, next); else sessionStorage.removeItem(pseudoStorageKey); } catch { /* storage may be blocked */ }
+    if (previewOnly && !next) setPreviewOnly(false);
+  }, [pseudoStorageKey, previewOnly]);
+  const pseudoSelf = useMemo(() => {
+    if (!pseudoMode) return null;
+    try { return pseudoRequest({ pseudoMode }, '/me'); } catch { return null; }
+  }, [pseudoMode, pseudoTick]);
+  const baseProfile = previewOnly ? { id: 'preview', role: 'host', user_kind: 'client', display_name: '미리보기', approved: true, active: true } : profile;
+  const effectiveProfile = pseudoMode && pseudoSelf ? { ...baseProfile, ...pseudoSelf } : baseProfile;
+  const serviceSession = useMemo(() => (pseudoMode ? { ...(session || { user: { id: 'preview-user', email: 'preview@local' } }), pseudoMode } : session), [session, pseudoMode, previewOnly]);
+  const ready = previewOnly ? !!pseudoMode : !!(session && profile?.active && profile?.approved);
+  const ctx = useMemo(() => ({
+    session: session || { user: { id: 'preview-user', email: 'preview@local' } }, serviceSession, profile: effectiveProfile, actualProfile: baseProfile, pseudoMode, setPseudoMode,
+    isHost: pseudoMode ? pseudoMode === 'admin' : baseProfile?.role === 'host', previewOnly,
+    onProfile: next => { if (pseudoMode) setPseudoTick(n => n + 1); else setProfile(next); },
+    refreshPseudoProfile: () => setPseudoTick(n => n + 1),
+    onSignOut: previewOnly ? (() => { setPseudoMode(null); }) : (() => signOut()), capabilities,
+  }), [session, serviceSession, effectiveProfile, baseProfile, pseudoMode, setPseudoMode, previewOnly, capabilities]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (ready) return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>;
+  if (!supabase) return <AuthCard title="연결 설정이 필요합니다"><p>이 배포의 Supabase URL과 publishable key가 아직 설정되지 않았습니다. 관리자가 프로젝트 전용 공개 연결값을 설정해야 로그인할 수 있습니다.</p>{PREVIEW_ALLOWED && <button type="button" className="primary" onClick={() => setPreviewOnly(true)}>가상 화면 둘러보기</button>}</AuthCard>;
   if (busy) return <AuthCard title="연결 상태 확인 중"><p role="status">잠시 기다려 주세요.</p></AuthCard>;
-  if (session && profile?.active && profile?.approved) return <Workspace session={session} profile={profile} onProfile={setProfile} onSignOut={signOut} capabilities={capabilities} />;
   if (session && !profile) return <AuthCard title="계정 권한 확인이 필요합니다"><p role="alert">{message || '프로필을 확인하지 못했습니다. 관리자에게 계정 설정 확인을 요청해 주세요.'}</p><button onClick={() => loadProfile(session)}>다시 확인</button><button onClick={signOut}>로그아웃</button></AuthCard>;
   if (session && profile && !profile.active) return <AuthCard title="사용 중지된 계정입니다"><p>관리자에게 계정 활성화를 요청해 주세요.</p><button onClick={signOut}>로그아웃</button></AuthCard>;
   if (session && profile && !profile.approved) return <AuthCard title="가입 승인 대기 중입니다"><p>관리자가 계정을 승인하고 업무 역할과 배정 범위를 지정하면 업무 화면을 이용할 수 있습니다.</p>{message && <p role="status">{message}</p>}<button onClick={() => loadProfile(session)}>승인 상태 새로고침</button><button onClick={signOut}>로그아웃</button></AuthCard>;
-  return <main className="auth-screen"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><span className="eyebrow">농업정책보험금융원 × 인트윈</span><h1>투자 전 지원사업 운영관리</h1><p className="muted">사업 운영 현황과 컨설팅 기록을 한곳에서 관리합니다.</p>
+  return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><span className="eyebrow">농업정책보험금융원 × 인트윈</span><h1>투자 전 지원사업 운영관리</h1><p className="muted">사업 운영 현황과 컨설팅 기록을 한곳에서 관리합니다.</p>
     <div className="auth-tabs"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); }}>로그인</button><button className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setMessage(''); }}>계정 만들기</button></div>
     <form onSubmit={submit} className="auth-form">{mode === 'signup' && <label>업무 표시명 (실명 대신 별칭)<input required maxLength={60} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} autoComplete="off" /></label>}<label>로그인 이메일<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="email" /></label><label>비밀번호<input type="password" required minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><button className="primary full" disabled={busy}>{mode === 'login' ? '로그인' : '가입 신청'}</button></form>
     <div className="auth-divider"><span>또는</span></div><button type="button" className="google-button" onClick={googleSignIn} disabled={!googleEnabled || busy}><strong>G</strong> {googleEnabled ? 'Google로 계속하기' : 'Google 로그인 · 준비 대기'}</button>
     <p className="fine-print" role="status">Google 앱 사용 설정: {googleAppEnabled ? '켜짐' : '꺼짐'}. Supabase Google 공급자: {({ checking: '확인 중', enabled: '활성', disabled: '비활성', unavailable: '확인 실패' })[googleProvider]}. 두 설정이 모두 활성일 때 로그인할 수 있습니다.{!googleEnabled && ' 이메일 로그인을 이용해 주세요.'}</p>
-    {message && <p className="form-message" role="status">{message}</p>}<p className="fine-print">로그인 이메일은 인증에만 사용합니다. 업무 화면에는 개인 연락처·주소·개인이메일을 표시하지 않습니다. 신규 계정은 관리자 승인 전 자료에 접근할 수 없습니다.</p></section></main>;
+    {PREVIEW_ALLOWED && <button type="button" className="ghost-button full" onClick={() => { try { sessionStorage.setItem('apfs-pseudo-mode-preview', 'admin'); } catch {} setPreviewOnly(true); }}>로그인 없이 가상 화면 둘러보기</button>}
+    {message && <p className="form-message" role="status">{message}</p>}<p className="fine-print">로그인 이메일은 인증에만 사용합니다. 업무 화면에는 개인 연락처·주소·개인이메일을 표시하지 않습니다. 신규 계정은 관리자 승인 전 자료에 접근할 수 없습니다.</p></section></main><Footer /></div>;
 }
-function AuthCard({ title, children }) { return <main className="auth-screen"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><h1>{title}</h1>{children}</section></main>; }
+function AuthCard({ title, children }) { return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><h1>{title}</h1>{children}</section></main><Footer /></div>; }

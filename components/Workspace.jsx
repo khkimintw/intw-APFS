@@ -2,11 +2,13 @@
 import { AnalysisBatch, AssignmentBatch } from './CompanyBatchActions';
 import { readAnalysisRuns } from '../modules/api';
 import { AIRunTracker, AIRunInline, isActiveRun, estimateMs } from './AIProgress';
-import { OperationsDashboard, DeliveryHistory } from './OperationsDashboard';
+import { OperationsDashboard } from './OperationsDashboard';
 import IRCalendarView,{IRScheduleDialog} from './IRCalendarView';
 import { hasIR,inputInSeoul,timestampFromSeoul,KIND_FIELD } from '../modules/irCalendar';
-import ProfileSettings from './ProfileSettings';
-import ActivityLog from './ActivityLog';
+import { useApp } from './AppProvider';
+import MemberShell from './shell/MemberShell';
+import { LEGACY_REDIRECT } from './shell/nav';
+import { useRouter } from 'next/navigation';
 import CompanyDetailOverview, { receivedSummary, useReceivedDocuments } from './CompanyDetailOverview';
 import InvestorReview from './InvestorReview';
 import CompanyQuickPreview from './CompanyQuickPreview';
@@ -21,7 +23,6 @@ import { filterCompanies, intakeLabel, intakeOptions } from '../modules/companyF
 import ImportPanel from './ImportPanel';
 import CompanyDocuments from './CompanyDocuments';
 import CompanyAIAnalysis from './CompanyAIAnalysis';
-import NotificationBell from './NotificationBell';
 import { AssignmentView, ASSIGN_NOTICE_SUBJECT, ReportsView, SettlementView, REPORT_TEMPLATES } from './WorkViews';
 import { buildCompanyXlsx, downloadBlob, resolveRange } from '../modules/exportXlsx';
 import { canEditSessions, companyReportLabel, isAdmin, REPORT_STATUSES, sessionError, sessionLabel } from '../modules/workflow';
@@ -48,24 +49,18 @@ function companyNote(company, field) {
 }
 
 
-export default function Workspace({ session, profile: actualProfile, onSignOut, onProfile, capabilities = {} }) {
-  const pseudoStorageKey = `apfs-pseudo-mode-${actualProfile.id}`;
-  const [pseudoMode, setPseudoMode] = useState(() => {
-    try { const saved = sessionStorage.getItem(pseudoStorageKey); return saved === 'admin' || saved === 'user' ? saved : null; }
-    catch { return null; }
-  });
-  useEffect(() => {
-    try { if (pseudoMode) sessionStorage.setItem(pseudoStorageKey, pseudoMode); else sessionStorage.removeItem(pseudoStorageKey); }
-    catch { /* private browsing storage may be unavailable */ }
-  }, [pseudoStorageKey, pseudoMode]);
-  const profile = pseudoMode ? { ...actualProfile, id: pseudoMode === 'admin' ? 'p-admin' : 'p-user', role: pseudoMode, user_kind: 'consultant', display_name: pseudoMode === 'admin' ? '가상 관리자' : '가상 컨설턴트' } : actualProfile;
-  const serviceSession = useMemo(() => pseudoMode ? { ...session, pseudoMode } : session, [session, pseudoMode]);
-  const admin = isAdmin(profile), host = actualProfile.role === 'host';
+const SECTION_IDS = ['overview', 'import', 'companies', 'assign', 'review', 'reports', 'settlement', 'ir', 'detail'];
+export default function Workspace() {
+  const { session, serviceSession, profile, actualProfile, pseudoMode, setPseudoMode, onSignOut, onProfile, capabilities = {}, isHost } = useApp();
+  const router = useRouter();
+  const admin = isAdmin(profile), host = isHost;
   const canAddCompany = admin || (profile.role === 'user' && profile.user_kind === 'consultant');
   const [uiSeed] = useState(() => { try { return typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem(`apfs-ui-${profile.id}`) || '{}') : {}; } catch { return {}; } });
-  const [section, setSection] = useState(uiSeed.section || 'overview');
+  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const urlSection = urlParams?.get('s'), urlCompany = urlParams?.get('c');
+  const [section, setSection] = useState(urlCompany ? 'detail' : (SECTION_IDS.includes(urlSection) ? urlSection : (LEGACY_REDIRECT[urlSection || uiSeed.section] ? 'overview' : uiSeed.section || 'overview')));
   const [returnTo,setReturnTo]=useState(uiSeed.returnTo||'companies');
-  const [companies, setCompanies] = useState([]), [people, setPeople] = useState([]), [selectedId, setSelectedId] = useState(uiSeed.selectedId || '');
+  const [companies, setCompanies] = useState([]), [people, setPeople] = useState([]), [selectedId, setSelectedId] = useState(urlCompany || uiSeed.selectedId || '');
   const [sessions, setSessions] = useState([]), [audits, setAudits] = useState([]), [loadedCompany, setLoadedCompany] = useState('');
   const [search, setSearch] = useState(uiSeed.search || ''), [searchDraft, setSearchDraft] = useState(uiSeed.search || ''), [categoryFilter, setCategoryFilter] = useState(uiSeed.categoryFilter || '전체');
   const [regionFilter,setRegionFilter]=useState(uiSeed.regionFilter || '');
@@ -180,6 +175,11 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
   }, [serviceSession, admin, profile.id, pseudoMode]);
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => { if (!admin && ['assign','users','delivery','ir','activity'].includes(section)) setSection('overview'); }, [admin, section]);
+  useEffect(() => {
+    const legacy = LEGACY_REDIRECT[section] || LEGACY_REDIRECT[new URLSearchParams(window.location.search).get('s')];
+    if (legacy) { setSection('overview'); router.replace(legacy); return; }
+    if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 4500); return () => clearTimeout(timer); }, [toast]);
 
   const refreshDetail = useCallback(async (companyId, signal) => {
@@ -400,20 +400,6 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
     if (!admin || !window.confirm('이 상담 회차를 삭제할까요? 되돌리려면 관리자의 데이터 복원이 필요합니다.')) return;
     await mutate(async () => { await apiRequest(serviceSession, `/sessions/${item.id}`, { method: 'DELETE' }); await refreshDetail(selected.id); }, '상담 회차를 삭제했습니다.');
   }
-  async function updatePerson(person, patch) {
-    if (!admin || (person.role === 'host' && !host)) return;
-    const name = person.display_name || '이 계정';
-    const roleName = value => ({ host: '소유자', admin: '관리자', user: '사용자' })[value] || value;
-    const risky = 'role' in patch ? `${name}의 역할을 ${roleName(person.role)} → ${roleName(patch.role)}(으)로 바꿀까요?`
-      : patch.approved === false ? `${name}의 승인을 취소할까요? 바로 업무 화면에 접근할 수 없게 됩니다.`
-      : patch.active === false ? `${name} 계정을 중지할까요? 로그인해도 업무를 할 수 없게 됩니다.`
-      : patch.approved === true ? `${name} 계정을 승인할까요?` : '';
-    if (risky && !window.confirm(risky)) return;
-    await mutate(async () => {
-      await apiRequest(serviceSession, `/profiles/${person.id}`, { method: 'PATCH', body: patch });
-      setPeople(await apiRequest(serviceSession, '/profiles') || []);
-    }, '계정의 승인·권한 설정을 저장했습니다.');
-  }
   const SESSION_SECTIONS = ['overview','assign', 'reports', 'settlement'];
   const loadAllSessions = useCallback(async () => {
     setSessionsBusy(true); setSessionsError('');
@@ -588,13 +574,14 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
   const TITLES = { overview: admin ? '대시보드' : '내 배정 업무', import: '엑셀 업로드', companies: '기업 목록', ir: 'IR 캘린더', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
   const title = TITLES[section] || '기업 목록';
 
-  return <div className={`app-shell${pseudoMode ? " pseudo-mode" : ""}${admin&&["overview","companies"].includes(section)?" ops-screen":""}`}><a className="skip-link" href="#workspace-content">본문으로 이동</a><aside className="sidebar"><a className="logo" href="#overview" onClick={event => { event.preventDefault(); setSection('overview'); }}><img className="logo-image" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="40" height="40"/><span className="logo-text"><strong>투자 전 지원사업</strong><small>운영관리 · 농금원 × 인트윈</small></span></a><div className="sidebar-scroll"><div className="side-caption">WORKSPACE</div><Navigation section={section} setSection={setSection} admin={admin} pseudoImport={pseudoMode === 'user'} pendingUpload={pendingUpload} canAddCompany={canAddCompany} />{actualProfile.role !== 'user' && <div className="pseudo-switch"><small>{pseudoMode ? '가상 화면 전환' : '화면 미리보기'}</small>{pseudoMode ? <><button type="button" className="pseudo-mode-button" onClick={() => { setPseudoMode(pseudoMode === 'admin' ? 'user' : 'admin'); setSection('overview'); }}><span className="pseudo-mode-avatar">{pseudoMode === 'admin' ? 'U' : 'A'}</span><span><strong>Pseudo {pseudoMode === 'admin' ? 'User' : 'Admin'} 보기</strong><em>다른 역할 화면으로 전환</em></span><b aria-hidden="true">→</b></button><button type="button" className="pseudo-mode-button pseudo-return" onClick={() => { setPseudoMode(null); setSection('overview'); }}><span className="pseudo-mode-avatar">↩</span><span><strong>운영 화면으로 돌아가기</strong><em>실제 계정으로 전환</em></span></button></> : <><button type="button" className="pseudo-mode-button pseudo-user-button" onClick={() => { setPseudoMode('user'); setSection('overview'); }}><span className="pseudo-mode-avatar">U</span><span><strong>사용자 화면 미리보기</strong><em>Pseudo User로 열기</em></span><b aria-hidden="true">→</b></button><button type="button" className="pseudo-mode-button pseudo-admin-button" onClick={() => { setPseudoMode('admin'); setSection('overview'); }}><span className="pseudo-mode-avatar">A</span><span><strong>관리자 화면 미리보기</strong><em>Pseudo Admin으로 열기</em></span><b aria-hidden="true">→</b></button></>}</div>}</div><div className="sidebar-bottom"><span className="user-avatar">U</span><button type="button" className="user-meta user-meta-link" title="내 프로필 설정" onClick={() => setSection('settings')}><b>{profile.display_name || '업무 계정'}</b><small>{roleLabels[profile.role]}{profile.role === 'user' ? ` · ${profile.user_kind === 'consultant' ? '컨설턴트' : '경영체'}` : ''}</small></button><button className="icon-button" aria-label="로그아웃" title="로그아웃" onClick={onSignOut}>↗</button></div></aside>
-    <main className="workspace-main" id="workspace-content">{pseudoMode && <div className="pseudo-mode-banner" role="status"><span className="pseudo-mode-icon" aria-hidden="true">◇</span><div className="pseudo-mode-copy"><strong>가상 미리보기 · Pseudo {pseudoMode === 'admin' ? 'Admin' : 'User'}</strong><span>실제 운영 화면과 분리된 테스트 모드입니다. 가상 데이터 변경은 이 브라우저에만 저장되며, 이메일은 허용된 GIA·IIA 테스트 주소로 실제 발송됩니다.</span></div><div className="pseudo-mode-actions"><button type="button" onClick={() => { setPseudoMode(pseudoMode === 'admin' ? 'user' : 'admin'); setSection('overview'); }}>Pseudo {pseudoMode === 'admin' ? 'User' : 'Admin'}로 전환</button><button type="button" className="pseudo-exit" onClick={() => { setPseudoMode(null); setSection('overview'); }}>운영 화면으로 돌아가기</button></div></div>}<header className="topbar"><div className="crumb">업무공간 <span>/</span> {title}</div><div className="top-actions"><NotificationBell session={session} disabled={!!pseudoMode} refreshKey={notifyKey}/><button className="text-button" onClick={refresh} disabled={busy || mutationBusy}>새로고침</button><Pill>{roleLabels[profile.role]}</Pill><button className="text-button mobile-signout" onClick={onSignOut}>로그아웃</button></div></header><div className="mobile-nav"><Navigation section={section} setSection={setSection} admin={admin} pseudoImport={pseudoMode === 'user'} pendingUpload={pendingUpload} canAddCompany={canAddCompany}/></div><AIRunTracker runs={analysisRuns} companies={companies} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions">{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
+  const unassignedCount = admin ? companies.filter(company => !company.assigned_consultant_id && company.status !== '포기').length : 0;
+  const badges = { ...(admin && pendingUpload ? { import: '이번 주' } : {}), ...(unassignedCount ? { assign: String(unassignedCount) } : {}) };
+  return <MemberShell active={section} onNavigate={id => { setSection(id); window.scrollTo({ top: 0 }); }} badges={badges} notifyKey={notifyKey}>
+    <AIRunTracker runs={analysisRuns} companies={companies} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions">{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
       {error && <div className="alert error" role="alert">{error}<button onClick={() => setError('')}>닫기</button></div>}{toast && <div className="toast" role="status">✓ {toast}</div>}
       {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={dashboardOps}
         loading={busy||sessionsBusy} sessionsError={sessionsError} onOpen={company=>{setPreviewId(company.id);setSection('companies');}} onNavigate={(section,date)=>{if(section==='ir'&&date)setIrMonth(date.slice(0,7));setSection(section);}} onMail={(task,targets)=>setBulk({task,targets})}/> :
         <section className="surface"><div className="section-head"><h2>내 배정 기업</h2><button className="text-button" onClick={()=>setSection('companies')}>전체 보기 →</button></div><CompanyTable rows={companies.slice(0,7)} peopleById={peopleById} onPick={pick} empty={!busy} ops={dashboardOps}/></section>)}
-      {section==='delivery'&&admin&&<DeliveryHistory messages={ops.emails} companies={companies} error={ops.error} onRefresh={loadOperations} onOpen={company=>pick(company,'history')}/>}
       {section==='companies'&&batchCompanies.length>0&&<div className="batch-toolbar" role="region" aria-label="선택한 경영체 작업">
         <strong>{batchCompanies.length}곳 선택됨</strong>
         {admin&&<button type="button" onClick={()=>chooseBatch('assign')}>컨설턴트 배정</button>}
@@ -709,9 +696,6 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
       {section === 'reports' && <ReportsView sessions={allSessions} companies={companies} peopleById={peopleById} loading={sessionsBusy || busy} error={sessionsError} onPick={pick} onMail={admin?targets=>setBulk({task:{id:'report',subject:'컨설팅 보고서 제출 안내',body:'지난 회차 컨설팅 보고서가 아직 제출되지 않았습니다.\n작성하신 보고서를 담당 컨설턴트에게 전달해 주시면 제출 처리하겠습니다.'},targets}):undefined}/>}
       {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
       {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
-      {section === 'settings' && <ProfileSettings session={session} profile={pseudoMode ? profile : actualProfile} pseudo={!!pseudoMode} onSaved={next => { onProfile?.(next); if (admin && !pseudoMode) apiRequest(serviceSession, '/profiles').then(list => setPeople(list || [])).catch(() => {}); }} />}
-      {section === 'activity' && admin && (pseudoMode ? <section className="surface empty-state">가상 미리보기에는 활동 기록이 없습니다. 운영 화면으로 돌아가서 확인해 주세요.</section> : <ActivityLog session={session} people={people} companies={companies} host={actualProfile.role === 'host'} />)}
-      {section === 'users' && admin && <section className="surface"><div className="section-head"><div><h2>계정 승인·권한</h2><p>승인과 활성 상태를 확인한 뒤 역할·유형·업무 범위를 지정하세요. 로그인 이메일은 누가 어떤 계정으로 들어왔는지 확인하는 용도로만 표시합니다.</p></div></div><div className="alert info">소유자(host) 권한은 host만 지정할 수 있습니다. 관리자 자신과 소유자 계정의 권한 보호는 서버에서도 검사합니다.</div><div className="table-wrap"><table><caption className="sr-only">업무 계정별 승인·역할·배정 범위</caption><thead><tr><th scope="col">업무 계정</th><th scope="col">역할·유형</th><th scope="col">소속 경영체</th><th scope="col">승인·활성</th></tr></thead><tbody>{people.map((person, index) => { const protectedAccount = (!host && person.role === 'host') || (person.id === profile.id); return <tr key={person.id}><td><b>{person.display_name || `업무 계정 ${index + 1}`}{person.id === actualProfile.id && <em className="me-tag">나</em>}</b>{person.email && <span className="account-email">{person.email}</span>}<small>{person.user_kind === 'consultant' ? '컨설턴트' : '경영체'} · {person.approved ? (person.active ? '사용 중' : '중지됨') : '승인 대기'}</small></td><td><select aria-label={`업무 계정 ${index + 1} 역할`} value={person.role} disabled={protectedAccount || mutationBusy} onChange={event => updatePerson(person, { role: event.target.value })}>{host && <option value="host">소유자(host)</option>}<option value="admin">관리자</option><option value="user">사용자</option>{!host && person.role === 'host' && <option value="host">소유자(host)</option>}</select><select aria-label={`업무 계정 ${index + 1} 유형`} value={person.user_kind || 'client'} disabled={protectedAccount || mutationBusy} onChange={event => updatePerson(person, { user_kind: event.target.value })}><option value="consultant">컨설턴트</option><option value="client">경영체</option></select></td><td><select aria-label={`업무 계정 ${index + 1} 경영체`} value={person.company_id || ''} disabled={protectedAccount || mutationBusy} onChange={event => updatePerson(person, { company_id: event.target.value || null })}><option value="">미배정</option>{companies.map(company => <option key={company.id} value={company.id}>{company.business_name}</option>)}</select></td><td><div className="user-status-actions"><button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || mutationBusy} onClick={() => updatePerson(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button><button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || mutationBusy} onClick={() => updatePerson(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button></div></td></tr>; })}</tbody></table>{!people.length && <div className="empty-state">조회할 업무 계정이 없습니다.</div>}</div></section>}
       {editing && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeEditor(); }}>
         <form className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="company-edit-title" onSubmit={saveCompany}>
           <div className="section-head"><div><span className="eyebrow">COMPANY WORKFLOW</span><h2 id="company-edit-title">{!admin && editing === 'new' ? '경영체 등록 요청' : editing === 'new' ? '경영체 추가' : '업무정보 수정'}</h2></div><button type="button" className="icon-button" aria-label="편집 닫기" disabled={mutationBusy} onClick={closeEditor}>×</button></div>
@@ -752,26 +736,7 @@ export default function Workspace({ session, profile: actualProfile, onSignOut, 
         </form>
       </div>}
       {emailComposeOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeEmail();}}><form className="edit-modal email-compose" role="dialog" aria-modal="true" aria-labelledby="email-compose-title" onSubmit={sendCompanyEmail}><div className="section-head"><div><span className="eyebrow">COMPANY COMMUNICATION</span><h2 id="email-compose-title">{selected?.business_name} 메일 보내기</h2></div><button type="button" className="icon-button" aria-label="메일 창 닫기" disabled={emailSending} onClick={closeEmail}>×</button></div><p className="fine-print">메일은 플랫폼에서 발송되고 시간·횟수·본문이 발송 내역에 저장됩니다. 두 번째 발송부터 제목과 본문에 재발송 표시가 붙습니다.</p>{serviceSession.pseudoMode&&<div className="alert pseudo-email-warning" role="status"><b>Pseudo 실제 메일 테스트</b><br/>전송 버튼을 누르면 실제 이메일이 발송됩니다. GIA·IIA 테스트 주소만 허용되며, 이 내역은 현재 브라우저의 Pseudo 기록에 남습니다.</div>}<div className="form-grid"><label className="span-two">받는 사람<input required type="email" maxLength={240} value={emailDraft.recipient} onChange={event=>setEmailDraft({...emailDraft,recipient:event.target.value})}/></label><label className="span-two">제목<input required maxLength={300} value={emailDraft.subject} onChange={event=>setEmailDraft({...emailDraft,subject:event.target.value})}/></label><label className="span-two">본문<textarea required rows={9} maxLength={8000} value={emailDraft.body} onChange={event=>setEmailDraft({...emailDraft,body:event.target.value})}/></label><label className="checkbox-label span-two"><input type="checkbox" checked={emailDraft.replyToPrevious} onChange={event=>setEmailDraft({...emailDraft,replyToPrevious:event.target.checked})}/> 가능하면 이전 메일 대화에 이어 보내기</label></div><div className="modal-actions"><button type="button" disabled={emailSending} onClick={closeEmail}>취소</button><button className="primary" disabled={emailSending}>{emailSending?'발송 중…':'메일 보내기'}</button></div></form></div>}
-      <footer className="app-footer">인트윈 · 농금원 투자 전 지원사업 <span>서버 인증·역할/배정 검사와 Supabase RLS를 함께 사용합니다.</span></footer>
-    </div></main></div>;
-}
-const NAV = [
-  ['', [['overview','◫','대시보드',false]]], ['접수', [['import','⇪','엑셀 업로드',true],['companies','▦','기업 목록',false]]],
-  ['수행', [['assign','☰','배정 관리',true],['review','✎','검토 의견서',true]]],
-  ['보고·정산', [['reports','✓','보고 현황',false],['settlement','₩','보고·정산',true]]],
-  ['IR', [['ir','◷','IR 캘린더',true]]], ['안내', [['delivery','✉','발송 이력',true]]], ['관리', [['users','♙','계정 및 권한',true],['activity','⟲','활동 기록',true]]], ['설정', [['settings','⚙','내 프로필',false]]],
-];
-function Navigation({section,setSection,admin,pseudoImport=false,canAddCompany=false,pendingUpload=false}) {
-  return NAV.map(([group,items])=>{
-    const visible=items.filter(([id,,,adminOnly])=>admin||!adminOnly||(pseudoImport&&id==='import'));
-    if(!visible.length)return null;
-    return <div className="ops-nav-group" key={group}>{group&&<small>{group}</small>}{visible.map(([id,icon,label])=>{
-      const current=section===id||(id==='companies'&&section==='detail');
-      return <button type="button" key={id} className={`side-link ${current?'selected':''}`} aria-current={current?'page':undefined} onClick={()=>setSection(id)}><span>{icon}</span>
-        {!admin&&id==='overview'?'내 업무':!admin&&id==='companies'?(canAddCompany?'내 경영체':'내 배정 기업'):label}
-        {id==='import'&&pendingUpload&&<small className="upload-due" title="이번 주 엑셀을 아직 올리지 않았어요">이번 주</small>}</button>;
-    })}</div>;
-  });
+    </div></MemberShell>;
 }
 function Fact({ label, value }) { return <div className="fact"><span>{label}</span><b>{value || '미기재'}</b></div>; }
 const statusTone = status => /완료|제출/.test(status || '') ? 'green' : /대기|미배정|미기재/.test(status || '') ? 'amber' : /진행|검토|작성/.test(status || '') ? 'blue' : '';

@@ -1,0 +1,40 @@
+// 단순한 선 아이콘. 24x24, 선 굵기 1.7. 이름으로 고른다.
+const PATHS = {
+  home: <><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/><path d="M10 20v-5h4v5"/></>,
+  upload: <><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v4h16v-4"/></>,
+  building: <><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M9 8h2M13 8h2M9 12h2M13 12h2M10 20.5v-4h4v4"/></>,
+  users: <><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.4-3.2 2.8-5 5.5-5s5.1 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.5"/><path d="M16.5 14.2c2.4 0 4 1.5 4.3 4.3"/></>,
+  assign: <><rect x="3.5" y="4" width="7" height="7" rx="1.2"/><rect x="13.5" y="4" width="7" height="7" rx="1.2"/><path d="M7 14v6M17 14v6M4 17h6M14 17h6"/></>,
+  edit: <><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14 7 3 3"/></>,
+  check: <><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/></>,
+  coin: <><circle cx="12" cy="12" r="8.5"/><path d="M9.2 9.2c.4-1 1.4-1.5 2.8-1.5 1.7 0 2.7.8 2.7 2 0 2.7-5.5 1.4-5.5 4.1 0 1.2 1.1 2 2.8 2 1.4 0 2.4-.5 2.8-1.5M12 6v1.7M12 16.3V18"/></>,
+  calendar: <><rect x="3.5" y="5" width="17" height="15" rx="1.8"/><path d="M3.5 10h17M8 3.5v3M16 3.5v3"/></>,
+  mail: <><rect x="3.5" y="5.5" width="17" height="13" rx="1.8"/><path d="m4 7 8 6 8-6"/></>,
+  shield: <><path d="M12 3.5 5 6v5.5c0 4.2 2.8 7.2 7 9 4.2-1.8 7-4.8 7-9V6z"/><path d="m9 12 2.2 2.2L15.3 10"/></>,
+  history: <><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4.3l3 1.7"/></>,
+  gear: <><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></>,
+  bell: <><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></>,
+  search: <><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></>,
+  user: <><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.5-3.8 3.4-6 7-6s6.5 2.2 7 6"/></>,
+  lock: <><rect x="5" y="10.5" width="14" height="9.5" rx="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></>,
+  logout: <><path d="M10 4.5H5.5v15H10"/><path d="M14 8.5 18 12l-4 3.5M18 12H9"/></>,
+  chevron: <path d="m9 5.5 6.5 6.5L9 18.5"/>,
+  chevronDown: <path d="m5.5 9 6.5 6.5L18.5 9"/>,
+  menu: <path d="M4 7h16M4 12h16M4 17h16"/>,
+  close: <path d="m6 6 12 12M18 6 6 18"/>,
+  grip: <><circle cx="9" cy="6.5" r="1.1"/><circle cx="15" cy="6.5" r="1.1"/><circle cx="9" cy="12" r="1.1"/><circle cx="15" cy="12" r="1.1"/><circle cx="9" cy="17.5" r="1.1"/><circle cx="15" cy="17.5" r="1.1"/></>,
+  camera: <><path d="M4 8.5h3l1.5-2.5h7L17 8.5h3v10.5H4z"/><circle cx="12" cy="13.5" r="3.2"/></>,
+  chat: <><path d="M4.5 5.5h15v10.5h-8l-4.5 3.5V16h-2.5z"/></>,
+  database: <><ellipse cx="12" cy="6" rx="7" ry="2.7"/><path d="M5 6v6c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7V6M5 12v6c0 1.5 3.1 2.7 7 2.7s7-1.2 7-2.7v-6"/></>,
+  external: <><path d="M13 4.5h6.5V11M19.5 4.5 11 13"/><path d="M17 14v5H5V7h5"/></>,
+  plus: <path d="M12 5v14M5 12h14"/>,
+  move: <><path d="M12 3.5v17M3.5 12h17"/><path d="m9 6.5 3-3 3 3M9 17.5l3 3 3-3M6.5 9l-3 3 3 3M17.5 9l3 3-3 3"/></>,
+  file: <><path d="M6 3.5h8l4 4V20.5H6z"/><path d="M14 3.5V8h4"/></>,
+  list: <><path d="M8 6.5h12M8 12h12M8 17.5h12"/><circle cx="4.5" cy="6.5" r=".9"/><circle cx="4.5" cy="12" r=".9"/><circle cx="4.5" cy="17.5" r=".9"/></>,
+  board: <><rect x="3.5" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="10" rx="1.2"/><rect x="16.5" y="4" width="4" height="13" rx="1.2"/></>,
+  tag: <><path d="M4 12.5V5h7.5l8.5 8.5-7.5 7.5z"/><circle cx="8.5" cy="9" r="1.2"/></>,
+};
+export default function Icon({ name, size = 20, className = '', title }) {
+  const body = PATHS[name] || PATHS.file;
+  return <svg className={`ico ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} focusable="false">{body}</svg>;
+}
