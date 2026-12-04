@@ -232,3 +232,4 @@ td small{display:block;color:var(--muted);font-size:12px}td b{color:var(--ink)}
 .category-drop{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}.cat-chip{border:1px solid var(--line-strong);border-radius:999px;background:#fff;padding:0}.cat-chip button{background:none;border:0;padding:5px 12px;font-size:13px;color:var(--body);font-weight:500}.cat-chip b{color:var(--brand);margin-left:3px}.cat-chip.on{background:var(--brand-soft);border-color:#b7d3c9}.cat-chip.on button{color:var(--brand-ink);font-weight:700}.cat-chip.over{outline:2px dashed var(--brand)}
 .company-document-row.draggable{cursor:grab}.company-document-row.dragging{opacity:.5}.company-document-row .grip{margin-right:4px}
 .board,.move-picker,.radio-cell,.tag-input{position:relative}
+.pseudo-strip b{white-space:nowrap}
