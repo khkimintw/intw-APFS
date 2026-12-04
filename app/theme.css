@@ -241,3 +241,20 @@ td small{display:block;color:var(--muted);font-size:12px}td b{color:var(--ink)}
 .table-wrap,.tile,.surface,.modal{position:relative}
 .table-wrap+.form-actions,.table-wrap+.hint{margin-top:14px}
 tbody th{background:#fff;color:var(--ink);font-size:14px;font-weight:600;border-bottom:1px solid #f0f1f3}
+
+/* 토스트: 글자 크기만큼의 알약. 예전 스타일의 top/height 가 남아 늘어나지 않게 모두 고정한다. */
+.toast{position:fixed;top:auto!important;left:auto!important;right:20px;bottom:84px;height:auto;width:max-content;max-width:min(420px,calc(100vw - 40px));display:block;padding:10px 16px;border-radius:999px;line-height:1.4}
+/* 보드: 칸 폭 260px 고정, 좌우 스크롤·스냅·보이는 스크롤바 */
+.board{overflow-x:scroll;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent;padding-bottom:14px;-webkit-overflow-scrolling:touch}
+.board::-webkit-scrollbar{height:10px}.board::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:6px}
+.board-col{flex:0 0 260px;width:260px;scroll-snap-align:start}
+.board-hint{margin:0 0 6px}
+@media (max-width:640px){.board-col{flex-basis:260px;width:260px}}
+/* 의견 보내기: 작은 둥근 버튼, 본문 아래쪽에 여백, 토스트·작업 바가 있으면 숨김 */
+.main{padding-bottom:84px}
+.fb-pill{padding:0;width:40px;height:40px;justify-content:center}.fb-pill span{display:none}
+.fb-wrap{right:16px;bottom:16px}
+body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb-wrap{display:none}
+.site-footer,.site-footer{padding-right:28px}
+@media (max-width:1023px){.site-footer{padding-right:14px}}
+.toast{top:64px!important;bottom:auto!important}

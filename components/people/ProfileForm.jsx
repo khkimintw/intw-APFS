@@ -44,7 +44,7 @@ export default function ProfileForm({ person, session, isSelf, onSaved, departme
       {field('department', <><input list="dept-list" value={draft.department} maxLength={60} placeholder="예: 컨설팅 1팀" onChange={e => set('department', e.target.value)} /><datalist id="dept-list">{departments.map(name => <option key={name} value={name} />)}</datalist></>)}
       {field('phone', <input value={lock('phone') ? '' : draft.phone} disabled={lock('phone')} maxLength={40} inputMode="tel" placeholder={lock('phone') ? '볼 수 없음' : '010-0000-0000'} onChange={e => set('phone', e.target.value)} />)}
       {field('region', <input value={lock('region') ? '' : draft.region} disabled={lock('region')} maxLength={40} placeholder="예: 충청, 서울" onChange={e => set('region', e.target.value)} />)}
-      <label className="field"><span>로그인 이메일</span><input value={person.email || (isSelf ? session?.user?.email || '' : '') || ''} disabled readOnly placeholder="—" /><small>로그인에 쓰는 주소라 여기서는 바꿀 수 없어요.</small></label>
+      <label className="field"><span>로그인 이메일</span><input value={person.email || ''} disabled readOnly placeholder="—" /><small>로그인에 쓰는 주소라 여기서는 바꿀 수 없어요.</small></label>
     </div>
     {field('bio', <><textarea rows={4} value={lock('bio') ? '' : draft.bio} disabled={lock('bio')} maxLength={600} placeholder="하는 일, 잘하는 일을 짧게 적어 주세요." onChange={e => set('bio', e.target.value)} /><small>{(draft.bio || '').length}/600</small></>)}
     <div className={`field${lock('expertise') ? ' locked' : ''}`}><span>{FIELD_LABELS.expertise}{lock('expertise') && <em><Icon name="lock" size={13} /> 비공개</em>}</span>

@@ -32,6 +32,6 @@ export default function Feedback({ session }) {
       <textarea value={text} maxLength={2000} rows={4} placeholder="불편했던 점이나 바라는 점을 적어 주세요." onChange={event => setText(event.target.value)} />
       <div className="fb-foot">{note ? <span role="status" className={note.ok ? 'ok-text' : 'err-text'}>{note.text}</span> : <small>{text.length}/2000</small>}<button className="primary" disabled={busy || !text.trim()}>{busy ? '보내는 중…' : '보내기'}</button></div>
     </form>}
-    <button type="button" className="fb-pill" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="chat" size={16} /> 의견 보내기</button>
+    <button type="button" className="fb-pill" aria-label="의견 보내기" title="의견 보내기" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="chat" size={18} /><span>의견 보내기</span></button>
   </div>;
 }

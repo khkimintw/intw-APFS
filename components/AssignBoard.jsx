@@ -15,7 +15,8 @@ export default function AssignBoard({ companies, people, onMove, onPick, busy })
   return <section className="tile assign-board" aria-labelledby="assign-board-title">
     <div className="tile-head"><div><h2 id="assign-board-title">배정 보드</h2><p>경영체 카드를 컨설턴트 칸으로 끌어 놓으면 담당이 바뀌어요. 놓으면 한 번 더 확인해요.</p></div>
       <label className="search-box"><Icon name="search" size={16} /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="경영체·권역 찾기" aria-label="보드에서 경영체 찾기" /></label></div>
-    <div className="board">{columns.map(col => <DropZone key={col.id || 'none'} className={`board-col${col.id === null ? ' unassigned' : ''}`} label={`${col.name} 칸`} accept={item => item.type === 'company' && !busy} onDrop={item => { const company = companies.find(c => c.id === item.id); if (company && (company.assigned_consultant_id || null) !== col.id) onMove(company, col.id); }}>
+    <p className="hint board-hint">칸이 많으면 좌우로 밀어서 볼 수 있어요.</p>
+    <div className="board" tabIndex={0} aria-label="배정 보드 (좌우로 스크롤)">{columns.map(col => <DropZone key={col.id || 'none'} className={`board-col${col.id === null ? ' unassigned' : ''}`} label={`${col.name} 칸`} accept={item => item.type === 'company' && !busy} onDrop={item => { const company = companies.find(c => c.id === item.id); if (company && (company.assigned_consultant_id || null) !== col.id) onMove(company, col.id); }}>
       <h3><span>{col.name}{col.sub && <small className="muted"> {col.sub}</small>}</span><span className="count">{col.items.length}</span></h3>
       <div className="board-list">{col.items.map(company => <DragItem key={company.id} payload={{ type: 'company', id: company.id }} disabled={busy} className="board-card" label={`${company.business_name} 카드`}>
         <Grip />
