@@ -6,8 +6,8 @@ import { PGlite } from '@electric-sql/pglite';
 // 컨설턴트 명단 마이그레이션을 빈 메모리 DB에 적용해 권한·트리거·되돌리기를 확인한다. 실제 Supabase에는 연결하지 않는다.
 const db = new PGlite();
 const id = n => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const A = { host: id(1), admin: id(2), consultant: id(3), client: id(4), other: id(5) };
-const CO = { one: id(101), two: id(102), three: id(103) };
+const A = { host: id(1), admin: id(2), consultant: id(3), client: id(4), other: id(5), legacy: id(6) };
+const CO = { one: id(101), two: id(102), three: id(103), four: id(104) };
 async function fails(sql, params, pattern) {
   await db.exec('savepoint s');
   try { await db.query(sql, params); } catch (error) { await db.exec('rollback to s'); if (pattern) assert.match(error.message, pattern); return true; }
@@ -51,8 +51,9 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/20261203110000_p1_activity_log.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261204120000_p1_people_profiles.sql', import.meta.url), 'utf8'));
   // 이 시점에 이미 배정된 경영체가 있는 운영 상황을 흉내 낸다: other 계정이 승인된 컨설턴트이고 한 곳을 맡고 있다.
-  await db.exec(`update public.profiles set approved=true,user_kind='consultant' where id in ('${A.other}');`);
-  await db.exec(`insert into public.companies(id,business_name,assigned_consultant_id) values ('${CO.one}','기존 배정 기업','${A.other}'), ('${CO.two}','미배정 기업',null), ('${CO.three}','다른 기업',null);`);
+  await db.exec(`update public.profiles set approved=true,user_kind='consultant' where id in ('${A.other}','${A.legacy}');`);
+  await db.exec(`insert into public.companies(id,business_name,assigned_consultant_id) values ('${CO.four}','옛 배정 기업','${A.legacy}'), ('${CO.one}','기존 배정 기업','${A.other}'), ('${CO.two}','미배정 기업',null), ('${CO.three}','다른 기업',null);`);
+  await db.exec(`update public.profiles set approved=true,user_kind='consultant',active=false where id='${A.legacy}'`);
   const sql = await readFile(new URL('../supabase/migrations/20261204140000_p1_consultant_roster.sql', import.meta.url), 'utf8');
   await db.exec(sql);
   await db.exec(sql); // 두 번 적용해도 안전해야 한다
@@ -61,8 +62,11 @@ after(async () => { await db.close(); });
 
 test('backfill creates a linked roster row for existing assignments', async () => {
   const rows = (await db.query("select c.name, c.profile_id, co.consultant_id from public.consultants c join public.companies co on co.consultant_id = c.id")).rows;
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].profile_id, A.other);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find(r => r.profile_id === A.other)?.profile_id, A.other);
+  // 비활성 계정이 맡던 경영체도 마이그레이션이 멈추지 않고, 계정 연결(assigned)은 그대로 남는다
+  const old = (await db.query("select consultant_id, assigned_consultant_id from public.companies where id=$1", [CO.four])).rows[0];
+  assert.ok(old.consultant_id); assert.equal(old.assigned_consultant_id, A.legacy);
 });
 
 test('admins manage the roster; consultants read only their own row; clients read nothing', async () => {
@@ -70,7 +74,7 @@ test('admins manage the roster; consultants read only their own row; clients rea
     assert.ok(await fails("insert into public.consultants(name,email) values ('대문자','Sky@Example.com')"), '이메일은 소문자로 저장해야 한다');
     await db.query("insert into public.consultants(name,email,team,region,expertise,capacity) values ('김하늘','sky@example.com','컨설팅 1팀','{경기}','{스마트농업}',3)");
     await db.query("insert into public.consultants(name) values ('이름만')");
-    assert.equal((await db.query('select * from public.consultants')).rows.length, 3);
+    assert.equal((await db.query('select * from public.consultants')).rows.length, 4);
     assert.ok(await fails("insert into public.consultants(name,email) values ('중복','sky@example.com')", [], /duplicate|unique/i));
   });
   await as('other', async () => { assert.equal((await db.query('select * from public.consultants')).rows.length, 1); });

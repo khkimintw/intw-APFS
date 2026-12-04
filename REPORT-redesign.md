@@ -117,3 +117,7 @@
 ## 라운드 2 화면 캡처 (`qa-redesign/round2/`, 이름 뒤는 가로 폭)
 
 `assign-board-filled`, `assign-chip-toast`, `quick-add`, `column-menu`, `auto-assign`, `auto-assign-applied`, `assign-board-empty`, `roster-paste`, `roster-page`, `roster-page-edited`(1440), `admin-consultants`, `companies-admin`·`companies-user`·`company-preview`·`company-preview-assign`(1440).
+
+## 라운드 2 리뷰 반영
+
+새 컨텍스트 리뷰 에이전트가 지적한 것을 고쳤습니다: ① 비활성·미승인 계정이 맡던 옛 배정이 있어도 마이그레이션이 멈추지 않게 백필 순서·예외 처리(시험 추가) ② API 이메일 자동 연결의 `ilike` 와일드카드(`_`·`%`) 이스케이프 ③ 비활성 컨설턴트가 맡은 경영체를 다른 항목만 고칠 때 거절되던 문제(담당이 안 바뀌면 검사 생략, Pseudo 동일) ④ 명단 칸 Esc 취소, 배정 보드 ⋯ 메뉴 Esc·바깥 클릭 닫기, 선택 삭제 중 실패 시 상태 갱신. (Pseudo 삭제의 경영체 활동 기록은 기존 변경 비교 로직이 이미 남기고 있어 그대로 둡니다.)

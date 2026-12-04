@@ -7,14 +7,14 @@ const newId = () => 'p-con-' + Date.now().toString(36) + '-' + Math.random().toS
 const wrap = fn => { try { return fn(); } catch (error) { if (error instanceof RosterError) throw Error(error.message); throw error; } };
 
 /** consultant_id(명단)와 assigned_consultant_id(계정)를 서로 맞춘다. DB 트리거가 하는 일과 같다. */
-export function applyAssignment(d, body) {
+export function applyAssignment(d, body, current = null) {
   const out = { ...body };
   if (out.consultant_id !== undefined) {
     const id = out.consultant_id || null;
     if (id) {
       const row = (d.consultants || []).find(item => item.id === id);
       if (!row) throw Error('명단에 없는 컨설턴트입니다.');
-      if (!row.active) throw Error('비활성 컨설턴트에게는 배정할 수 없습니다.');
+      if (!row.active && current?.consultant_id !== id) throw Error('비활성 컨설턴트에게는 배정할 수 없습니다.');
       out.assigned_consultant_id = row.profile_id || null;
     } else out.assigned_consultant_id = null;
     out.consultant_id = id;

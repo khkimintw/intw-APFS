@@ -78,6 +78,9 @@ language plpgsql security definer set search_path = '' as $$
 declare r public.consultants; explicit boolean;
 begin
   explicit := case when tg_op = 'INSERT' then new.consultant_id is not null else new.consultant_id is distinct from old.consultant_id end;
+  if explicit and coalesce(current_setting('app.consultant_sync', true), '') = 'on' then
+    return new; -- 마이그레이션·내부 동기화: 검사와 계정 맞춤을 건너뛴다
+  end if;
   if explicit then
     -- 로그인한 사용자가 직접 명단 배정을 바꾸는 것은 관리자만 할 수 있다(소유자·관리자). 마이그레이션·내부 동기화는 uid가 없다.
     if (select auth.uid()) is not null and coalesce((select private.current_app_role())::text, '') not in ('host', 'admin') then
@@ -142,7 +145,8 @@ create trigger consultants_guard_link before insert or update of profile_id on p
 -- 5) 기존 배정 되살리기(있다면): 프로필 담당자를 명단에 옮기고 consultant_id를 채운다 ----
 insert into public.consultants (name, email, phone, team, region, expertise, active, profile_id)
 select coalesce(nullif(btrim(p.display_name), ''), split_part(coalesce(p.email, 'consultant'), '@', 1)),
-       nullif(lower(btrim(p.email)), ''), null, null, '{}', '{}', p.active, p.id
+       nullif(lower(btrim(p.email)), ''), null, null, '{}', '{}', true,
+       case when p.approved and p.active and p.role = 'user' and p.user_kind = 'consultant' then p.id end
   from public.profiles p
  where p.id in (select assigned_consultant_id from public.companies where assigned_consultant_id is not null)
    and not exists (select 1 from public.consultants c where c.profile_id = p.id)
@@ -153,9 +157,13 @@ update public.consultants c set profile_id = p.id
  where c.profile_id is null and p.email is not null and lower(c.email) = lower(btrim(p.email))
    and p.approved and p.active and p.role = 'user' and p.user_kind = 'consultant'
    and not exists (select 1 from public.consultants o where o.profile_id = p.id);
+select set_config('app.consultant_sync', 'on', false);
 update public.companies co set consultant_id = c.id
   from public.consultants c
- where co.consultant_id is null and co.assigned_consultant_id is not null and c.profile_id = co.assigned_consultant_id;
+ where co.consultant_id is null and co.assigned_consultant_id is not null
+   and (c.profile_id = co.assigned_consultant_id
+        or (c.profile_id is null and lower(c.email) = (select lower(btrim(p.email)) from public.profiles p where p.id = co.assigned_consultant_id)));
+select set_config('app.consultant_sync', '', false);
 
 -- 6) 활동 기록·되돌리기 ----------------------------------------------------
 drop trigger if exists activity_log_trg on public.consultants;

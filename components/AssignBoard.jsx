@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { DragItem, DropZone, Grip, MovePicker } from './dnd';
 import Icon from './Icons';
@@ -13,6 +13,7 @@ import { recommend } from '../modules/consultantRecommend';
 export default function AssignBoard({ companies, consultants, onMove, onQuickAssign, onPick, busy, roster, onAutoAssign }) {
   const [query, setQuery] = useState(''), [team, setTeam] = useState('전체');
   const [adding, setAdding] = useState(false), [editing, setEditing] = useState(null), [menu, setMenu] = useState(null), [pasting, setPasting] = useState(false);
+  useEffect(() => { if (menu === null) return undefined; const close = event => { if (event.type === 'keydown' ? event.key === 'Escape' : !event.target.closest?.('.col-menu')) setMenu(null); }; window.addEventListener('keydown', close); window.addEventListener('mousedown', close); return () => { window.removeEventListener('keydown', close); window.removeEventListener('mousedown', close); }; }, [menu]);
   const q = query.trim().toLowerCase();
   const teams = useMemo(() => [...new Set(consultants.map(item => item.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko')), [consultants]);
   const list = useMemo(() => companies.filter(c => c.status !== '포기' && (!q || [c.business_name, companyRegion(c)].some(v => String(v || '').toLowerCase().includes(q)))), [companies, q]);
@@ -51,10 +52,10 @@ export default function AssignBoard({ companies, consultants, onMove, onQuickAss
             <span className="board-count">
               {person ? <span className={`count${over ? ' over' : ''}`} title={over ? '정원을 넘었어요' : '담당 수 / 정원'}>{person.load}/{person.capacity}</span> : <span className="count">{col.items.length}</span>}
               {person && <span className="col-menu"><button type="button" className="icon-button" aria-label={`${col.name} 메뉴`} aria-expanded={menu === col.id} onClick={() => setMenu(menu === col.id ? null : col.id)}>⋯</button>
-                {menu === col.id && <div className="menu-pop" role="menu">
-                  <button type="button" role="menuitem" onClick={() => { setEditing(col.id); setMenu(null); }}>수정</button>
-                  <button type="button" role="menuitem" disabled={busy} onClick={async () => { setMenu(null); await roster.toggleActive(person.roster); }}>{person.active ? '비활성으로' : '다시 활성화'}</button>
-                  <button type="button" role="menuitem" className="danger" disabled={busy} onClick={async () => { setMenu(null); await roster.remove(person.roster, person.total); }}>삭제</button>
+                {menu === col.id && <div className="menu-pop">
+                  <button type="button" onClick={() => { setEditing(col.id); setMenu(null); }}>수정</button>
+                  <button type="button" disabled={busy} onClick={async () => { setMenu(null); await roster.toggleActive(person.roster); }}>{person.active ? '비활성으로' : '다시 활성화'}</button>
+                  <button type="button" className="danger" disabled={busy} onClick={async () => { setMenu(null); await roster.remove(person.roster, person.total); }}>삭제</button>
                 </div>}</span>}
             </span></h3>
           {person && <p className="board-sub muted">{[(person.region || []).join('·'), (person.expertise || []).slice(0, 2).join('·')].filter(Boolean).join(' · ') || '지역·전문분야 미입력'}{!person.profile_id && ' · 계정 연결 전'}</p>}

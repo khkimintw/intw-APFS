@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '../AppProvider';
 import MemberShell from '../shell/MemberShell';
@@ -13,15 +13,17 @@ import { DEFAULT_CAPACITY } from '../../modules/consultants';
 // 한 칸을 바로 고치는 입력. 다른 곳을 누르거나 Enter를 치면 저장하고, Esc는 되돌린다.
 function Cell({ value, onSave, label, type = 'text', width, placeholder }) {
   const [draft, setDraft] = useState(null);
+  const cancelled = useRef(false);
   const shown = draft ?? value;
   const commit = async () => {
+    if (cancelled.current) { cancelled.current = false; setDraft(null); return; }
     if (draft === null || draft === value) { setDraft(null); return; }
     const next = draft; setDraft(null);
     await onSave(next);
   };
   return <input className="cell-input" type={type} aria-label={label} value={shown} placeholder={placeholder} style={width ? { width } : undefined}
     onChange={event => setDraft(event.target.value)} onBlur={commit}
-    onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { setDraft(null); event.currentTarget.blur(); } }} />;
+    onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { cancelled.current = true; event.currentTarget.blur(); } }} />;
 }
 
 const BLANK = { name: '', team: '', email: '', region: '', expertise: '', capacity: String(DEFAULT_CAPACITY) };
@@ -68,7 +70,7 @@ export default function ConsultantRoster({ variant = 'member' }) {
     if (!targets.length) return;
     const total = targets.reduce((sum, row) => sum + (row.total || 0), 0);
     if (!window.confirm(`선택한 ${targets.length}명을 명단에서 삭제할까요?${total ? `\n\n담당 경영체 ${total}곳은 미배정으로 돌아가요.` : ''}`)) return;
-    run(async () => { for (const row of targets) await roster.remove(row.id, { unassign: true }); setChecked([]); }, `${targets.length}명을 삭제했어요.`);
+    run(async () => { try { for (const row of targets) await roster.remove(row.id, { unassign: true }); } finally { setChecked([]); await roster.reload(); } }, `${targets.length}명을 삭제했어요.`);
   }
   function unlink(row) {
     if (!window.confirm(`${row.name}의 로그인 계정 연결을 해제할까요?\n\n해제하면 이 컨설턴트로 로그인해도 담당 경영체가 보이지 않아요.`)) return;
