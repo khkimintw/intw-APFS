@@ -8,7 +8,7 @@ import { hasIR,inputInSeoul,timestampFromSeoul,KIND_FIELD } from '../modules/irC
 import { useApp } from './AppProvider';
 import MemberShell from './shell/MemberShell';
 import { LEGACY_REDIRECT } from './shell/nav';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import CompanyDetailOverview, { receivedSummary, useReceivedDocuments } from './CompanyDetailOverview';
 import InvestorReview from './InvestorReview';
 import CompanyQuickPreview from './CompanyQuickPreview';
@@ -56,7 +56,8 @@ export default function Workspace() {
   const admin = isAdmin(profile), host = isHost;
   const canAddCompany = admin || (profile.role === 'user' && profile.user_kind === 'consultant');
   const [uiSeed] = useState(() => { try { return typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem(`apfs-ui-${profile.id}`) || '{}') : {}; } catch { return {}; } });
-  const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  // 다른 화면(사람·프로필 등)에서 `/?s=…&c=…` 로 들어올 때 주소를 정확히 읽으려면 window.location이 아니라 라우터 값을 써야 한다.
+  const urlParams = useSearchParams();
   const urlSection = urlParams?.get('s'), urlCompany = urlParams?.get('c');
   const [section, setSection] = useState(urlCompany ? 'detail' : (SECTION_IDS.includes(urlSection) ? urlSection : (LEGACY_REDIRECT[urlSection || uiSeed.section] ? 'overview' : uiSeed.section || 'overview')));
   const [returnTo,setReturnTo]=useState(uiSeed.returnTo||'companies');
@@ -176,7 +177,7 @@ export default function Workspace() {
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => { if (!admin && ['assign','users','delivery','ir','activity'].includes(section)) setSection('overview'); }, [admin, section]);
   useEffect(() => {
-    const legacy = LEGACY_REDIRECT[section] || LEGACY_REDIRECT[new URLSearchParams(window.location.search).get('s')];
+    const legacy = LEGACY_REDIRECT[section] || LEGACY_REDIRECT[urlParams?.get('s')];
     if (legacy) { setSection('overview'); router.replace(legacy); return; }
     if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname);
   }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
