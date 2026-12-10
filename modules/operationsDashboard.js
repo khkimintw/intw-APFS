@@ -1,3 +1,4 @@
+import { companyReportState, groupByBusiness } from './reportVersions.js';
 export const SEOUL = 'Asia/Seoul';
 const DAY = 86400000;
 export const koreaDate = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: SEOUL, year:'numeric', month:'2-digit', day:'2-digit' }).format(value);
@@ -50,6 +51,8 @@ function phoneLogged(company) {
   return Boolean(value && !/^(?:no|false|n|미완료|미진행|미실시|미확인|대기|없음|x|-)$/i.test(value));
 }
 export function dashboardRows(companies, sessions, ops, today) {
+  // 보고서 누락은 사업체(사업자번호) 기준으로 한 번만 센다: 가장 최근 연도 기록만 대상.
+  const latestIds = new Set(groupByBusiness(companies).map(group => group.latest.id));
   const { saturday, friday } = reportingWeek(today);
   const own = new Map();
   for (const session of sessions) {
@@ -66,7 +69,7 @@ export function dashboardRows(companies, sessions, ops, today) {
       if (!finished && !phoneLogged(company)) tasks.push('phone');
       if (!finished && !company.consultant_id) tasks.push('unassigned');
       if (!finished && company.consultant_id && !rounds.some(s => s.scheduled_on && s.appointment_confirmed)) tasks.push('visit');
-      if (rounds.some(s => s.scheduled_on && s.scheduled_on <= today && s.report_status !== '제출 완료')) tasks.push('report');
+      if (latestIds.has(company.id) && companyReportState({ company, sessions, versions: ops.reportVersions || [], today }).missing.length) tasks.push('report');
       if (company.ir_confirmed && ops.irFiles[company.id] === false) tasks.push('ir');
       if (ops.emailReady && finished && !mailed.has(company.id)) tasks.push('survey');
     }

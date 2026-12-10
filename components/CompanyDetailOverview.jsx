@@ -55,7 +55,7 @@ function Field({label,value,wide}){
   return <div className={wide?'overview-wide':''}><dt>{label}</dt><dd>{value||'—'}</dd></div>;
 }
 
-export default function CompanyDetailOverview({company,notes,internalNotes,consultant,admin,canMail,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR}){
+export default function CompanyDetailOverview({company,otherYears=[],onOpenRecord,notes,internalNotes,consultant,admin,canMail,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR}){
   const [notice,setNotice]=useState(categories[0][0]);
   const request=categories.find(([id])=>id===notice)?.[2]||categories[0][2];
   const active=company.status==='포기'?-1:detailStage(company.status);
@@ -63,6 +63,7 @@ export default function CompanyDetailOverview({company,notes,internalNotes,consu
   const survey=emails.find(item=>item.status==='sent' && /만족도 조사/.test(item.subject));
   const hidePhone=phone=>phone?String(phone).replace(/\d(?=(?:\D*\d){4})/g,'*'):'—';
   return <div className="company-overview">
+    {otherYears.length>0&&<p className="alert info same-brn" role="note">재도전 기업이에요. 같은 사업자번호의 {otherYears.map(item=><button key={item.id} type="button" className="text-button" onClick={()=>onOpenRecord?.(item)}>{item.program_year||'이전'}년 기록 보기</button>)}</p>}
     <div className="overview-stack">
       <section className="overview-card" id="company-contacts"><header><h2>기본 정보</h2>{admin&&<button className="text-button" type="button" onClick={onEdit}>정보 수정</button>}</header>
         <dl className="overview-fields">

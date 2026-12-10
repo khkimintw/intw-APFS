@@ -23,6 +23,7 @@ import { pseudoSampleFiles, makePseudoSeed } from '../modules/pseudoSeed';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest, sendPseudoTestEmail } from '../modules/api';
 import ReportVersions from './ReportVersions';
+import { otherYearRecords } from '../modules/reportVersions';
 import { filterCompanies, intakeLabel, intakeOptions } from '../modules/companyFilters';
 import ImportPanel from './ImportPanel';
 import CompanyDocuments from './CompanyDocuments';
@@ -88,6 +89,9 @@ export default function Workspace() {
   const batchCompanies=useMemo(()=>companies.filter(company=>checkedIds.includes(company.id)),[companies,checkedIds]);
   const dialogCompanies=useMemo(()=>batchAction?.ids.map(id=>companies.find(company=>company.id===id)).filter(Boolean)||[],[batchAction,companies]);
   const [bulk,setBulk]=useState(null);
+  const [reportVersions,setReportVersions]=useState([]);
+  // 같은 사업자번호의 다른 연도 기록(재도전). 삭제·병합 없이 서로 연결만 한다.
+  const otherYears=useMemo(()=>{const map=new Map();for(const company of companies){const list=otherYearRecords(company,companies);if(list.length)map.set(company.id,list);}return map;},[companies]);
   const [justAssigned,setJustAssigned]=useState([]);
   const [ops,setOps]=useState(EMPTY_OPS);
   const [batches,setBatches]=useState(null);
@@ -428,6 +432,12 @@ export default function Workspace() {
     if (!admin || !window.confirm('이 상담 회차를 삭제할까요? 되돌리려면 관리자의 데이터 복원이 필요합니다.')) return;
     await mutate(async () => { await apiRequest(serviceSession, `/sessions/${item.id}`, { method: 'DELETE' }); await refreshDetail(selected.id); }, '상담 회차를 삭제했습니다.');
   }
+  useEffect(()=>{
+    if(section!=='reports'&&!(section==='overview'&&admin))return undefined;
+    let alive=true;
+    apiRequest(serviceSession,'/report-versions').then(list=>{if(alive)setReportVersions(list||[]);}).catch(()=>{if(alive)setReportVersions([]);});
+    return ()=>{alive=false;};
+  },[section,serviceSession,admin]);
   const SESSION_SECTIONS = ['overview','assign', 'reports', 'settlement'];
   const loadAllSessions = useCallback(async () => {
     setSessionsBusy(true); setSessionsError('');
@@ -487,7 +497,7 @@ export default function Workspace() {
     ensurePseudoSampleFiles(serviceSession,pseudoSampleFiles(makePseudoSeed().companies)).then(added=>{if(added){window.dispatchEvent(new CustomEvent('apfs-company-documents-updated',{detail:{}}));loadOperations?.();}}).catch(()=>{});
   },[pseudoMode,serviceSession]);
   const analysisRuns=analysisState.profileId===profile.id?analysisState.runs:[];
-  const dashboardOps=useMemo(()=>({...ops,aiRuns:analysisState.profileId===profile.id?analysisState.runs:[],aiReady:analysisState.profileId===profile.id}),[ops,analysisState,profile.id]);
+  const dashboardOps=useMemo(()=>({...ops,aiRuns:analysisState.profileId===profile.id?analysisState.runs:[],aiReady:analysisState.profileId===profile.id,reportVersions}),[ops,analysisState,profile.id,reportVersions]);
   function toggleCompany(id){
     setCheckedIds(ids=>ids.includes(id)?ids.filter(value=>value!==id):[...ids,id]);
   }
@@ -671,7 +681,7 @@ export default function Workspace() {
               {exportError && <div className="alert error" role="alert">{exportError}</div>}</form></details>
           <div className="list-controls"><label>정렬<select value={sortKey} onChange={event => setSortKey(event.target.value)}>{Object.entries(SORTS).map(([key, [label]]) => <option key={key} value={key}>{key === 'intake' ? intakeName : label}</option>)}</select></label><label>순서<select value={sortDir} onChange={event => setSortDir(event.target.value)}><option value="asc">오름차순</option><option value="desc">내림차순</option></select></label><label>페이지당<select value={pageSize} onChange={event => setPageSize(event.target.value === 'all' ? 'all' : Number(event.target.value))}>{PAGE_SIZES.map(value => <option key={value} value={value}>{value === 'all' ? '전체' : `${value}개`}</option>)}</select></label></div></div>
         {busy && <div className="progress-box" role="status"><progress aria-label="경영체 목록 불러오는 중"/><span>경영체 목록을 불러오는 중입니다. 데이터가 많으면 시간이 걸릴 수 있습니다.</span></div>}
-        <CompanyTable rows={pageRows} peopleById={peopleById} onPick={company=>setPreviewId(company.id)} selectedId={previewId} empty={!busy} intakeName={intakeName} ops={dashboardOps} admin={admin} startIndex={pageFrom} checkedIds={checkedIds} onToggle={toggleCompany} onToggleAll={(ids,on)=>setCheckedIds(current=>on?[...new Set([...current,...ids])]:current.filter(id=>!ids.includes(id)))} onAnalysis={company=>pick(company,'sasurae-ai-analysis')} sort={{key:sortKey,dir:sortDir}} onSort={key=>{if(key===sortKey)setSortDir(sortDir==='asc'?'desc':'asc');else{setSortKey(key);setSortDir('asc');}}} onReset={filtersActive?resetFilters:undefined}/>
+        <CompanyTable rows={pageRows} otherYears={otherYears} peopleById={peopleById} onPick={company=>setPreviewId(company.id)} selectedId={previewId} empty={!busy} intakeName={intakeName} ops={dashboardOps} admin={admin} startIndex={pageFrom} checkedIds={checkedIds} onToggle={toggleCompany} onToggleAll={(ids,on)=>setCheckedIds(current=>on?[...new Set([...current,...ids])]:current.filter(id=>!ids.includes(id)))} onAnalysis={company=>pick(company,'sasurae-ai-analysis')} sort={{key:sortKey,dir:sortDir}} onSort={key=>{if(key===sortKey)setSortDir(sortDir==='asc'?'desc':'asc');else{setSortKey(key);setSortDir('asc');}}} onReset={filtersActive?resetFilters:undefined}/>
         <nav className="pager" aria-label="경영체 목록 페이지"><span aria-live="polite">{sorted.length ? `${pageFrom.toLocaleString()}–${pageTo.toLocaleString()} / ${sorted.length.toLocaleString()}행` : '표시할 행 없음'}</span>{pageSize !== 'all' && <div className="pager-buttons"><button disabled={currentPage <= 1} onClick={() => setPage(1)} aria-label="첫 페이지">«</button><button disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>이전</button><span>{currentPage} / {totalPages}</span><button disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>다음</button><button disabled={currentPage >= totalPages} onClick={() => setPage(totalPages)} aria-label="마지막 페이지">»</button></div>}</nav>
 </section>{preview&&<CompanyQuickPreview key={preview.id} company={preview} session={serviceSession} people={consultantPeople} peopleById={peopleById}
         ops={dashboardOps} admin={admin} busy={mutationBusy} onAssign={assignFromPreview} onClose={()=>setPreviewId(null)} onOpen={pick}/>}</div>}
@@ -717,7 +727,7 @@ export default function Workspace() {
               {id==='analysis'&&run&&<small className={`detail-ai-chip ${run.status}`}>{aiLabel(run)}</small>}
             </button>)}</div>
           <div role="tabpanel" className="detail-tabpanel" id={'detail-pane-'+activeTab} aria-labelledby={'detail-tab-'+activeTab} tabIndex={0}>
-            {activeTab==='overview'&&<CompanyDetailOverview key={key} company={selected} notes={companyNote(selected,'notes')}
+            {activeTab==='overview'&&<CompanyDetailOverview key={key} company={selected} otherYears={otherYears.get(selected.id)||[]} onOpenRecord={company=>pick(company)} notes={companyNote(selected,'notes')}
               internalNotes={companyNote(selected,'intween_notes')} consultant={consultant} admin={admin} canMail={admin||!!pseudoMode}
               busy={mutationBusy} materials={materials} emails={emailMessages} onAssign={()=>setBatchAction({kind:'assign',ids:[selected.id]})}
               onEdit={()=>startEdit(selected)} onAbandon={()=>abandonCompany(selected)} onFiles={()=>selectDetailTab('documents')} onEditIR={()=>setIrEditingId(selected.id)} onMail={openEmailComposer}/>}
@@ -745,7 +755,7 @@ export default function Workspace() {
       {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={consultantPeople} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment} onQuickAssign={quickAssign} rosterActions={rosterActions} onAutoAssign={()=>setAutoOpen(true)}
         onBatchAssign={batchAssign} onApplyBatch={applyAssignBatch} session={serviceSession} onBootstrapDone={onBootstrapDone} onOpenDiagnosis={()=>{setStatusFilter('진단 대기');setSection('companies');}} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
         mutationBusy={mutationBusy} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
-      {section === 'reports' && <ReportsView sessions={allSessions} companies={companies} peopleById={peopleById} loading={sessionsBusy || busy} error={sessionsError} onPick={pick} onMail={admin?targets=>setBulk({task:{id:'report',subject:'컨설팅 보고서 제출 안내',body:'지난 회차 컨설팅 보고서가 아직 제출되지 않았습니다.\n작성하신 보고서를 담당 컨설턴트에게 전달해 주시면 제출 처리하겠습니다.'},targets}):undefined}/>}
+      {section === 'reports' && <ReportsView sessions={allSessions} companies={companies} peopleById={peopleById} versions={reportVersions} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
       {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {editing && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeEditor(); }}>
@@ -793,7 +803,7 @@ export default function Workspace() {
 function Fact({ label, value }) { return <div className="fact"><span>{label}</span><b>{value || '미기재'}</b></div>; }
 const statusTone = status => /완료|제출/.test(status || '') ? 'green' : /대기|미배정|미기재/.test(status || '') ? 'amber' : /진행|검토|작성/.test(status || '') ? 'blue' : '';
 const reportTone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
-function CompanyTable({rows,peopleById,onPick,empty,intakeName='접수일',admin=false,startIndex=1,selectedId,ops,checkedIds=[],onToggle,onToggleAll,onAnalysis,sort,onSort,onReset}) {
+function CompanyTable({rows,otherYears,peopleById,onPick,empty,intakeName='접수일',admin=false,startIndex=1,selectedId,ops,checkedIds=[],onToggle,onToggleAll,onAnalysis,sort,onSort,onReset}) {
   const SORTABLE={'경영체 · 사업자번호':'name','단계':'status',[intakeName]:'intake'};
   const head=label=>{const key=SORTABLE[label];if(!key||!onSort)return <th scope="col" key={label}>{label}</th>;const on=sort?.key===key;
     return <th scope="col" key={label} aria-sort={on?(sort.dir==='asc'?'ascending':'descending'):'none'}><button type="button" className={'th-sort'+(on?' on':'')} onClick={()=>onSort(key)}>{label}<span aria-hidden="true">{on?(sort.dir==='asc'?' ▲':' ▼'):' ↕'}</span></button></th>;};
@@ -808,7 +818,7 @@ function CompanyTable({rows,peopleById,onPick,empty,intakeName='접수일',admin
         <td className="num">{startIndex+index}</td>
         <td><button type="button" className="company-name-button" onClick={event=>{event.stopPropagation();onPick(company);}} aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`}><b>{company.business_name}</b></button>
           <small>{company.business_registration_number||'—'}</small>{newer&&<Pill tone="red">신규</Pill>}</td>
-        <td>{companyRegion(company)}</td><td>{company.ir_direct&&<Pill tone="blue">IR 직행</Pill>}{/재도전|^(o|y|true|1|예)$/i.test(company.reapplicant||'')&&<Pill tone="blue">재도전</Pill>}</td>
+        <td>{companyRegion(company)}</td><td>{company.ir_direct&&<Pill tone="blue">IR 직행</Pill>}{(otherYears?.get(company.id)||[]).length>0?<Pill tone="blue">재도전 ({otherYears.get(company.id).map(item=>item.program_year||'이전').join('·')} 이력)</Pill>:/재도전|^(o|y|true|1|예)$/i.test(company.reapplicant||'')&&<Pill tone="blue">재도전</Pill>}</td>
         <td><Pill tone={statusTone(company.status)}>{company.status||'상태 미기재'}</Pill></td>
         <td>{peopleById[company.consultant_id]?.display_name||(company.consultant_id?'배정됨':'미배정')}</td>
         <td>{company.intake_date||'—'}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td><td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
