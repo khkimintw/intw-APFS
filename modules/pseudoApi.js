@@ -1,9 +1,10 @@
 const KEY='apfs-pseudo-v1';
+import { validateVersionInput } from './reportVersions.js';
 import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed.js';
 import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople.js';
 import { handlePseudoConsultants, applyAssignment } from './pseudoConsultants.js';
 const makeSeed=makePseudoSeed;
-function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
+function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
 export function pseudoRequest(session,path,options={}){
  if(typeof window==='undefined')throw Error('시뮬레이션은 브라우저에서만 사용할 수 있습니다.');
@@ -14,6 +15,19 @@ export function pseudoRequest(session,path,options={}){
  const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;
  if(handled){out=handled.out;if(handled.changed)localStorage.setItem(KEY,JSON.stringify(d))}
  else if(path==='/companies'&&method==='GET')out=d.companies.filter(c=>admin||own(c));
+ else if(path==='/report-versions'&&method==='GET')out=d.reportVersions.filter(v=>admin||own(d.companies.find(c=>c.id===v.company_id))).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+ else if(/^\/companies\/[^/]+\/report-versions$/.test(path)){
+  const cid=path.split('/')[2],company=d.companies.find(c=>c.id===cid);
+  if(!company||!(admin||own(company)))throw Error('항목을 찾을 수 없거나 접근할 수 없습니다.');
+  if(method==='GET')out=d.reportVersions.filter(v=>v.company_id===cid).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  else if(method==='POST'){
+   if(company.status==='포기')throw Error('포기 처리된 기업에는 보고서를 추가할 수 없습니다.');
+   const problem=validateVersionInput(body,cid);if(problem)throw Error(problem);
+   out={id:uid('rv'),company_id:cid,kind:body.kind,round_completed:body.kind==='consulting'?Number(body.round_completed):null,file_name:String(body.file_name).slice(0,240),file_size:Number(body.file_size)||0,uploaded_by:admin?'p-admin':'p-user',uploaded_by_name:admin?'가상 관리자':'가상 컨설턴트',created_at:new Date().toISOString()};
+   d.reportVersions.unshift(out);localStorage.setItem(KEY,JSON.stringify(d));
+  }
+ }
+ else if(/^\/report-versions\/[^/]+\/download$/.test(path))out=null;
  else if(path==='/delivery-history'&&method==='GET')out=admin?[...d.emails].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))):[];
  else if(path==='/pseudo-ai-runs'&&method==='GET'){let changed=false;for(const run of d.aiRuns||[]){if(run.simulated&&['queued','running'].includes(run.status)&&Date.now()>=Date.parse(run.started_at)+run.simulate_ms){run.status='completed';run.finished_at=new Date(Date.parse(run.started_at)+run.simulate_ms).toISOString();changed=true;}else if(run.simulated&&run.status==='queued'&&Date.now()>=Date.parse(run.started_at)+2500){run.status='running';changed=true;}}if(changed)localStorage.setItem(KEY,JSON.stringify(d));out=(d.aiRuns||[]).filter(run=>admin||own(d.companies.find(c=>c.id===run.company_id)));}
  else if(path==='/pseudo-ai-runs'&&method==='POST'){d.aiRuns=[body,...(d.aiRuns||[]).filter(run=>run.id!==body.id)].sort((a,b)=>b.started_at.localeCompare(a.started_at));localStorage.setItem(KEY,JSON.stringify(d));out=body;}

@@ -2,7 +2,7 @@
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
 import { ASSESSMENT_RUBRIC } from './assessmentWeights.js';
 
-export const PSEUDO_SEED_VERSION = 9;
+export const PSEUDO_SEED_VERSION = 10;
 const DAY = 86400000;
 const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
@@ -18,6 +18,16 @@ const C = (id, name, extra) => ({
   created_at: new Date(Date.now() - 20 * DAY).toISOString(), ...extra,
 });
 
+function pseudoReportVersions() {
+  const at = days => new Date(Date.now() + days * 86400000).toISOString();
+  const V = (id, company_id, kind, round, name, days, by = '가상 컨설턴트') => ({ id, company_id, kind, round_completed: kind === 'consulting' ? round : null, file_name: name, file_size: 240000, uploaded_by: 'p-user', uploaded_by_name: by, created_at: at(days) });
+  return [
+    V('p-rv-1', 'p-company-1', 'diagnosis', null, '들녘_기업진단보고서.hwp', -28),
+    V('p-rv-2', 'p-company-1', 'consulting', 1, '들녘_컨설팅보고서_v1.hwp', -14),
+    V('p-rv-3', 'p-company-1', 'consulting', 2, '들녘_컨설팅보고서_v2.hwp', -3),
+    V('p-rv-4', 'p-company-u3', 'diagnosis', null, '푸른들_기업진단보고서.hwp', -23),
+  ];
+}
 export function makePseudoSeed() {
   const now = new Date().toISOString();
   const r17 = thursday(2), r18 = thursday(6);
@@ -103,7 +113,7 @@ export function makePseudoSeed() {
   // 원본 엑셀의 진단 컨설턴트 이름(명단 만들기 시연용)
   companies.filter(company => !company.consultant_id).forEach((company, index) => { company.diagnosis_consultant = ['김종주', '김종주', '이명수', '없음', '박상일'][index % 5]; });
   return {
-    seedVersion: PSEUDO_SEED_VERSION, consultants: pseudoRoster(), companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
+    seedVersion: PSEUDO_SEED_VERSION, consultants: pseudoRoster(), reportVersions: pseudoReportVersions(), companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
     profiles: pseudoProfiles(),
     privacy: { phone: 'managers', email: 'managers', region: 'members', bio: 'members', expertise: 'members' },
     feedback: [], avatars: {}, activity: [],
