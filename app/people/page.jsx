@@ -1,3 +1,3 @@
 'use client';
-import PeopleView from '../../components/people/PeopleView';
-export default function Page() { return <PeopleView />; }
+import PeopleRedirect from '../../components/people/PeopleRedirect';
+export default function Page() { return <PeopleRedirect />; }

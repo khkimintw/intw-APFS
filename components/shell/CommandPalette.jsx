@@ -4,20 +4,21 @@ import { useRouter } from 'next/navigation';
 import { apiRequest } from '../../modules/api';
 import Icon from '../Icons';
 
-// Ctrl/⌘+K. 화면 이동과 사람 찾기를 한곳에서 한다.
-export default function CommandPalette({ open, onClose, items, session }) {
+// Ctrl/⌘+K. 화면 이동을 한곳에서 한다. 사람 찾기는 사람 관리 권한이 있을 때만.
+export default function CommandPalette({ open, onClose, items, session, canFindPeople = false }) {
   const router = useRouter();
   const [query, setQuery] = useState(''), [people, setPeople] = useState([]), [index, setIndex] = useState(0);
   const input = useRef(null);
   useEffect(() => {
     if (!open) return;
     setQuery(''); setIndex(0); setTimeout(() => input.current?.focus(), 0);
+    if (!canFindPeople) { setPeople([]); return; }
     apiRequest(session, '/people').then(list => setPeople(list || [])).catch(() => setPeople([]));
-  }, [open, session]);
+  }, [open, session, canFindPeople]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     const pages = items.filter(item => !q || item.label.toLowerCase().includes(q));
-    const folks = q ? people.filter(p => [p.display_name, p.title, p.department].some(v => String(v || '').toLowerCase().includes(q))).slice(0, 6).map(p => ({ label: p.display_name, hint: [p.title, p.department].filter(Boolean).join(' · '), href: '/people/' + p.id, icon: 'user' })) : [];
+    const folks = q ? people.filter(p => [p.display_name, p.title, p.department].some(v => String(v || '').toLowerCase().includes(q))).slice(0, 6).map(p => ({ label: p.display_name, hint: [p.title, p.department].filter(Boolean).join(' · '), href: '/admin/people/' + p.id, icon: 'user' })) : [];
     return [...pages, ...folks];
   }, [query, items, people]);
   useEffect(() => setIndex(0), [query]);

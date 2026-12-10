@@ -36,7 +36,7 @@ export function AdminHome() {
   return <AdminShell title="관리 홈" subtitle="계정, 구성원 정보, 기록을 한곳에서 관리해요." need="people">
     {admin && <div className="stat-row">
       <Link className="stat" href="/admin/accounts"><span>승인 대기 계정</span><strong>{accounts.data ? pending : '–'}</strong><small>{pending ? '확인이 필요해요' : '모두 처리했어요'}</small></Link>
-      <Link className="stat" href="/admin/accounts"><span>전체 계정</span><strong>{accounts.data ? accounts.data.length : '–'}</strong><small>승인·활성 상태 확인</small></Link>
+      <Link className="stat" href="/admin/accounts"><span>로그인 계정</span><strong>{accounts.data ? accounts.data.length - pending : '–'}</strong><small>승인 대기 {accounts.data ? pending : '–'}건 · 승인·활성 상태 확인</small></Link>
       <Link className="stat" href="/admin/feedback"><span>새 의견</span><strong>{feedback.data ? fresh : '–'}</strong><small>읽지 않은 의견</small></Link>
     </div>}
     <div className="grid-2">
@@ -116,12 +116,12 @@ export function AdminPeoplePage() {
   const list = (people || []).filter(p => !q.trim() || [p.display_name, p.title, p.department, p.region].some(v => String(v || '').toLowerCase().includes(q.trim().toLowerCase())));
   return <AdminShell title="사람 관리" subtitle="구성원의 직함·소속·연락처 같은 프로필 정보를 고쳐요. 역할과 승인은 ‘계정 및 권한’에서 바꿔요." need="people">
     <section className="tile">
-      <div className="filter-row"><label className="search-box"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름, 직함, 소속으로 찾기" aria-label="구성원 검색" /></label><Link className="ghost-button" href="/people">부서별 보드에서 옮기기</Link></div>
+      <div className="filter-row"><label className="search-box"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름, 직함, 소속으로 찾기" aria-label="구성원 검색" /></label><Link className="ghost-button" href="/admin/people/board">부서별 보드에서 옮기기</Link></div>
       {error && <p className="alert error" role="alert">{error}</p>}
       <div className="table-wrap"><table className="data-table"><thead><tr><th scope="col">이름</th><th scope="col">직함</th><th scope="col">소속</th><th scope="col">연락처</th><th scope="col">지역</th><th scope="col"><span className="sr-only">수정</span></th></tr></thead>
         <tbody>{list.map(person => <tr key={person.id}><td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b>{person.display_name}</b><small>{roleChip(person)}{person.can_manage_people ? ' · 구성원 관리' : ''}</small></div></div></td>
           <td>{person.title || '—'}</td><td>{person.department || '—'}</td><td>{(person.masked || []).includes('phone') ? <span className="lock"><Icon name="lock" size={13} /> 비공개</span> : person.phone || '—'}</td><td>{(person.masked || []).includes('region') ? <span className="lock"><Icon name="lock" size={13} /> 비공개</span> : person.region || '—'}</td>
-          <td><Link className="ghost-button small" href={'/people/' + person.id}>보기·수정</Link></td></tr>)}</tbody></table>
+          <td><Link className="ghost-button small" href={'/admin/people/' + person.id}>보기·수정</Link></td></tr>)}</tbody></table>
         {people && !list.length && <p className="empty">조건에 맞는 구성원이 없어요.</p>}</div>
     </section>
   </AdminShell>;

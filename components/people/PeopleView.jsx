@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { useApp } from '../AppProvider';
-import MemberShell from '../shell/MemberShell';
+import AdminShell from '../shell/AdminShell';
 import Icon from '../Icons';
 import Avatar, { useAvatarUrls } from '../Avatar';
 import PersonCard from './PersonCard';
@@ -41,7 +41,7 @@ export default function PeopleView() {
     if (!name || departments.includes(name)) { setNewDept(''); return; }
     setExtra(list => [...list, name]); setNewDept(''); setView('board');
   }
-  return <MemberShell active="people" title="사람" crumbs={<span>구성원</span>}>
+  return <AdminShell need="people" title="부서별 보드" subtitle={<Link href="/admin/people">← 사람 관리로</Link>}>
     <section className="tile">
       <div className="tile-head"><div><h2>구성원 {people ? `${filtered.length}명` : ''}</h2><p className="sub">이름을 누르면 프로필을 볼 수 있어요. 연락처 등은 공개 범위에 따라 보이는 정도가 달라요.</p></div>
         <div className="seg" role="group" aria-label="보기 방식"><button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><Icon name="list" size={15} /> 카드</button><button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}><Icon name="board" size={15} /> 부서별 보드</button></div></div>
@@ -61,11 +61,11 @@ export default function PeopleView() {
             <h3>{col.name || '소속 없음'} <span className="count">{col.items.length}</span></h3>
             <div className="board-list">{col.items.map(person => <DragItem key={person.id} payload={{ type: 'person', id: person.id }} disabled={!manager || !canEditPerson(profile, person)} className="board-card" label={`${person.display_name} 카드`}>
               {manager && canEditPerson(profile, person) && <Grip />}
-              <Link href={'/people/' + person.id} className="bc-main" draggable={false}><Avatar person={person} session={serviceSession} size={32} /><span><b>{person.display_name}</b><small>{person.title || roleChip(person)}</small></span></Link>
+              <Link href={'/admin/people/' + person.id} className="bc-main" draggable={false}><Avatar person={person} session={serviceSession} size={32} /><span><b>{person.display_name}</b><small>{person.title || roleChip(person)}</small></span></Link>
               {manager && canEditPerson(profile, person) && <MovePicker label="소속 이동" current={person.department || NONE} disabled={busy} options={[...departments.map(name => ({ value: name, label: name })), { value: NONE, label: '소속 없음' }]} onPick={value => move(person, value === null ? NONE : value)} />}
             </DragItem>)}{!col.items.length && <p className="drop-hint">여기에 놓기</p>}</div>
           </DropZone>)}</div>
         </>}
     </section>
-  </MemberShell>;
+  </AdminShell>;
 }

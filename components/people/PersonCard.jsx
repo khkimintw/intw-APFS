@@ -8,7 +8,7 @@ export function PrivacyLock({ children = '비공개' }) {
 }
 export default function PersonCard({ person, session, compact = false }) {
   const masked = person.masked || [];
-  return <Link className={`person-card${compact ? ' compact' : ''}`} href={'/people/' + person.id}>
+  return <Link className={`person-card${compact ? ' compact' : ''}`} href={'/admin/people/' + person.id}>
     <Avatar person={person} session={session} size={compact ? 40 : 56} />
     <div className="pc-body">
       <div className="pc-name"><b>{person.display_name}</b><span className={`role-chip chip-${person.role === 'user' ? person.user_kind : person.role}`}>{roleChip(person)}</span></div>

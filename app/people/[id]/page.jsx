@@ -1,4 +1,4 @@
 'use client';
 import { use } from 'react';
-import PersonProfileView from '../../../components/people/PersonProfileView';
-export default function Page({ params }) { const { id } = use(params); return <PersonProfileView id={id} />; }
+import PeopleRedirect from '../../../components/people/PeopleRedirect';
+export default function Page({ params }) { const { id } = use(params); return <PeopleRedirect id={id} />; }

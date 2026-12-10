@@ -58,7 +58,7 @@ export default function Workspace() {
   const { session, serviceSession, profile, actualProfile, pseudoMode, setPseudoMode, onSignOut, onProfile, capabilities = {}, isHost } = useApp();
   const router = useRouter();
   const admin = isAdmin(profile), host = isHost;
-  const canAddCompany = admin || (profile.role === 'user' && profile.user_kind === 'consultant');
+  const canAddCompany = admin; // 경영체 등록·엑셀 업로드는 관리자만. 컨설턴트는 배정된 경영체만 본다.
   const [uiSeed] = useState(() => { try { return typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem(`apfs-ui-${profile.id}`) || '{}') : {}; } catch { return {}; } });
   // 다른 화면(사람·프로필 등)에서 `/?s=…&c=…` 로 들어올 때 주소를 정확히 읽으려면 window.location이 아니라 라우터 값을 써야 한다.
   const urlParams = useSearchParams();
@@ -184,7 +184,7 @@ export default function Workspace() {
     finally { setBusy(false); }
   }, [serviceSession, admin, profile.id, pseudoMode]);
   useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => { if (!admin && ['assign','users','delivery','ir','activity'].includes(section)) setSection('overview'); }, [admin, section]);
+  useEffect(() => { if (!admin && !['overview', 'companies', 'detail', 'reports'].includes(section)) { setSection('overview'); setToast('이 화면은 관리자만 쓸 수 있어서 내 업무로 이동했어요.'); } }, [admin, section]);
   useEffect(() => {
     const legacy = LEGACY_REDIRECT[section] || LEGACY_REDIRECT[urlParams?.get('s')];
     if (legacy) { setSection('overview'); router.replace(legacy); return; }
@@ -723,7 +723,7 @@ export default function Workspace() {
         </div>;
       })()}
       {section === 'detail' && !selected && <section className="surface empty-state">조회 가능한 경영체가 없습니다.</section>}
-      {section === 'import' && (admin || pseudoMode === 'user') && <ImportPanel session={serviceSession} companies={companies} onDone={refresh}/>}
+      {section === 'import' && admin && <ImportPanel session={serviceSession} companies={companies} onDone={refresh}/>}
       {section==='ir'&&admin&&<IRCalendarView companies={companies} rounds={irRounds} roundsError={roundsError} month={irMonth} onMonthChange={setIrMonth} onPick={pick}
         ops={dashboardOps} busy={mutationBusy} onRefresh={()=>{loadOperations();loadRounds();refresh();}}
         onMoveEvent={moveIrEvent} onSaveRound={saveIrRound} onDeleteRound={deleteIrRound} onSetCompanyRound={setCompanyRound} onEditCompany={company=>setIrEditingId(company.id)}

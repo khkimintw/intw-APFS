@@ -33,7 +33,7 @@ export default function MyProfile() {
       </section>
       <div className="profile-side"><section className="tile"><div className="tile-head"><h2>계정</h2></div>
         <dl className="kv-list"><div className="kv"><dt>로그인 이메일</dt><dd>{loginEmail || '—'}</dd></div><div className="kv"><dt>로그인 방식</dt><dd>{pseudoMode ? '가상 미리보기' : PROVIDER[provider] || provider || '—'}</dd></div><div className="kv"><dt>역할</dt><dd>{roleChip(profile)}{profile.can_manage_people ? ' · 구성원 정보 관리' : ''}</dd></div><div className="kv"><dt>계정 상태</dt><dd>{profile.approved ? (profile.active ? '승인됨 · 사용 중' : '승인됨 · 중지') : '승인 대기'}</dd></div></dl>
-        {me && <Link className="ghost-button" href={'/people/' + me.id}>내 프로필 보기</Link>}</section></div>
+        </section></div>
     </div>
   </MemberShell>;
 }

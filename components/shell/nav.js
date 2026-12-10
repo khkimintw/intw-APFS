@@ -5,7 +5,6 @@ export const MEMBER_NAV = [
   ['수행', [['assign', 'assign', '배정 관리', true], ['roster', 'users', '컨설턴트 명단', true, '/consultants'], ['review', 'edit', '검토 의견서', true]]],
   ['보고·정산', [['reports', 'check', '보고 현황', false], ['settlement', 'coin', '보고·정산', true]]],
   ['일정', [['ir', 'calendar', 'IR 캘린더', true]]],
-  ['구성원', [['people', 'users', '사람', false, '/people']]],
 ];
 export const ADMIN_NAV = [
   ['', [['home', 'home', '관리 홈', '/admin']]],

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppProvider';
-import MemberShell from '../shell/MemberShell';
+import AdminShell from '../shell/AdminShell';
 import Avatar from '../Avatar';
 import Icon from '../Icons';
 import AvatarEditor from './AvatarEditor';
@@ -29,13 +29,12 @@ export default function PersonProfileView({ id }) {
   }, [serviceSession, admin, id, !!person]); // eslint-disable-line react-hooks/exhaustive-deps
   const departments = useMemo(() => [...new Set((people || []).map(p => p.department).filter(Boolean))], [people]);
   const assigned = person && person.role === 'user' && person.user_kind === 'consultant' ? companies.filter(company => company.assigned_consultant_id === person.id) : [];
-  const crumbs = <><Link href="/people">사람</Link><span> / </span><span>{person?.display_name || '프로필'}</span></>;
-  if (!people) return <MemberShell active="people" crumbs={crumbs} title="프로필"><p className="empty" role="status">불러오는 중…</p></MemberShell>;
-  if (!person) return <MemberShell active="people" crumbs={crumbs} title="프로필"><section className="tile"><p className="empty">{error || '이 사람을 찾을 수 없거나 볼 수 있는 권한이 없어요.'}</p><Link className="ghost-button" href="/people">사람 목록으로</Link></section></MemberShell>;
+    if (!people) return <AdminShell need="people" title="프로필" subtitle={<Link href="/admin/people">← 사람 관리로</Link>}><p className="empty" role="status">불러오는 중…</p></AdminShell>;
+  if (!person) return <AdminShell need="people" title="프로필" subtitle={<Link href="/admin/people">← 사람 관리로</Link>}><section className="tile"><p className="empty">{error || '이 사람을 찾을 수 없거나 볼 수 있는 권한이 없어요.'}</p><Link className="ghost-button" href="/admin/people">사람 관리로</Link></section></AdminShell>;
   const masked = person.masked || [], canEdit = canEditPerson(profile, person);
   const afterSave = async (patch) => { await reload(); if (isSelf) onProfile?.({ ...profile, ...patch }); };
   const row = (label, content) => <div className="kv"><dt>{label}</dt><dd>{content}</dd></div>;
-  return <MemberShell active="people" crumbs={crumbs} title="프로필">
+  return <AdminShell need="people" title="프로필" subtitle={<Link href="/admin/people">← 사람 관리로</Link>}>
     <div className="profile-layout">
       <section className="tile profile-main">
         <div className="profile-hero">
@@ -66,5 +65,5 @@ export default function PersonProfileView({ id }) {
         </section>}
       </div>
     </div>
-  </MemberShell>;
+  </AdminShell>;
 }
