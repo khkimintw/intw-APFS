@@ -23,9 +23,13 @@ create index if not exists review_opinion_runs_company_idx on public.review_opin
 
 alter table public.review_opinion_runs enable row level security;
 drop policy if exists review_runs_admin_all on public.review_opinion_runs;
-create policy review_runs_admin_all on public.review_opinion_runs for all to authenticated
-  using ((select private.current_app_role()) in ('host'::public.app_role, 'admin'::public.app_role))
+drop policy if exists review_runs_insert on public.review_opinion_runs;
+drop policy if exists review_runs_rw on public.review_opinion_runs;
+create policy review_runs_insert on public.review_opinion_runs for insert to authenticated
   with check ((select private.current_app_role()) in ('host'::public.app_role, 'admin'::public.app_role) and created_by = (select auth.uid()));
+-- 다른 관리자가 만든 이력도 읽고 고칠 수 있다.
+create policy review_runs_rw on public.review_opinion_runs for all to authenticated
+  using ((select private.current_app_role()) in ('host'::public.app_role, 'admin'::public.app_role)) with check ((select private.current_app_role()) in ('host'::public.app_role, 'admin'::public.app_role));
 revoke all on public.review_opinion_runs from anon;
 grant select, insert, update, delete on public.review_opinion_runs to authenticated;
 

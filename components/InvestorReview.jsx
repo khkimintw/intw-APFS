@@ -147,7 +147,7 @@ export default function InvestorReview({ companies, session, account, peopleById
       const next = { ...result, rows, ...built, finished: new Date().toISOString(), edited: true };
       setResult(next); setDraft(null);
       if (pseudo) await saveHistory(next).catch(() => {});
-      else { const stored = history.find(item => item.id === next.id); if (stored) { await replacePpt(session, stored, next).catch(() => {}); await refresh().catch(() => {}); } else await saveHistory(next).catch(() => {}); }
+      else { const stored = history.find(item => item.id === next.id); if (stored) { await replacePpt(session, stored, next).catch(() => setError('수정한 PPT를 서버에 저장하지 못했어요. 방금 만든 PPT는 바로 내려받을 수 있어요.')); await refresh().catch(() => {}); } else await saveHistory(next).catch(() => {}); }
     } catch (err) { setError(err.message); }
   }
 

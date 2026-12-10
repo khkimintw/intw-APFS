@@ -22,7 +22,7 @@ export default function ReportVersions({ company, session, rawSession, editor, l
 
   function openDialog(kind) {
     const last = of('consulting')[0];
-    setFile(null); setError(''); setRound(kind === 'consulting' ? Math.min(9, (last?.round_completed || 0) + 1) : 1); setDialog(kind);
+    setFile(null); setError(''); setRound(kind === 'consulting' ? Math.min(5, (last?.round_completed || 0) + 1) : 1); setDialog(kind);
   }
   async function submit(event) {
     event.preventDefault();
