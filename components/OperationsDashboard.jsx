@@ -42,8 +42,8 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
       const count = item.kind ? done.length : irDates.filter(date=>date<today).length;
       const pct = Math.round(count/item.target*100);
       const pace = item.kind ? done.filter(s=>s.scheduled_on?.startsWith(month)).length - Math.floor(item.monthly*day/days) : null;
-      return <article key={item.label} className="ops-card"><header><span>{item.label}</span><b className={pace<0?'ops-amber':'ops-green'}>{loading || sessionsError ? '—' : pct+'%'}</b></header>
-        <strong>{loading || sessionsError ? '—' : count}<small> / {item.target}{item.kind?'건':'회'}</small></strong>
+      return <article key={item.label} className="ops-card"><header><span>{item.label}</span><b className={pace<0?'ops-amber':'ops-green'}>{loading ? <i className="skel" aria-label="불러오는 중" /> : sessionsError ? '—' : pct+'%'}</b></header>
+        <strong>{loading ? <i className="skel wide" aria-label="불러오는 중" /> : sessionsError ? '—' : count}<small> / {item.target}{item.kind?'건':'회'}</small></strong>
         <progress className={pace<0?'ops-amber':'ops-green'} max="100" value={Math.min(pct,100)} aria-label={item.label+' 목표 진행률'}/>
         <p>{item.kind ? <>이번 달 목표 {item.monthly}건 · <b className={pace<0?'ops-amber':'ops-green'}>{loading || sessionsError?'집계 중':pace===0?'계획대로':pace>0?`+${pace}건 앞섬`:`${Math.abs(pace)}건 뒤처짐`}</b></> :
           <>경과한 발표일 기준 · 다음 IR {next || '미정'}</>}</p></article>;
@@ -53,7 +53,7 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
         {TASKS.map(task=>{const matches=rows.filter(r=>r.tasks.includes(task.id)).map(r=>r.company);return <div className="ops-task" key={task.id}>
           <span className={task.urgent?'ops-dot ops-red':'ops-dot ops-amber'}/><div><b>{task.label}</b><small>{task.hint}</small></div>
           {task.subject && <button type="button" className="ops-notice" disabled={!matches.length || loading || !ops.emailReady || (task.id==='report'&&!!sessionsError)} onClick={()=>onMail(task,matches)}>안내 발송</button>}
-          <strong className={task.urgent?'ops-red':'ops-amber'}>{loading || (sessionsError && ['visit','report'].includes(task.id)) || (!ops.emailReady&&task.id==='survey') || (!ops.irReady&&task.id==='ir') ? '—' : matches.length}</strong>
+          <strong className={task.urgent?'ops-red':'ops-amber'}>{loading || (!ops.emailReady&&task.id==='survey') || (!ops.irReady&&task.id==='ir') ? <i className="skel" aria-label="불러오는 중" /> : (sessionsError && ['visit','report'].includes(task.id)) ? '—' : matches.length}</strong>
           <button type="button" className="text-button" onClick={()=>openTask(task.id)}>보기 →</button>
         </div>;})}
       </section>
