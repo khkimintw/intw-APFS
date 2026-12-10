@@ -6,6 +6,7 @@ import { apiRequest } from '../modules/api';
 import { pseudoRequest } from '../modules/pseudoApi';
 import Footer from './shell/Footer';
 
+const SIGNUP_DONE = '가입 신청이 접수됐어요. 관리자가 승인하면 이 이메일·비밀번호로 로그인할 수 있어요.';
 const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 const PREVIEW_ALLOWED = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_OFFLINE_PREVIEW === 'true';
@@ -18,6 +19,7 @@ export default function AppProvider({ children }) {
   const [busy, setBusy] = useState(true);
   const [mode, setMode] = useState('login');
   const [message, setMessage] = useState('');
+  const [signedUp, setSignedUp] = useState(false);
   const [form, setForm] = useState({ email: '', password: '', name: '' });
   const [pseudoTick, setPseudoTick] = useState(0);
   const [previewOnly, setPreviewOnlyState] = useState(false);
@@ -111,11 +113,15 @@ export default function AppProvider({ children }) {
     try {
       const result = mode === 'login'
         ? await supabase.auth.signInWithPassword({ email: form.email.trim(), password: form.password })
-        : await supabase.auth.signUp({ email: form.email.trim(), password: form.password, options: { data: { name: form.name.trim() } } });
-      if (result.error) { setMessage(mode === 'login' ? '로그인하지 못했습니다. 이메일·비밀번호 또는 계정 승인 상태를 확인해 주세요.' : '가입을 완료하지 못했습니다. 입력 형식과 이메일 수신함을 확인해 주세요.'); return; }
+        : await supabase.auth.signUp({ email: form.email.trim(), password: form.password, options: { data: { name: form.name.trim() }, emailRedirectTo: window.location.origin } });
+      if (result.error) {
+        const raw = String(result.error.message || '').toLowerCase();
+        if (mode === 'login' && (raw.includes('email not confirmed') || result.error.code === 'email_not_confirmed')) setMessage(SIGNUP_DONE);
+        else setMessage(mode === 'login' ? '로그인하지 못했습니다. 이메일·비밀번호 또는 계정 승인 상태를 확인해 주세요.' : '가입을 완료하지 못했습니다. 입력 형식을 확인해 주세요. 이미 가입한 이메일이면 로그인해 주세요.');
+        return;
+      }
       setForm(value => ({ ...value, password: '' }));
-      if (mode === 'signup' && !result.data.session) setMessage('가입 확인 이메일을 확인해 주세요. 이메일 인증 후 관리자 승인이 필요합니다.');
-      else if (mode === 'signup') setMessage('계정이 생성되었습니다. 관리자 승인 뒤 업무 메뉴를 이용할 수 있습니다.');
+      if (mode === 'signup') { setSignedUp(true); setMessage(SIGNUP_DONE); }
       if (result.data.session) await loadProfile(result.data.session);
     } catch { setMessage('인증 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
     finally { setBusy(false); }
@@ -159,8 +165,8 @@ export default function AppProvider({ children }) {
     <div className="auth-tabs"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); }}>로그인</button><button className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setMessage(''); }}>계정 만들기</button></div>
     <form onSubmit={submit} className="auth-form">{mode === 'signup' && <label>업무 표시명 (실명 대신 별칭)<input required maxLength={60} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} autoComplete="off" /></label>}<label>로그인 이메일<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="email" /></label><label>비밀번호<input type="password" required minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><button className="primary full" disabled={busy}>{mode === 'login' ? '로그인' : '가입 신청'}</button></form>
     <div className="auth-divider"><span>또는</span></div><button type="button" className="google-button" onClick={googleSignIn} disabled={!googleEnabled || busy}><strong>G</strong> {googleEnabled ? 'Google로 계속하기' : 'Google 로그인 · 준비 대기'}</button>
-    <p className="fine-print" role="status">Google 앱 사용 설정: {googleAppEnabled ? '켜짐' : '꺼짐'}. Supabase Google 공급자: {({ checking: '확인 중', enabled: '활성', disabled: '비활성', unavailable: '확인 실패' })[googleProvider]}. 두 설정이 모두 활성일 때 로그인할 수 있습니다.{!googleEnabled && ' 이메일 로그인을 이용해 주세요.'}</p>
+    {!googleEnabled && <p className="fine-print">Google 로그인은 준비 중이에요. 이메일로 로그인해 주세요.</p>}
     {PREVIEW_ALLOWED && <button type="button" className="ghost-button full" onClick={() => setPreviewOnly(true)}>로그인 없이 가상 화면 둘러보기</button>}
-    {message && <p className="form-message" role="status">{message}</p>}<p className="fine-print">로그인 이메일은 인증에만 사용합니다. 업무 화면에는 개인 연락처·주소·개인이메일을 표시하지 않습니다. 신규 계정은 관리자 승인 전 자료에 접근할 수 없습니다.</p></section></main><Footer /></div>;
+    {message && <p className={'form-message' + (signedUp && message === SIGNUP_DONE ? ' success' : '')} role="status">{message}</p>}<p className="fine-print">로그인 이메일은 인증에만 사용합니다. 업무 화면에는 개인 연락처·주소·개인이메일을 표시하지 않습니다. 신규 계정은 관리자 승인 전 자료에 접근할 수 없습니다.</p></section></main><Footer /></div>;
 }
 function AuthCard({ title, children }) { return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><h1>{title}</h1>{children}</section></main><Footer /></div>; }

@@ -56,6 +56,7 @@ export function AccountsPage() {
   const roster = useLoad(() => apiRequest(serviceSession, '/consultants').catch(() => []), [serviceSession]);
   const rosterByEmail = useMemo(() => new Map((roster.data || []).filter(row => row.email).map(row => [row.email.toLowerCase(), row])), [roster.data]);
   const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all');
+  const [approving, setApproving] = useState(null), [approveKind, setApproveKind] = useState('consultant');
   useAvatarUrls(serviceSession, accounts.data || []);
   const viewer = { ...profile, role: isHost ? 'host' : profile.role };
   async function update(person, patch) {
@@ -65,9 +66,9 @@ export function AccountsPage() {
     const risky = 'role' in patch ? `${name}의 역할을 ${roleName(person.role)} → ${roleName(patch.role)}(으)로 바꿀까요?`
       : patch.approved === false ? `${name}의 승인을 취소할까요? 바로 업무 화면에 접근할 수 없게 됩니다.`
       : patch.active === false ? `${name} 계정을 중지할까요? 로그인해도 업무를 할 수 없게 됩니다.`
-      : patch.approved === true ? `${name} 계정을 승인할까요?`
       : patch.can_manage_people === true ? `${name}에게 구성원 정보 관리 권한을 줄까요? 다른 사람의 프로필 정보(역할 제외)를 고칠 수 있게 돼요.`
       : patch.can_manage_people === false ? `${name}의 구성원 정보 관리 권한을 뺄까요?` : '';
+    if (patch.approved === true && !('user_kind' in patch)) { setApproveKind(person.user_kind === 'client' && person.approved ? 'client' : 'consultant'); setApproving(person); return; }
     if (risky && !window.confirm(risky)) return;
     setBusy(true); setNote(null);
     try { await apiRequest(serviceSession, '/profiles/' + person.id, { method: 'PATCH', body: patch }); await accounts.reload(); setNote({ tone: 'ok', text: '저장했습니다.' }); }
@@ -92,10 +93,17 @@ export function AccountsPage() {
             <select aria-label={`${person.display_name} 유형`} value={person.user_kind || 'client'} disabled={protectedAccount || busy} onChange={e => update(person, { user_kind: e.target.value })}><option value="consultant">컨설턴트</option><option value="client">경영체</option></select></div></td>
           <td><select aria-label={`${person.display_name} 경영체`} value={person.company_id || ''} disabled={protectedAccount || busy} onChange={e => update(person, { company_id: e.target.value || null })}><option value="">미배정</option>{(companies.data || []).map(company => <option key={company.id} value={company.id}>{company.business_name}</option>)}</select></td>
           <td>{isAdminRole(person) ? <span className="muted">관리자 권한 포함</span> : <button className={`toggle ${person.can_manage_people ? 'on' : ''}`} disabled={!canGrantPeopleManager(viewer) || busy} aria-pressed={!!person.can_manage_people} onClick={() => update(person, { can_manage_people: !person.can_manage_people })} title={canGrantPeopleManager(viewer) ? '' : '소유자만 바꿀 수 있어요.'}>{person.can_manage_people ? '권한 있음' : '없음'}</button>}</td>
-          <td><div className="stack row"><button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button><button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button>{!person.approved && rosterByEmail.get(String(person.email || '').toLowerCase()) && !rosterByEmail.get(String(person.email || '').toLowerCase()).profile_id && <button type="button" className="toggle" disabled={busy || protectedAccount} title="컨설턴트 명단에 같은 이메일이 있어요. 승인하면 명단과 자동으로 연결돼요." onClick={() => update(person, { user_kind: 'consultant', approved: true })}>컨설턴트로 승인 ({rosterByEmail.get(String(person.email || '').toLowerCase()).name})</button>}</div></td>
+          <td><div className="stack row"><button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button>{person.email_unconfirmed && <span className="badge amber" title="이메일 확인 메일이 도착하지 않아도 승인하면 로그인할 수 있어요.">이메일 미확인</span>}<button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button>{!person.approved && rosterByEmail.get(String(person.email || '').toLowerCase()) && !rosterByEmail.get(String(person.email || '').toLowerCase()).profile_id && <button type="button" className="toggle" disabled={busy || protectedAccount} title="컨설턴트 명단에 같은 이메일이 있어요. 승인하면 명단과 자동으로 연결돼요." onClick={() => update(person, { user_kind: 'consultant', approved: true })}>컨설턴트로 승인 ({rosterByEmail.get(String(person.email || '').toLowerCase()).name})</button>}</div></td>
         </tr>; })}</tbody></table>
         {accounts.data && !list.length && <p className="empty">조건에 맞는 계정이 없어요.</p>}</div>
     </section>
+    {approving && <div className="modal-back" role="presentation" onClick={() => setApproving(null)} onKeyDown={e => { if (e.key === 'Escape') setApproving(null); }}><div className="modal" role="dialog" aria-modal="true" aria-label="계정 승인" onClick={e => e.stopPropagation()}>
+      <h2>{approving.display_name || '이 계정'} 승인</h2>
+      <p>{approving.email}</p>
+      <label className="field">유형<select value={approveKind} onChange={e => setApproveKind(e.target.value)} autoFocus><option value="consultant">컨설턴트 (로그인해서 업무)</option><option value="client">경영체 (로그인하지 않는 기록용)</option></select></label>
+      {approving.email_unconfirmed && <p className="muted">승인하면 이메일 확인도 함께 처리돼요.</p>}
+      <div className="modal-actions"><button type="button" onClick={() => setApproving(null)}>취소</button><button type="button" className="primary" disabled={busy} onClick={async () => { const target = approving; setApproving(null); await update(target, { approved: true, user_kind: approveKind }); }}>승인</button></div>
+    </div></div>}
   </AdminShell>;
 }
 

@@ -2,7 +2,7 @@
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
 import { ASSESSMENT_RUBRIC } from './assessmentWeights.js';
 
-export const PSEUDO_SEED_VERSION = 8;
+export const PSEUDO_SEED_VERSION = 9;
 const DAY = 86400000;
 const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
@@ -236,7 +236,7 @@ function pseudoProfiles() {
     P('p-c3', 'user', 'consultant', '가상 컨설턴트 하늘', { title: '컨설턴트', department: '컨설팅 1팀', phone: '010-0000-2003', region: '영남', expertise: ['축산', '유통'] }),
     P('p-c4', 'user', 'consultant', '가상 컨설턴트 바람', { title: '선임 컨설턴트', department: '컨설팅 2팀', phone: '010-0000-2004', region: '수도권', expertise: ['농업 로봇', '투자 유치'] }),
     P('p-c5', 'user', 'consultant', '가상 컨설턴트 들', { title: '컨설턴트', department: '컨설팅 2팀', region: '강원·제주', expertise: ['유기농'] }),
-    P('p-new', 'user', 'client', '가상 신규 가입자', { approved: false, active: true, email: 'saebyeok@example.invalid' }),
+    P('p-new', 'user', 'client', '가상 신규 가입자', { approved: false, active: true, email: 'saebyeok@example.invalid', email_unconfirmed: true }),
     P('p-client1', 'user', 'client', '푸른들스마트팜 담당자', { title: '대표', department: '경영체', company_id: 'p-company-u3', phone: '010-0000-3001', region: '충남' }),
     P('p-client2', 'user', 'client', '해담버섯농원 담당자', { title: '팀장', department: '경영체', company_id: 'p-company-u4', phone: '010-0000-3002', region: '충북' }),
   ];
