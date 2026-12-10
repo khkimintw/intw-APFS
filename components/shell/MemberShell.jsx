@@ -31,13 +31,13 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => { if (!drawer) return undefined; const esc = event => { if (event.key === 'Escape') setDrawer(false); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [drawer]);
+  const adminHref = admin ? '/admin' : '/admin/people';
   const labelFor = (id, label) => (!admin && id === 'overview' ? '내 업무' : !admin && id === 'companies' ? (canConsultant ? '내 경영체' : '내 배정 기업') : label);
   const paletteItems = useMemo(() => [
     ...MEMBER_NAV.flatMap(([, list]) => list).filter(([, , , adminOnly]) => admin || !adminOnly).map(([id, icon, label, , href]) => ({ label: labelFor(id, label), icon, href: href, run: href ? undefined : () => go(id) })),
     { label: '내 프로필', icon: 'user', href: '/settings/profile' },
     ...(canSeeAdminSite(profile) ? [{ label: '관리자 페이지', icon: 'shield', href: adminHref }] : []),
-  ], [admin, profile.id, pseudoMode]);
-  const adminHref = admin ? '/admin' : '/admin/people'; // eslint-disable-line react-hooks/exhaustive-deps
+  ], [admin, profile.id, pseudoMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = MEMBER_NAV.map(([group, list]) => [group, list.filter(([, , , adminOnly]) => admin || !adminOnly)]).filter(([, list]) => list.length);
 
   return <div className={`shell${pseudoMode ? ' is-pseudo' : ''}${wide ? ' shell-wide' : ''}`}>
