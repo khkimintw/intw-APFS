@@ -24,7 +24,7 @@ export const ASSIGN_NOTICE_SUBJECT='담당 컨설턴트 배정 안내';
 export const assignNoticeSent=(emails,companyId)=>emails.find(item=>item.company_id===companyId&&item.status!=='failed'&&String(item.subject||'').includes(ASSIGN_NOTICE_SUBJECT));
 const kstDate=value=>value?new Date(value).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'}):'';
 
-export function AssignmentView({ companies, peopleById, people = [], sessions = [], loading, error, onPick, admin = false, onAssign, onMove, onQuickAssign, rosterActions, onAutoAssign, onBatchAssign, onOpenBatch, onMail, emails = [], emailReady = false, mutationBusy = false }) {
+export function AssignmentView({ companies, peopleById, people = [], sessions = [], loading, error, onPick, admin = false, onAssign, onMove, onQuickAssign, rosterActions, onAutoAssign, onBatchAssign, onOpenBatch, onMail, emails = [], emailReady = false, mutationBusy = false, onApplyBatch, session, onBootstrapDone, onOpenDiagnosis }) {
   const { consultant } = useJoin(companies, peopleById);
   const [noticeFilter,setNoticeFilter]=useState('unsent');
   const [checked,setChecked]=useState([]);
@@ -39,14 +39,25 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
   const toggle=id=>setChecked(ids=>ids.includes(id)?ids.filter(item=>item!==id):[...ids,id]);
   const allOn=rows.length>0&&rows.every(company=>checked.includes(company.id));
   return <Frame title="배정 관리" desc={admin?'미배정 기업을 지역 기준으로 배정하고, 배정 결과를 기업에 안내 메일로 알립니다.':'나에게 배정된 기업입니다.'} loading={loading} error={error}>
-    {admin&&<div className="assign-steps" aria-label="배정 절차">
-      <div className={unassignedCount?'on':''}><span>1</span><b>배정</b><small>미배정 {unassignedCount}곳</small></div>
-      <i aria-hidden="true">›</i>
-      <div className={emailReady&&unsent.length?'on':''}><span>2</span><b>배정 안내 메일</b><small>{emailReady?`미발송 ${unsent.length}곳`:'확인 중'}</small></div>
-      <i aria-hidden="true">›</i>
-      <div><span>3</span><b>진단 일정 조율</b><small>기업 상세 › 진단·컨설팅</small></div>
-    </div>}
-    {admin&&onMove&&<AssignBoard companies={companies} consultants={people} onMove={onMove} onQuickAssign={onQuickAssign} onPick={onPick} busy={mutationBusy} roster={rosterActions} onAutoAssign={onAutoAssign}/>}
+    {admin&&(()=>{
+      const live=companies.filter(item=>item.status!=='포기');
+      const done1=live.length-unassignedCount;
+      const done2=emailReady?assigned.length-unsent.length:0;
+      const scheduled=new Set(sessions.filter(item=>item.kind==='diagnosis'&&(item.scheduled_on||item.appointment_confirmed)).map(item=>item.company_id));
+      const done3=assigned.filter(item=>scheduled.has(item.id)).length;
+      const current=unassignedCount>0?1:(emailReady&&unsent.length>0?2:(done3<assigned.length?3:0));
+      const go=()=>{
+        if(current===1)document.getElementById('assign-board-title')?.scrollIntoView({behavior:'smooth',block:'start'});
+        else if(current===2){setNoticeFilter('unsent');setChecked([]);document.getElementById('assign-done-title')?.scrollIntoView({behavior:'smooth',block:'start'});}
+        else if(current===3)onOpenDiagnosis?.();
+      };
+      const steps=[[1,'배정',done1,live.length,'곳 배정'],[2,'배정 안내 메일',done2,assigned.length,'곳 발송'],[3,'진단 일정 조율',done3,assigned.length,'곳 일정 잡음']];
+      return <div className="assign-steps" aria-label="배정 절차">
+        {steps.map(([n,label,done,total,unit])=><div key={n} className={`${current===n?'on':''}${total>0&&done>=total?' done':''}`} aria-current={current===n?'step':undefined}><span>{n}</span><b>{label}</b><small>{n===2&&!emailReady?'확인 중':`${done}/${total}${unit}`}</small></div>)}
+        {current>0?<button type="button" className="primary next-step" onClick={go}>다음 단계로 · {steps[current-1][1]}</button>:<span className="pill green">모든 단계 완료</span>}
+      </div>;
+    })()}
+    {admin&&onMove&&<AssignBoard companies={companies} consultants={people} onMove={onMove} onQuickAssign={onQuickAssign} onPick={onPick} busy={mutationBusy} roster={rosterActions} onAutoAssign={onAutoAssign} onApplyBatch={onApplyBatch} session={session} onBootstrapDone={onBootstrapDone}/>}
     {admin&&<RegionMatchingPanel companies={companies} people={people} sessions={sessions} onAssign={onAssign} onBatchAssign={onBatchAssign} onOpenBatch={onOpenBatch} onPick={onPick} loading={loading} mutationBusy={mutationBusy}/>}
     <section className="assign-done" aria-labelledby="assign-done-title">
       <div className="section-head"><div><h3 id="assign-done-title">배정 완료 기업 <span className="pill">{assigned.length}곳</span></h3>

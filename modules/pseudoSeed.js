@@ -100,6 +100,8 @@ export function makePseudoSeed() {
   // 명단 기준 배정: 기존 담당 계정 → 명단 행
   const rosterOf = { 'p-user': 'p-con-1', 'p-other': 'p-con-2' };
   for (const company of companies) company.consultant_id = rosterOf[company.assigned_consultant_id] || null;
+  // 원본 엑셀의 진단 컨설턴트 이름(명단 만들기 시연용)
+  companies.filter(company => !company.consultant_id).forEach((company, index) => { company.diagnosis_consultant = ['김종주', '김종주', '이명수', '없음', '박상일'][index % 5]; });
   return {
     seedVersion: PSEUDO_SEED_VERSION, consultants: pseudoRoster(), companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
     profiles: pseudoProfiles(),

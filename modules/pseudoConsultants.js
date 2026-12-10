@@ -75,6 +75,21 @@ export function handlePseudoConsultants(d, session, rawPath, method, body) {
     log('INSERT', null, { ...row }, row);
     return result(present(d, row), true);
   }
+  if (parts[1] === 'bootstrap' && (method === 'GET' || method === 'POST')) {
+    const skip = new Set(['', '없음', '기업진단']);
+    const byName = new Map();
+    for (const company of d.companies) { const name = String(company.diagnosis_consultant || '').trim(); if (skip.has(name)) continue; if (!byName.has(name)) byName.set(name, []); byName.get(name).push(company); }
+    const names = [...byName.entries()].map(([name, list]) => ({ name, count: list.length, exists: d.consultants.some(item => item.name === name) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
+    if (method === 'GET') return result({ names, total: names.reduce((sum, item) => sum + item.count, 0) });
+    const wanted = Array.isArray(body?.names) ? new Set(body.names) : null;
+    let created = 0, assigned = 0;
+    for (const item of names.filter(entry => !wanted || wanted.has(entry.name))) {
+      let row = d.consultants.find(entry => entry.name === item.name);
+      if (!row) { row = { id: newId(), name: item.name, email: null, phone: null, team: null, region: [], expertise: [], capacity: 10, memo: null, active: true, profile_id: null, created_at: new Date().toISOString() }; d.consultants.push(row); log('INSERT', null, { ...row }, row); created++; }
+      if (body?.assign) for (const company of byName.get(item.name)) if (!company.consultant_id && company.status !== '포기') { company.consultant_id = row.id; assigned++; }
+    }
+    return result({ created, assigned, names: names.filter(entry => !wanted || wanted.has(entry.name)).length }, true);
+  }
   if (parts[1] === 'import' && method === 'POST') {
     const seen = new Set(d.consultants.map(item => item.email).filter(Boolean));
     let inserted = 0, duplicate = 0, invalid = 0;

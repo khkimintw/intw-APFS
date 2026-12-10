@@ -513,6 +513,28 @@ export default function Workspace() {
     const status=['배정 대기','등록 검토'].includes(company.status)?'진단 대기':undefined;
     return apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{consultant_id:consultantId||null,...(status?{status}:{})}});
   }
+  // 배정 미리보기에서 이미 확인했으므로 묻지 않고 적용한다. consultantId가 null이면 미배정으로 돌린다.
+  async function applyAssignBatch(items){
+    if(!admin||!items.length)return false;
+    const done=[],failed=[];
+    const ok=await mutate(async()=>{
+      for(const {company,consultantId} of items){
+        try{
+          if(consultantId)await assignBatchCompany(company,consultantId);
+          else await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:{consultant_id:null}});
+          done.push(company.id);
+        }catch{failed.push(company.business_name);}
+      }
+      await refresh();
+      if(done.length)setJustAssigned(done);
+      if(failed.length)throw new Error(`${done.length}곳 배정 완료 · 실패 ${failed.slice(0,5).join(', ')}${failed.length>5?` 외 ${failed.length-5}곳`:''}`);
+    },`${items.length}곳을 배정했어요. 안내 메일은 아직 보내지 않았어요.`);
+    return ok;
+  }
+  async function onBootstrapDone(out){
+    await rosterApi.reload();await refresh();
+    setToast(`명단 ${out.created}명을 만들고 경영체 ${out.assigned}곳을 배정했어요.`);
+  }
   async function batchAssign(items){
     if(!admin||!items.length)return false;
     const lines=items.slice(0,12).map(({company,consultantId})=>`· ${company.business_name} → ${peopleById[consultantId]?.display_name||'컨설턴트'}`).join('\n');
@@ -732,7 +754,7 @@ export default function Workspace() {
         return <IRScheduleDialog key={irEditingId} company={company} busy={mutationBusy} onClose={()=>setIrEditingId(null)}
           onSave={async patch=>{const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:patch});await refresh();},'IR 일정을 저장했습니다.');if(ok){setIrEditingId(null);loadOperations();}return ok;}}/>;})()}
       {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={consultantPeople} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment} onQuickAssign={quickAssign} rosterActions={rosterActions} onAutoAssign={()=>setAutoOpen(true)}
-        onBatchAssign={batchAssign} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
+        onBatchAssign={batchAssign} onApplyBatch={applyAssignBatch} session={serviceSession} onBootstrapDone={onBootstrapDone} onOpenDiagnosis={()=>{setStatusFilter('진단 대기');setSection('companies');}} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
         mutationBusy={mutationBusy} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {section === 'reports' && <ReportsView sessions={allSessions} companies={companies} peopleById={peopleById} loading={sessionsBusy || busy} error={sessionsError} onPick={pick} onMail={admin?targets=>setBulk({task:{id:'report',subject:'컨설팅 보고서 제출 안내',body:'지난 회차 컨설팅 보고서가 아직 제출되지 않았습니다.\n작성하신 보고서를 담당 컨설턴트에게 전달해 주시면 제출 처리하겠습니다.'},targets}):undefined}/>}
       {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
