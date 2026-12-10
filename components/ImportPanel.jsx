@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../modules/api';
-import { IMPORT_LIMITS, FIELD_LABELS, buildImportPreview, parseCsv } from '../modules/companyImport';
+import { IMPORT_LIMITS, FIELD_LABELS, buildImportPreview, parseCsv, errorHint, errorRowsCsv, mappingLabel } from '../modules/companyImport';
 
 const EXAMPLE_ROWS = [
   { business_name: '[예시] 다온농식품', business_registration_number: '000-00-00001', founded_year: '2020', ir_direct: false, status: '배정 대기', intake_date: '1주차' },
@@ -71,6 +71,14 @@ export default function ImportPanel({ session, companies, onDone }) {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function downloadErrors() {
+    const url = URL.createObjectURL(new Blob([errorRowsCsv(state.items)], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = '업로드_오류행.csv';
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   async function choose(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -123,15 +131,20 @@ export default function ImportPanel({ session, companies, onDone }) {
     <label className="upload-drop"><input type="file" accept=".xls,.xlsx,.csv" onChange={choose} disabled={busy}/><span>파일 선택 (.xls, .xlsx, .csv)</span><small>첫 번째 시트의 첫 행을 머리글로 읽습니다. 파일 열기 암호가 설정된 XLSX도 암호 2026으로 브라우저에서 해독해 읽습니다. 파일·암호는 서버로 전송하지 않습니다.</small></label>
     {state.phase === 'reading' && <div className="progress-box" role="status"><progress aria-label="파일 읽는 중"/><span>{state.name} 읽는 중…</span></div>}
     {error && <div className="alert error" role="alert">{error}</div>}
-    {error && state.mapped && <p className="fine-print">인식한 열: {state.mapped.map(item => FIELD_LABELS[item.field]).join(', ') || '없음'}</p>}
+    {error && state.mapped && <p className="fine-print">인식한 열: {state.mapped.map(mappingLabel).join(', ') || '없음'}</p>}
     {preview && <>
-      <div className="import-summary" role="status"><span>전체 <b>{state.counts.total}</b>행</span><span className="ok">신규 <b>{state.counts.new}</b></span><span className="warn">중복 건너뜀 <b>{state.counts.duplicate}</b></span><span className="bad">오류 <b>{state.counts.error}</b></span></div>
-      <p className="fine-print">인식한 열: {state.mapped.map(item => `${item.label} → ${FIELD_LABELS[item.field]}`).join(' · ')}</p>
+      <div className="import-summary" role="status"><span>전체 <b>{state.counts.total}</b>행</span><span className="ok">신규 <b>{state.counts.new}</b></span><span className="warn" title="이미 등록된 사업자번호(재도전이면 연도 확인)">이미 등록돼 건너뜀 <b>{state.counts.duplicate}</b></span><span className="bad">오류 <b>{state.counts.error}</b></span><span>설립연도 비움 <b>{state.items.filter(item => item.warnings?.length).length}</b></span></div>
+      <p className="fine-print">인식한 열: {state.mapped.map(mappingLabel).join(' · ')}</p>
       {state.ignored.length > 0 && <p className="fine-print">제외한 열 {state.ignored.length}개: {state.ignored.map(item => `${item.label}(${item.reason})`).join(' · ')}</p>}
-      <div className="table-wrap"><table className="import-table"><caption className="sr-only">가져오기 미리보기 (앞 20행)</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>설립연도</th><th>구분</th><th>상태</th></tr></thead><tbody>{shown.map(item => <tr key={item.line} className={item.status}><td>{item.line}</td><td>{item.status === 'new' ? '신규' : item.status === 'duplicate' ? '중복 건너뜀' : item.errors.join(', ')}</td><td>{item.values.business_name || '—'}</td><td>{item.values.business_registration_number || '—'}</td><td>{item.values.founded_year || '—'}</td><td>{item.values.ir_direct ? 'IR 직행' : '컨설팅'}</td><td>{item.values.status || '배정 대기'}</td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="import-table"><caption className="sr-only">가져오기 미리보기 (앞 20행)</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>설립연도</th><th>구분</th><th>상태</th></tr></thead><tbody>{shown.map(item => <tr key={item.line} className={item.status}><td>{item.line}</td><td>{item.status === 'new' ? '신규' : item.status === 'duplicate' ? '이미 등록된 사업자번호(재도전이면 연도 확인)' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td><td>{item.values.business_name || '—'}</td><td>{item.values.business_registration_number || '—'}</td><td>{item.values.founded_year || '—'}</td><td>{item.values.ir_direct ? 'IR 직행' : '컨설팅'}</td><td>{item.values.status || '배정 대기'}</td></tr>)}</tbody></table></div>
       {state.items.length > 20 && <p className="fine-print">앞 20행만 표시합니다. 나머지도 같은 규칙으로 처리됩니다.</p>}
       {state.phase === 'importing' && <div className="progress-box" role="status"><progress max={progress.total || 1} value={progress.done} aria-label="가져오기 진행률"/><span>등록 중 · {progress.done.toLocaleString()} / {progress.total.toLocaleString()}건 ({IMPORT_LIMITS.batchRows}건씩 전송)</span></div>}
-      <div className="import-actions"><button className="primary" onClick={run} disabled={busy || !state.counts.new}>{state.phase === 'importing' ? '등록 중…' : `신규 ${state.counts.new}건 등록`}</button><button type="button" className="ghost-button" onClick={() => setState({ phase: 'idle' })} disabled={busy}>취소</button></div>
+      {state.counts.error > 0 && <section className="import-errors" aria-labelledby="import-errors-title">
+        <div className="section-head"><div><h3 id="import-errors-title">오류 행 {state.counts.error}건 (등록되지 않아요)</h3><p>정상 행은 오류와 상관없이 등록할 수 있어요. 오류 행은 고쳐서 다시 올려 주세요.</p></div><button type="button" className="ghost-button" onClick={downloadErrors}>오류 행 CSV 내려받기</button></div>
+        <ul className="error-list">{state.items.filter(item => item.status === 'error').slice(0, 30).map(item => <li key={item.line}><b>{item.line}행 · {item.values.business_name || '(경영체명 없음)'}</b><span>{item.errors.join(', ')}</span>{item.errors.map(errorHint).filter(Boolean)[0] && <small>→ {item.errors.map(errorHint).filter(Boolean)[0]}</small>}</li>)}</ul>
+        {state.counts.error > 30 && <p className="fine-print">앞 30건만 표시해요. 전체는 CSV로 받을 수 있어요.</p>}
+      </section>}
+      <div className="import-actions"><button className="primary" onClick={run} disabled={busy || !state.counts.new}>{state.phase === 'importing' ? '등록 중…' : `정상 ${state.counts.new}건 등록`}</button><button type="button" className="ghost-button" onClick={() => setState({ phase: 'idle' })} disabled={busy}>취소</button></div>
     </>}
     {state.phase === 'done' && result && <div className="alert info" role="status">완료: 접수 {result.received}건 · 등록 <b>{result.inserted}</b>건 · 중복 건너뜀 {result.skipped_duplicate}건 · 오류 {result.invalid}건. 중복·오류 행은 위 미리보기에서 확인하세요.</div>}
     <section className="import-history" aria-labelledby="import-history-title"><div className="section-head"><div><h3 id="import-history-title">최근 등록 이력</h3><p>경영체가 등록된 시각과 작업 계정을 기록합니다.</p></div></div>{historyError && <p className="fine-print" role="status">{historyError}</p>}{history.length ? <div className="table-wrap"><table className="import-table"><caption className="sr-only">최근 업로드 이력과 되돌리기</caption><thead><tr><th>파일</th><th>작업자·시각</th><th>결과</th><th>작업</th></tr></thead><tbody>{history.map(item=><tr key={item.id}><td>{item.source_filename || '파일명 없음'}</td><td><b>{item.uploaded_by}</b><small><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('ko-KR')}</time></small></td><td>등록 {item.inserted_count} · 중복 {item.duplicate_count} · 오류 {item.invalid_count}</td><td>{item.undone_at ? <span className="pill">되돌림 완료</span> : item.inserted_count > 0 ? <button type="button" className="ghost-button danger-button" disabled={busy} onClick={async()=>{if(!window.confirm(`${item.source_filename||'이 업로드'}에서 추가된 ${item.inserted_count}개 경영체를 되돌릴까요? 수정했거나 회차가 연결된 데이터는 안전을 위해 취소되지 않습니다.`))return;setError('');try{await apiRequest(session,'/companies/import-undo',{method:'POST',body:{batch_id:item.id}});setHistory(await apiRequest(session,'/companies/import-history')||[]);await onDone?.();}catch(problem){setError(problem.message);}}}>업로드 취소</button> : <span>등록 없음</span>}</td></tr>)}</tbody></table></div>:!historyError&&<p className="fine-print">업로드 이력을 불러왔습니다. 새 배치부터 파일 단위로 기록됩니다.</p>}</section>

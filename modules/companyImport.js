@@ -38,17 +38,47 @@ export function mapHeaders(headers) {
     seen.add(field);fieldByColumn[index]=field;mapped.push({index,label,field});
   });return {fieldByColumn,mapped,ignored};
 }
+// 설립연도는 엑셀마다 모양이 달라 느슨하게 읽는다. 읽지 못하면 null(행은 버리지 않고 빈칸 + 경고).
+// 4자리 연도 · YYYY.MM.DD · YYYY-MM-DD · M/D/YY · M/D/YYYY · 엑셀 일련번호 · "18년" 을 연도로 바꾼다.
+// 두 자리 연도(yy)는 올해 yy 이하면 20yy, 넘으면 19yy.
+export function parseFoundedYear(value, now = new Date()) {
+  const thisYear = now.getFullYear(), thisYY = thisYear % 100;
+  const inRange = y => Number.isInteger(y) && y >= 1900 && y <= thisYear ? y : null;
+  const fromTwo = yy => (yy <= thisYY ? 2000 + yy : 1900 + yy);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : inRange(value.getFullYear());
+  const text = String(value ?? '').normalize('NFKC').trim();
+  if (!text) return null;
+  if (/^\d{4}(\.0+)?$/.test(text)) return inRange(Number(text.slice(0, 4)));
+  // 엑셀 일련번호(1900 날짜 체계): 4자리 연도와 겹치지 않는 5자리 숫자만 날짜로 본다.
+  if (/^\d{5,6}(\.\d+)?$/.test(text)) {
+    const serial = Math.floor(Number(text));
+    if (serial < 1 || serial > 80000) return null;
+    return inRange(new Date(Date.UTC(1899, 11, 30) + serial * 86400000).getUTCFullYear());
+  }
+  let m = /^(\d{2})\s*년?$/.exec(text);
+  if (m && /년/.test(text)) return inRange(fromTwo(Number(m[1])));
+  m = /^(\d{4})\s*년/.exec(text);
+  if (m) return inRange(Number(m[1]));
+  const parts = text.replace(/[년월일]/g, ' ').split(/[\s./\-]+/).filter(Boolean);
+  if (parts.length >= 2 && parts.every(part => /^\d{1,4}$/.test(part))) {
+    if (parts[0].length === 4) return inRange(Number(parts[0]));
+    const last = parts[parts.length - 1];
+    if (last.length === 4) return inRange(Number(last));
+    if (last.length === 2 && parts.length === 3) return inRange(fromTwo(Number(last)));
+  }
+  return null;
+}
 const yearOf=value=>{const m=/^\s*(\d{4})/.exec(String(value ?? ''));return m?Number(m[1]):NaN;};
 const clean=(value,max)=>{const s=String(value ?? '').replace(/\u0000/g,'').trim();return s.length>max?null:s;};
 export function sanitizeImportRow(raw) {
-  const errors=[],values={};
+  const errors=[],warnings=[],values={};
   const fields={business_name:300,business_registration_number:40,founded_year:10,theme:100,presentation_date:100,intake_date:100,status:100,reapplicant:100,
     representative_name:200,representative_phone:80,representative_email:240,representative_birth_year:10,representative_gender:30,
     contact_name:200,contact_phone:80,contact_email:240,address:500,business_summary:4000,revenue_2024:100,notes:4000,intween_notes:4000};
   for(const [key,max] of Object.entries(fields)){const v=clean(raw?.[key],max);if(v===null){errors.push(`${FIELD_LABELS[key]||key} 값이 너무 깁니다`);continue;}if(v)values[key]=v;}
   if(!values.business_name)errors.push('경영체명이 비어 있습니다');
   if(values.business_registration_number){const d=normalizeBizNo(values.business_registration_number);if(d)values.business_registration_number=formatBizNo(d);else errors.push('사업자번호는 숫자 10자리여야 합니다');}
-  if(values.founded_year){const y=yearOf(values.founded_year);if(y>=1900&&y<=2200)values.founded_year=String(y);else errors.push('설립연도 형식 오류');}
+  if(values.founded_year){const y=parseFoundedYear(values.founded_year);if(y)values.founded_year=String(y);else{delete values.founded_year;warnings.push('설립연도를 읽지 못해 비워 두었어요 (2018처럼 4자리로 적어 주세요)');}}
   if(values.representative_birth_year){const y=yearOf(values.representative_birth_year);if(y>=1900&&y<=new Date().getFullYear())values.representative_birth_year=String(y);else errors.push('대표자 생년은 연도 4자리로 입력해 주세요');}
   if(values.program_year){const y=yearOf(values.program_year);if(y>=2000&&y<=2200)values.program_year=y;else errors.push('사업연도 형식 오류');}
   const category=String(raw?.ir_direct ?? '').trim().toLowerCase();
@@ -58,7 +88,7 @@ export function sanitizeImportRow(raw) {
   else if(/컨설팅|^(x|n|false|0|아니오)$/.test(category))values.ir_direct=false;
   else errors.push('구분은 컨설팅 또는 IR 직행이어야 합니다');
   if(values.reapplicant&&!/재도전|예|yes|true|1|o|y/i.test(values.reapplicant))values.reapplicant='';
-  return {values,errors};
+  return {values,errors,warnings};
 }
 export function buildImportPreview(matrix,existing=[]) {
   const rows=matrix.filter(row=>row.some(cell=>String(cell ?? '').trim()!==''));
@@ -69,7 +99,7 @@ export function buildImportPreview(matrix,existing=[]) {
   if(body.length>IMPORT_LIMITS.maxRows)return {error:`한 번에 ${IMPORT_LIMITS.maxRows}행까지만 가져올 수 있습니다. (현재 ${body.length}행)`,mapped,ignored};
   const names=new Set(existing.map(x=>normalizeName(x.business_name)).filter(Boolean)),numbers=new Set(existing.map(x=>normalizeBizNo(x.business_registration_number)).filter(Boolean));
   const items=body.map((cells,i)=>{const raw={},source={};for(const [index,field] of Object.entries(fieldByColumn))raw[field]=cells[index];rows[0].forEach((header,index)=>{const label=String(header??'').trim();if(label&&!SENSITIVE.test(label.normalize('NFKC')))source[label.slice(0,120)]=String(cells[index]??'').slice(0,400);});
-    const {values,errors}=sanitizeImportRow(raw);values.source_payload=source;const item={line:i+2,values,errors,status:errors.length?'error':'new'};
+    const {values,errors,warnings}=sanitizeImportRow(raw);values.source_payload=source;const item={line:i+2,values,errors,warnings,status:errors.length?'error':'new'};
     if(!errors.length){const n=normalizeName(values.business_name),b=normalizeBizNo(values.business_registration_number);if(names.has(n)||(b&&numbers.has(b)))item.status='duplicate';else{names.add(n);if(b)numbers.add(b);}}
     return item;});
   return {mapped,ignored,items,counts:{total:items.length,new:items.filter(x=>x.status==='new').length,duplicate:items.filter(x=>x.status==='duplicate').length,error:items.filter(x=>x.status==='error').length}};
@@ -79,3 +109,25 @@ export function parseCsv(text) {
   for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'){if(source[i+1]==='"'){cell+='"';i++;}else quoted=false;}else cell+=ch;}else if(ch==='"')quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}else cell+=ch;}
   if(cell!==''||row.length){row.push(cell);rows.push(row);}return rows;
 }
+
+// 오류 사유별 고치는 방법. 사유 문장의 앞부분으로 찾는다.
+const ERROR_HINTS = [
+  ['경영체명이 비어', '경영체명 칸을 채워 주세요'],
+  ['사업자번호는', '사업자번호는 000-00-00000 또는 숫자 10자리로 적어 주세요'],
+  ['대표자 생년', '생년은 1980처럼 4자리로 적어 주세요'],
+  ['사업연도', '진행연도는 2026처럼 4자리로 적어 주세요'],
+  ['구분은', '구분 칸은 컨설팅 또는 IR 직행으로 적어 주세요'],
+  ['값이 너무 깁니다', '내용을 줄여 주세요']
+];
+export const errorHint = reason => ERROR_HINTS.find(([prefix]) => String(reason).includes(prefix))?.[1] || '';
+// 오류 행만 모아 CSV로 내려받을 수 있게 만든다. 원본 열을 그대로 붙여 고쳐서 다시 올릴 수 있다.
+export function errorRowsCsv(items) {
+  const bad = items.filter(item => item.status === 'error');
+  const columns = [...new Set(bad.flatMap(item => Object.keys(item.values?.source_payload || {})))];
+  const quote = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const lines = [['엑셀 행', '오류 사유', '고치는 방법', ...columns].map(quote).join(',')];
+  for (const item of bad) lines.push([item.line, item.errors.join(' / '), item.errors.map(errorHint).filter(Boolean).join(' / '), ...columns.map(column => item.values?.source_payload?.[column] ?? '')].map(quote).join(','));
+  return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+// 인식한 열 표시: 엑셀 열 이름과 사이트 항목이 같으면 한 번만 보여 준다.
+export const mappingLabel = item => (norm(item.label) === norm(FIELD_LABELS[item.field] || '') ? item.label : `${item.label} → ${FIELD_LABELS[item.field]}`);
