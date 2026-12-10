@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { extractInvestorReview } from '../modules/api';
+import { extractInvestorReview, apiRequest } from '../modules/api';
 import { downloadBlob } from '../modules/exportXlsx';
 import { REVIEW_SAMPLE_URL, fillReviewTemplate, isReviewEligible, loadDefaultTemplate, reviewSummary, reviewValues, wantsFollowup } from '../modules/investorReview';
 import { koreaTimestamp } from '../modules/operationsDashboard';
 import { AIRunProgress } from './AIProgress';
+import { saveRun, replacePpt, fetchRunFile } from '../modules/reviewRuns';
 
 const ESTIMATE_MS = 35000;
 const FIELDS = [['investor', '투자사', 'input'], ['score', '점수', 'input'], ['followup', '후속 미팅', 'input'], ['comment', '종합 의견', 'textarea'], ['request', '보완 요청', 'textarea']];
@@ -63,8 +64,45 @@ export default function InvestorReview({ companies, session, account, peopleById
   const busy = Boolean(run);
   const company = eligible.find(item => item.id === companyId);
   const consultantOf = target => peopleById[target?.consultant_id]?.display_name || '';
-  const refresh = () => historyRequest(account).then(rows => setHistory(rows.sort((a, b) => b.time.localeCompare(a.time))));
-  useEffect(() => { refresh().catch(() => setError('이 브라우저에 저장된 이력을 읽지 못했습니다.')); }, [account]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [notice, setNotice] = useState('');
+  // 가상 화면은 이 브라우저(IndexedDB), 실제 화면은 서버에 저장해 어느 PC에서나 같은 이력을 본다.
+  const refresh = async () => {
+    if (pseudo) { const rows = await historyRequest(account); setHistory(rows.sort((a, b) => b.time.localeCompare(a.time))); return; }
+    const rows = await apiRequest(session, '/review-runs');
+    setHistory((rows || []).map(row => ({ ...row, id: row.id, time: row.created_at, finished: row.created_at, company: row.company_name, companyId: row.company_id, filename: row.ppt_name, ppt: !!row.ppt_path, pdf: row.pdf_path ? { name: row.pdf_name } : null, error: row.error, server: true })));
+  };
+  // 예전에 이 브라우저에만 저장된 이력을 서버로 한 번 옮긴다(실패해도 로컬 이력은 그대로 둔다).
+  async function migrateLocal() {
+    if (pseudo) return;
+    let moved = 0;
+    try {
+      const local = await historyRequest(account);
+      for (const entry of local.filter(item => !item.migrated)) {
+        try { await saveRun(session, entry); await historyRequest(account, { ...entry, migrated: true }); moved++; } catch { /* 다음 접속 때 다시 시도 */ }
+      }
+    } catch { /* 이 브라우저에 로컬 이력이 없으면 건너뜀 */ }
+    if (moved) { setNotice(`이 브라우저에 있던 이전 이력 ${moved}건을 서버로 옮겼어요.`); await refresh().catch(() => {}); }
+  }
+  useEffect(() => { refresh().catch(() => setError('이력을 읽지 못했어요. 새로고침해 주세요.')).finally(() => migrateLocal()); }, [account]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveHistory = async entry => { if (pseudo) await historyRequest(account, entry); else await saveRun(session, entry); await refresh(); };
+  async function fileOf(row, which) {
+    if (!row.server) return row[which];
+    const { blob, name } = await fetchRunFile(session, row.id, which);
+    return which === 'pdf' ? new File([blob], name || row.pdf?.name || 'review.pdf', { type: 'application/pdf' }) : blob;
+  }
+  async function save(row, which) { try { const file = await fileOf(row, which); downloadBlob(file, which === 'pdf' ? row.pdf.name : row.filename); } catch (problem) { setError(problem.message); } }
+  async function openRow(row) {
+    try {
+      const target = companies.find(item => item.id === row.companyId) || { business_name: row.company };
+      if (row.server) {
+        const ppt = await fileOf(row, 'ppt');
+        const values = reviewValues({ company: target, rows: row.rows || [], meta: row.meta || {}, consultant: consultantOf(target) });
+        setResult({ ...row, ppt, values, rows: row.rows || [], meta: row.meta || {} });
+      } else setResult(row);
+      setDraft(null); setCompanyId(eligible.some(item => item.id === row.companyId) ? row.companyId : '');
+    } catch (problem) { setError(problem.message); }
+  }
+  async function retryRow(row) { try { const file = await fileOf(row, 'pdf'); setCompanyId(row.companyId); selectPdf(file); setResult(null); } catch (problem) { setError(problem.message); } }
 
   function selectPdf(file) {
     setError('');
@@ -90,10 +128,10 @@ export default function InvestorReview({ companies, session, account, peopleById
       const built = await build(company, rows, meta);
       const done = { ...started, rows, meta, ...built, finished: new Date().toISOString() };
       setResult(done);
-      await historyRequest(account, done).then(refresh).catch(() => setError('PPT는 만들었지만 이 브라우저에 이력을 저장하지 못했습니다.'));
+      await saveHistory(done).catch(() => setError('PPT는 만들었지만 이력을 저장하지 못했어요. 방금 만든 PPT는 아래에서 바로 내려받을 수 있어요.'));
     } catch (err) {
       setError(err.message);
-      await historyRequest(account, { ...started, error: err.message }).then(refresh).catch(() => {});
+      await saveHistory({ ...started, error: err.message }).catch(() => {});
     } finally { setRun(null); }
   }
 
@@ -108,7 +146,8 @@ export default function InvestorReview({ companies, session, account, peopleById
       const built = await build(target, rows, result.meta);
       const next = { ...result, rows, ...built, finished: new Date().toISOString(), edited: true };
       setResult(next); setDraft(null);
-      await historyRequest(account, next).then(refresh).catch(() => {});
+      if (pseudo) await saveHistory(next).catch(() => {});
+      else { const stored = history.find(item => item.id === next.id); if (stored) { await replacePpt(session, stored, next).catch(() => {}); await refresh().catch(() => {}); } else await saveHistory(next).catch(() => {}); }
     } catch (err) { setError(err.message); }
   }
 
@@ -184,14 +223,14 @@ export default function InvestorReview({ companies, session, account, peopleById
       </section>
     </div>
 
-    <section className="surface"><h2>만든 이력</h2><p className="review-note">이 브라우저에만 저장돼요. 다른 PC에서는 보이지 않아요.</p>
+    <section className="surface"><h2>만든 이력</h2><p className="review-note">{pseudo ? '가상 화면에서는 이 브라우저에만 저장돼요.' : '서버에 저장돼서 다른 PC에서도 같은 이력을 볼 수 있어요.'}</p>{notice && <p className="alert info" role="status">{notice}</p>}
       <div className="table-wrap"><table className="review-history"><thead><tr><th>시각</th><th>경영체</th><th>올린 PDF</th><th>상태</th><th>작업</th></tr></thead><tbody>
         {history.map(row => <tr key={row.id}><td>{koreaTimestamp(row.finished || row.time)}</td><td>{row.company}</td>
-          <td><button className="text-button" onClick={() => downloadBlob(row.pdf, row.pdf.name)}>{row.pdf.name}</button></td>
+          <td>{row.pdf ? <button className="text-button" onClick={() => save(row, 'pdf')}>{row.pdf.name}</button> : '—'}</td>
           <td><span className={'review-badge ' + (row.ppt ? 'done' : 'failed')} title={row.error || ''}>{row.ppt ? '완료' : '실패'}</span></td>
-          <td>{row.ppt ? <span className="review-history-actions"><button className="text-button" onClick={() => downloadBlob(row.ppt, row.filename)}>내려받기</button>
-            {row.values && <button className="text-button" onClick={() => { setResult(row); setDraft(null); setCompanyId(eligible.some(item => item.id === row.companyId) ? row.companyId : ''); }}>열기</button>}</span>
-            : <button className="text-button" disabled={busy || !eligible.some(item => item.id === row.companyId)} onClick={() => { setCompanyId(row.companyId); selectPdf(row.pdf); setResult(null); }}>다시 시도</button>}</td></tr>)}
+          <td>{row.ppt ? <span className="review-history-actions"><button className="text-button" onClick={() => save(row, 'ppt')}>내려받기</button>
+            {(row.values || (row.server && row.rows)) && <button className="text-button" onClick={() => openRow(row)}>열기</button>}</span>
+            : <button className="text-button" disabled={busy || !row.pdf || !eligible.some(item => item.id === row.companyId)} onClick={() => retryRow(row)}>다시 시도</button>}</td></tr>)}
         {!history.length && <tr><td colSpan={5} className="review-note">아직 만든 이력이 없어요.</td></tr>}
       </tbody></table></div>
     </section>
