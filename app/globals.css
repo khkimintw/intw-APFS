@@ -648,6 +648,13 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .review-thumb .thumb-body td{font-size:inherit;line-height:1.3;height:auto;border-bottom:.5px solid #d1d5db;padding:1px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .review-thumb .thumb-body td:first-child,.review-thumb .thumb-body th:first-child{width:52%;text-align:left}
 .thumb-body td.yes{color:var(--lb);font-weight:700}
+/* 농금원 실사용 양식 미리보기: 파랑→초록 띠, 번호|의견 표 */
+.thumb-band{display:block;font-style:normal;font-weight:700;color:#fff;text-align:center;font-size:6px;padding:2px 0;border-radius:1px;background:linear-gradient(90deg,#0b62b0,#0a9a4a)}
+.thumb-guide{font-size:6px;line-height:1.5;color:#1f2937;margin:2px 0 0}
+.review-thumb .thumb-body .thumb-kpis~table td:first-child,.review-thumb .thumb-body .thumb-kpis~table th:first-child{width:auto}
+.review-thumb .thumb-body tbody td:first-child:not(:only-child){width:12%;text-align:center}
+.review-thumb .thumb-body tbody td:nth-child(2){text-align:left}
+.thumb-body .thumb-kpis:has(>span:nth-child(4)){grid-template-columns:repeat(4,1fr)}
 .thumb-cards{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .thumb-cards>div{border:.5px solid #d4d4ff;border-radius:4px;display:grid;align-content:start;gap:2px;overflow:hidden;height:72px;padding-bottom:3px}
 .thumb-cards header{display:flex;justify-content:space-between;align-items:center;gap:3px;background:var(--lb-tint);padding:3px 4px}

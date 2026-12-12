@@ -1,4 +1,4 @@
-import { companyIRDate, koreaDate } from './operationsDashboard';
+import { companyIRDate, koreaDate } from './operationsDashboard.js';
 
 export const REVIEW_TEMPLATE_URL = '/templates/investor-review-template.pptx';
 export const REVIEW_SAMPLE_URL = '/samples/investor-review-sample.pdf';
@@ -24,39 +24,83 @@ export const wantsFollowup = value => {
   const text = String(value || '');
   return /희망|있음|원함|긍정|적극|^예$|yes/i.test(text) && !/미희망|없음|아니|불참|^no$/i.test(text);
 };
+// 투자관심도(1~5). 예전 양식처럼 관심도 없이 5점 만점 점수만 있으면 그 값을 쓴다.
+export const interestOf = row => {
+  const n = scoreNumber(row?.interest);
+  if (n !== null && n >= 1 && n <= 5) return n;
+  const score = scoreNumber(row?.score);
+  return score !== null && score >= 1 && score <= 5 ? score : null;
+};
+const trimNumber = n => String(Math.round(n * 10) / 10);
 
 export function reviewSummary(rows) {
+  const interests = rows.map(interestOf).filter(n => n !== null);
   const scores = rows.map(row => scoreNumber(row.score)).filter(n => n !== null);
-  const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
-  const outOfFive = scores.length && Math.max(...scores) <= 5;
+  let average = '—';
+  if (interests.length) average = trimNumber(interests.reduce((a, b) => a + b, 0) / interests.length) + '/5';
+  else if (scores.length) average = trimNumber(scores.reduce((a, b) => a + b, 0) / scores.length) + '점';
   return {
     count: rows.length,
-    average: avg === null ? '—' : outOfFive ? `${avg.toFixed(1)}/5` : `${Math.round(avg * 10) / 10}점`,
+    average,
+    max: interests.length ? trimNumber(Math.max(...interests)) : '-',
+    min: interests.length ? trimNumber(Math.min(...interests)) : '-',
+    mean: interests.length ? trimNumber(interests.reduce((a, b) => a + b, 0) / interests.length) : '-',
     followupYes: rows.filter(row => wantsFollowup(row.followup)).length,
   };
 }
 
 const dotted = day => day ? day.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1. $2. $3.') : '';
+// "2026. 11. 19.(목) 14:00", "2026-11-19" → "2026. 11. 19"
+export function irDateLabel(value) {
+  const m = String(value || '').match(/(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);
+  return m ? `${m[1]}. ${m[2].padStart(2, '0')}. ${m[3].padStart(2, '0')}` : '';
+}
+// "제10회", "10", "정기 10차" → "정기 10차". 수시 IR 같은 표기는 그대로 둔다.
+export function roundLabel(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  if (/정기|수시|특별/.test(text)) return text.replace(/(?:\s*(?:사업설명회|\(IR\)|IR))+\s*$/, '').trim();
+  const n = text.match(/\d+/)?.[0];
+  return n ? `정기 ${Number(n)}차` : text;
+}
+const NONE = /^(해당\s*없음|없음|-|—|n\/a)$/i;
+const filled = value => { const text = String(value ?? '').trim(); return text && !NONE.test(text) ? text : ''; };
+const LEAD_KEYS = { LEAD_ORG: 'investor', LEAD_NAME: 'reviewer', LEAD_TITLE: 'title', LEAD_PHONE: 'phone', LEAD_EMAIL: 'email' };
 
 export function reviewValues({ company, rows, meta = {}, consultant = '' }) {
   const summary = reviewSummary(rows);
   const irDay = meta.ir_date || dotted(company.ir_scheduled_at ? koreaDate(new Date(company.ir_scheduled_at)) : '') || '—';
-  const round = meta.round || (company.ir_round ? `제${company.ir_round}회` : '');
+  const irLabel = irDateLabel(irDay);
   const values = {
-    COMPANY: company.business_name, ROUND: round, IR_DATE: irDay, DATE: dotted(koreaDate()),
-    CONSULTANT: consultant || '인트윈', INVESTOR_COUNT: String(summary.count), AVG_SCORE: summary.average,
-    FOLLOWUP_YES: String(summary.followupYes),
+    COMPANY: company.business_name, ROUND: roundLabel(meta.round || company.ir_round || ''),
+    YEAR: (irLabel || koreaDate()).slice(0, 4), IR_DATE: irLabel || irDay, DATE: dotted(koreaDate()),
+    CONSULTANT: consultant || '인트윈', INVESTOR_COUNT: String(summary.count), AVG_SCORE: summary.mean === '-' ? summary.average : summary.mean,
+    MAX_SCORE: summary.max, MIN_SCORE: summary.min, FOLLOWUP_YES: String(summary.followupYes),
   };
   rows.forEach((row, index) => {
     const n = index + 1;
     values['INVESTOR_' + n] = row.investor || '투자사 미기재';
-    values['SCORE_' + n] = row.score || '—';
+    values['SCORE_' + n] = row.score || (interestOf(row) !== null ? `관심도 ${interestOf(row)}` : '—');
     values['FOLLOWUP_' + n] = row.followup || '—';
-    const request = row.request && !/^(해당\s*없음|없음|-|—)$/.test(row.request.trim()) ? row.request.trim() : '';
+    const request = filled(row.request);
     values['OPINION_' + n] = row.comment || '의견 미기재';
     values['REQUEST_' + n] = request || '없음';
     // 직접 만든 양식용: 의견과 보완 요청을 한 칸에
     values['COMMENT_' + n] = [values['OPINION_' + n], request ? '보완 요청 · ' + request : ''].filter(Boolean).join('\n');
+    // 농금원 실사용 양식: 항목별 의견(번호만 표기, 투자사명은 관심 투자자 표에만)
+    values['MARKET_' + n] = filled(row.market) || '-';
+    values['PRODUCT_' + n] = filled(row.product) || '-';
+    values['TEAM_' + n] = filled(row.team) || '-';
+    values['OVERALL_' + n] = [filled(row.comment), request ? '보완 요청: ' + request : ''].filter(Boolean).join('\n') || '-';
+    values['INTEREST_' + n] = interestOf(row) !== null ? String(interestOf(row)) : '-';
+  });
+  // 관심 투자자 정보: 후속 미팅을 희망한 투자사만. 없으면 '-' 한 줄.
+  const leads = rows.map((row, index) => ({ row, n: index + 1 })).filter(({ row }) => wantsFollowup(row.followup));
+  (leads.length ? leads : [null]).forEach((lead, index) => {
+    const n = index + 1;
+    for (const [key, field] of Object.entries(LEAD_KEYS)) values[`${key}_${n}`] = lead ? filled(lead.row[field]) || '-' : '-';
+    values['LEAD_INTEREST_' + n] = lead ? values['INTEREST_' + lead.n] : '-';
+    values['LEAD_NO_' + n] = lead ? String(lead.n) : '-';
   });
   return values;
 }
@@ -132,8 +176,8 @@ export async function fillReviewTemplate(template, values, count) {
     return { node, rel, path: target.startsWith('/') ? target.slice(1) : 'ppt/' + target.replace(/^\.\//, '') };
   });
   const raw = await Promise.all(order.map(({ path }) => zip.file(path)?.async('string') || ''));
-  const capacity = Math.max(0, ...raw.flatMap(text => [...text.matchAll(/\{\{(?:INVESTOR|COMMENT)_(\d+)\}\}/g)].map(m => Number(m[1]))));
-  if (!capacity) throw new Error('PPT 양식에 투자사 칸({{INVESTOR_1}} 등)이 없습니다. 기본 양식을 쓰거나 칸을 지정해 주세요.');
+  const capacity = Math.max(0, ...raw.flatMap(text => [...text.matchAll(/\{\{(?:INVESTOR|COMMENT|MARKET|OVERALL)_(\d+)\}\}/g)].map(m => Number(m[1]))));
+  if (!capacity) throw new Error('PPT 양식에 투자사 칸({{INVESTOR_1}}, {{OVERALL_1}} 등)이 없습니다. 기본 양식을 쓰거나 칸을 지정해 주세요.');
   if (count > capacity) throw new Error(`투자사 의견이 ${count}건인데 이 양식에는 ${capacity}곳까지만 들어갑니다. 양식에 칸을 늘려 주세요.`);
 
   const used = new Set();
@@ -148,15 +192,16 @@ export async function fillReviewTemplate(template, values, count) {
       else if (slotIndex(name) > count) shape.parentNode.removeChild(shape);
     }
     for (const row of elements(xml, NS.a, 'tr')) {
-      const nums = [...row.textContent.matchAll(/\{\{[A-Z]+_(\d+)\}\}/g)].map(m => Number(m[1]));
-      if (nums.length && Math.min(...nums) > count) row.parentNode.removeChild(row);
+      // 번호 붙은 칸이 모두 채울 값이 없는 행(남는 투자사·관심 투자자 행)은 지운다.
+      const keys = [...row.textContent.matchAll(/\{\{([A-Z]+(?:_[A-Z]+)*)_(\d+)\}\}/g)].map(m => ({ key: m[1] + '_' + m[2], n: Number(m[2]) }));
+      if (keys.length && keys.every(({ key, n }) => n > count || !Object.hasOwn(values, key))) row.parentNode.removeChild(row);
     }
     const hasSlot = [...elements(xml, NS.p, 'sp'), ...elements(xml, NS.p, 'graphicFrame')].some(shape => slotIndex(shapeName(shape)));
     if (commentPage && !hasSlot) { slide.drop = true; continue; }
     for (const paragraph of elements(xml, NS.a, 'p')) replaceInParagraph(paragraph, values, count, used);
     keep.push({ ...slide, xml });
   }
-  if (!used.has('INVESTOR_1')) throw new Error('PPT 양식에서 투자사 칸을 채우지 못했습니다. 칸 이름을 확인해 주세요.');
+  if (!['INVESTOR_1', 'COMMENT_1', 'MARKET_1', 'OVERALL_1'].some(key => used.has(key))) throw new Error('PPT 양식에서 투자사 칸을 채우지 못했습니다. 칸 이름을 확인해 주세요.');
 
   keep.forEach((slide, index) => {
     for (const shape of elements(slide.xml, NS.p, 'sp')) if (shapeName(shape) === 'PAGE_NO') {

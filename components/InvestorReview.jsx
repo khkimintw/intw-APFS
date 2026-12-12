@@ -2,13 +2,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { extractInvestorReview, apiRequest } from '../modules/api';
 import { downloadBlob } from '../modules/exportXlsx';
-import { REVIEW_SAMPLE_URL, fillReviewTemplate, isReviewEligible, loadDefaultTemplate, reviewSummary, reviewValues, wantsFollowup } from '../modules/investorReview';
+import { REVIEW_SAMPLE_URL, fillReviewTemplate, interestOf, isReviewEligible, loadDefaultTemplate, reviewSummary, reviewValues, wantsFollowup } from '../modules/investorReview';
 import { koreaTimestamp } from '../modules/operationsDashboard';
 import { AIRunProgress } from './AIProgress';
 import { saveRun, replacePpt, fetchRunFile } from '../modules/reviewRuns';
 
 const ESTIMATE_MS = 35000;
-const FIELDS = [['investor', '투자사', 'input'], ['score', '점수', 'input'], ['followup', '후속 미팅', 'input'], ['comment', '종합 의견', 'textarea'], ['request', '보완 요청', 'textarea']];
+const FIELDS = [['investor', '소속(투자사)', 'input'], ['interest', '투자관심도(1~5)', 'input'], ['followup', '후속 미팅', 'input'],
+  ['reviewer', '성명', 'input'], ['title', '직함', 'input'], ['phone', '연락처', 'input'], ['email', '이메일', 'input'],
+  ['market', 'MARKET', 'textarea'], ['product', 'PRODUCT (TECH)', 'textarea'], ['team', 'COMPANY', 'textarea'], ['comment', '종합의견', 'textarea'], ['request', '보완 요청', 'textarea']];
+const SECTIONS = [['MARKET', 'MARKET (투자자별 검토 결과)'], ['PRODUCT', 'PRODUCT (TECH) (투자자별 검토 결과)'], ['TEAM', 'COMPANY (투자자별 검토 결과)'], ['OVERALL', '종합의견 (투자자별 검토 결과)']];
 
 async function historyRequest(account, entry) {
   const db = await new Promise((resolve, reject) => {
@@ -28,23 +31,21 @@ async function historyRequest(account, entry) {
   } finally { db.close(); }
 }
 
-// 실제 PPT 양식(public/templates · LightBlue 레이아웃)과 같은 배치로 그린 축소 미리보기
+// 실제 PPT 양식(public/templates · 농금원 실사용 검토의견서)과 같은 순서로 그린 축소 미리보기
 function SlideThumbs({ values, rows }) {
-  const pages = [];
-  for (let i = 0; i < rows.length; i += 2) pages.push(rows.slice(i, i + 2).map((row, j) => ({ row, n: i + j + 1 })));
-  const head = (title, line) => <><b className="thumb-title">{title}</b><span className="thumb-line">✔ {line}</span></>;
+  const head = title => <><b className="thumb-title">검토의견서</b><span className="thumb-line">{values.YEAR}년 농림수산식품경영체 {values.ROUND} 사업설명회(IR) · 기업명 {values.COMPANY}</span>{title && <i className="thumb-band">{title}</i>}</>;
+  const leads = rows.map((row, i) => ({ row, n: i + 1 })).filter(({ row }) => wantsFollowup(row.followup));
   const slides = [
-    <div className="thumb-cover" key="cover"><span className="thumb-tag">농업정책보험금융원 투자 전 지원사업</span>
-      <strong>{values.COMPANY}<br />IR 투자사 검토 의견서</strong><i className="thumb-bar" /><small>{values.ROUND} 농식품 투자 IR · 발표 {values.IR_DATE}</small>
-      <span className="thumb-meta">작성 {values.DATE}<br />담당 컨설턴트 {values.CONSULTANT} · 인트윈</span></div>,
-    <div className="thumb-body" key="summary">{head('1. 투자사 평가 요약', `참여 투자사 ${values.INVESTOR_COUNT}곳 중 ${values.FOLLOWUP_YES}곳이 후속 미팅 희망`)}
-      <div className="thumb-kpis"><span>참여 투자사<em>{values.INVESTOR_COUNT}곳</em></span><span>평균 점수<em>{values.AVG_SCORE}</em></span><span>후속 미팅 희망<em>{values.FOLLOWUP_YES}곳</em></span></div>
-      <table><thead><tr><th>투자사</th><th>점수</th><th>후속 미팅</th></tr></thead><tbody>{rows.map((row, i) => <tr key={i}><td>{row.investor || '—'}</td><td>{row.score || '—'}</td><td className={wantsFollowup(row.followup) ? 'yes' : ''}>{row.followup || '—'}</td></tr>)}</tbody></table></div>,
-    ...pages.map((page, p) => <div className="thumb-body" key={'c' + p}>{head('2. 투자사별 의견', '점수 · 후속 미팅 의향 · 종합 의견 · 보완 요청')}
-      <div className="thumb-cards">{page.map(({ row, n }) => <div key={n}><header><b>{row.investor || '투자사 미기재'}</b><span>{row.score || '—'}</span></header>
-        <em>후속 미팅 {row.followup || '—'}</em><p>{values['OPINION_' + n]}</p><footer>보완 요청 · {values['REQUEST_' + n]}</footer></div>)}</div></div>),
-    <div className="thumb-body" key="next">{head('3. 다음 단계', '보완 요청 반영 · 후속 미팅 일정 조율')}<div className="thumb-steps"><span>01 의견 정리</span><span>02 후속 미팅</span><span>03 자료 회신</span></div></div>,
-    <div className="thumb-end" key="end"><b>감사합니다</b><small>{values.COMPANY}의 다음 단계를 인트윈이 함께 준비하겠습니다</small></div>,
+    <div className="thumb-cover" key="cover"><span className="thumb-tag">{values.YEAR}년 농림수산식품경영체<br />{values.ROUND} 사업설명회(IR)</span>
+      <small>{values.IR_DATE}</small><strong>검토의견서</strong><i className="thumb-bar" /><span className="thumb-meta">기업명 l {values.COMPANY}</span></div>,
+    <div className="thumb-body" key="guide">{head('')}<p className="thumb-guide">평가 항목 안내 · MARKET · PRODUCT (TECH) · COMPANY · 종합의견 · 투자관심도(1~5) · 후속 미팅 의향</p></div>,
+    ...SECTIONS.map(([key, title]) => <div className="thumb-body" key={key}>{head(title)}
+      <table><tbody>{rows.map((_, i) => <tr key={i}><td>{i + 1}</td><td>{values[`${key}_${i + 1}`]}</td></tr>)}</tbody></table></div>),
+    <div className="thumb-body" key="interest">{head('투자 관심도')}
+      <div className="thumb-kpis"><span>참여 투자자 수<em>{values.INVESTOR_COUNT}명</em></span><span>최고점수<em>{values.MAX_SCORE}</em></span><span>최저점수<em>{values.MIN_SCORE}</em></span><span>평균점수<em>{values.AVG_SCORE}</em></span></div>
+      <table><thead><tr><th>소속</th><th>성명</th><th>관심도</th><th>의견번호</th></tr></thead><tbody>
+        {leads.length ? leads.map(({ row, n }) => <tr key={n}><td>{row.investor || '-'}</td><td>{row.reviewer || '-'}</td><td>{values['INTEREST_' + n]}</td><td>{n}</td></tr>) : <tr><td>-</td><td>-</td><td>-</td><td>-</td></tr>}
+      </tbody></table></div>,
   ];
   return <ol className="review-thumbs">{slides.map((slide, i) => <li key={i}><div className="review-thumb">{slide}</div><small>{i + 1}장</small></li>)}</ol>;
 }
@@ -159,7 +160,7 @@ export default function InvestorReview({ companies, session, account, peopleById
     <div className="investor-review-grid">
       <section className="surface review-input">
         <h2>검토 의견서 PPT 만들기</h2>
-        <p className="review-lead">농금원에서 받은 검토 의견서 PDF를 올리면 투자사·점수·후속 미팅 의향·코멘트를 읽어 PPT 양식 칸에 채워요.</p>
+        <p className="review-lead">농금원에서 받은 검토 의견서 PDF를 올리면 투자사별 MARKET·PRODUCT·COMPANY·종합의견, 투자관심도, 후속 미팅 의향을 읽어 농금원 검토의견서 양식에 채워요.</p>
         <fieldset disabled={busy}>
           <label className="review-step"><span><b>1</b>기업 고르기</span>
             <select value={companyId} onChange={e => { setCompanyId(e.target.value); setResult(null); setDraft(null); }}>
@@ -183,11 +184,11 @@ export default function InvestorReview({ companies, session, account, peopleById
             <small className="review-hint">자동으로 읽은 값은 틀릴 수 있어요. 미리보기에서 PDF 원문과 비교하고, 필요하면 값을 고쳐 다시 만들거나 PPT를 내려받아 직접 수정하세요.</small>
           </div>
           <details className="review-template">
-            <summary>PPT 양식 {template ? `· ${template.name}` : '· 인트윈 기본 양식 사용 중'}</summary>
-            <p>기본 양식은 표지·평가 요약·투자사별 의견·다음 단계로 구성되고 투자사 8곳까지 들어가요. 다른 양식을 쓰려면 PPTX 안에 {'{{COMPANY}}'}, {'{{INVESTOR_1}}'}, {'{{SCORE_1}}'}, {'{{FOLLOWUP_1}}'}, {'{{COMMENT_1}}'} 처럼 칸 이름을 적어 두세요.</p>
+            <summary>PPT 양식 {template ? `· ${template.name}` : '· 농금원 검토의견서 양식 사용 중'}</summary>
+            <p>기본 양식은 농금원 실사용 검토의견서(표지·평가 안내·MARKET·PRODUCT·COMPANY·종합의견·투자 관심도, 7장)이고 투자사 10곳까지 들어가요. 다른 양식을 쓰려면 PPTX 안에 {'{{COMPANY}}'}, {'{{ROUND}}'}, {'{{MARKET_1}}'}, {'{{OVERALL_1}}'}, {'{{LEAD_ORG_1}}'} 처럼 칸 이름을 적어 두세요.</p>
             <div className="review-template-actions">
               <label className="ghost-button">다른 양식 올리기<input type="file" accept=".pptx" hidden onChange={e => { setTemplate(e.target.files[0] || null); e.target.value = ''; }} /></label>
-              {template ? <button type="button" className="text-button" onClick={() => setTemplate(null)}>기본 양식으로 되돌리기</button> : <a className="text-button" href="/templates/investor-review-template.pptx" download="검토의견서_기본양식.pptx">기본 양식 받기</a>}
+              {template ? <button type="button" className="text-button" onClick={() => setTemplate(null)}>기본 양식으로 되돌리기</button> : <a className="text-button" href="/templates/investor-review-template.pptx" download="검토의견서_양식.pptx">기본 양식 받기</a>}
             </div>
           </details>
         </fieldset>
@@ -199,7 +200,7 @@ export default function InvestorReview({ companies, session, account, peopleById
         {busy ? <AIRunProgress run={run} estimate={ESTIMATE_MS} note="PDF를 읽고 PPT 칸에 채우는 중이에요 · 예상 약 0:35 · 끝날 때까지 이 화면을 열어 두세요." />
           : result ? <>
             <SlideThumbs values={result.values} rows={result.rows} />
-            <p className="review-note">인트윈 검토 의견서 양식으로 {result.slides}장을 만들었어요. 투자사 {summary.count}곳 · 평균 {summary.average} · 후속 미팅 희망 {summary.followupYes}곳{result.edited ? ' · 값 수정 반영' : ''}</p>
+            <p className="review-note">농금원 검토의견서 양식으로 {result.slides}장을 만들었어요. 투자사 {summary.count}곳 · 평균 관심도 {summary.average} · 후속 미팅 희망 {summary.followupYes}곳{result.edited ? ' · 값 수정 반영' : ''}</p>
             <div className="review-file-row">
               <div><b>{result.filename}</b><small>{koreaTimestamp(result.finished)}</small></div>
               <button className="primary" onClick={() => downloadBlob(result.ppt, result.filename)}>PPT 내려받기</button>
@@ -208,14 +209,14 @@ export default function InvestorReview({ companies, session, account, peopleById
             {draft ? <div className="review-edit">
               {draft.map((row, i) => <fieldset key={i}><legend>{i + 1}. {row.investor || '투자사'}{row.page ? <small> · PDF {row.page}쪽</small> : null}</legend>
                 {FIELDS.map(([field, label, kind]) => <label key={field} className={kind === 'textarea' ? 'wide' : ''}>{label}
-                  {kind === 'textarea' ? <textarea rows={field === 'comment' ? 4 : 2} value={row[field] || ''} onChange={e => editRow(i, field, e.target.value)} /> : <input value={row[field] || ''} onChange={e => editRow(i, field, e.target.value)} />}</label>)}
+                  {kind === 'textarea' ? <textarea rows={field === 'request' ? 2 : 3} value={row[field] || ''} onChange={e => editRow(i, field, e.target.value)} /> : <input value={row[field] || ''} onChange={e => editRow(i, field, e.target.value)} />}</label>)}
                 <button type="button" className="text-button danger" onClick={() => { if (window.confirm('이 투자사 의견을 목록에서 뺄까요? 작성한 내용이 함께 지워집니다.')) setDraft(rows => rows.filter((_, j) => j !== i)); }}>이 투자사 빼기</button>
               </fieldset>)}
               <button className="primary" onClick={rebuild}>고친 값으로 다시 만들기</button>
             </div>
               : <details className="review-read"><summary>PDF에서 읽은 값 보기</summary>
-                <table><thead><tr><th>투자사</th><th>점수</th><th>후속 미팅</th><th>쪽</th></tr></thead><tbody>
-                  {result.rows.map((row, i) => <tr key={i}><td>{row.investor}</td><td>{row.score}</td><td>{row.followup}</td><td>{row.page || '—'}</td></tr>)}
+                <table><thead><tr><th>#</th><th>투자사</th><th>관심도</th><th>후속 미팅</th><th>쪽</th></tr></thead><tbody>
+                  {result.rows.map((row, i) => <tr key={i}><td>{i + 1}</td><td>{row.investor}</td><td>{interestOf(row) ?? (row.score || '—')}</td><td>{row.followup}</td><td>{row.page || '—'}</td></tr>)}
                 </tbody></table></details>}
           </>
             : <div className="review-empty"><div className="review-thumbs ghost">{[1, 2, 3].map(n => <span key={n}><i />{n}장</span>)}</div>
