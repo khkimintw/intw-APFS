@@ -2,7 +2,7 @@
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
 import { ASSESSMENT_RUBRIC } from './assessmentWeights.js';
 
-export const PSEUDO_SEED_VERSION = 10;
+export const PSEUDO_SEED_VERSION = 11;
 const DAY = 86400000;
 const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
@@ -48,7 +48,7 @@ export function makePseudoSeed() {
     C('p-company-o4', '그린팜로보틱스', { business_registration_number: '000-00-00023', founded_year: '2022', theme: '농업 로봇', status: '컨설팅 진행', intake_date: kst(-38), assigned_consultant_id: 'p-other', ir_direct: true, ir_confirmed: true, ir_round: 17, address: '경기도 이천시 부발읍 경충대로 100', representative_name: '윤그린', representative_email: 'sample23@example.invalid', business_summary: '시설원예 자율주행 방제 로봇', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
     C('p-company-o5', '한울김치', { business_registration_number: '000-00-00024', founded_year: '2012', theme: '농식품', status: '완료', intake_date: kst(-120), assigned_consultant_id: 'p-other', ir_confirmed: true, ir_round: 16, address: '광주광역시 남구 효덕로 50', representative_name: '임한울', representative_email: 'sample24@example.invalid', business_summary: '저염 김치 · 급식 납품', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
     // ── 미배정(배정 관리에서 일괄 배정 체험) ──
-    C('p-company-n1', '청년딸기농장', { business_registration_number: '000-00-00031', founded_year: '2023', theme: '스마트농업', status: '배정 대기', intake_date: kst(-3), assigned_consultant_id: null, address: '경상남도 진주시 대곡면 딸기로 7', representative_name: '강청년', representative_email: 'sample31@example.invalid', business_summary: '고설 딸기 재배 · 체험농장', created_at: new Date(Date.now() - 2 * 3600000).toISOString(), source_payload: {} }),
+    C('p-company-n1', '청년딸기농장', { business_registration_number: '000-00-00031', founded_year: '2023', theme: '스마트농업', status: '배정 대기', intake_date: kst(-3), assigned_consultant_id: null, address: '경상남도 진주시 대곡면 딸기로 7', representative_name: '강청년', representative_email: 'sample31@example.invalid', business_summary: '고설 딸기 재배 · 체험농장', source_payload: {} }), // 등록 시각은 다른 예시와 같게(신규 표시는 직접 등록한 경영체에만)
     C('p-company-n2', '솔바람한우', { business_registration_number: '000-00-00032', founded_year: '2017', theme: '축산', status: '배정 대기', intake_date: kst(-4), assigned_consultant_id: null, address: '강원특별자치도 횡성군 횡성읍 한우로 1', representative_name: '조솔', representative_email: 'sample32@example.invalid', business_summary: '한우 정육 · 가정간편식', source_payload: {} }),
     C('p-company-n3', '미래곤충바이오', { business_registration_number: '000-00-00033', founded_year: '2021', theme: '곤충 산업', status: '배정 대기', intake_date: kst(-6), assigned_consultant_id: null, address: '전라남도 나주시 빛가람로 60', representative_name: '문미래', representative_email: 'sample33@example.invalid', business_summary: '동애등에 단백질 사료', source_payload: {} }),
     C('p-company-n4', '들꽃차공방', { business_registration_number: '000-00-00034', founded_year: '2020', theme: '농식품', status: '배정 대기', intake_date: kst(-2), assigned_consultant_id: null, ir_direct: true, address: '제주특별자치도 서귀포시 중문관광로 10', representative_name: '고들꽃', representative_email: 'sample34@example.invalid', business_summary: '제주 야생화 블렌딩 차', source_payload: {} }),

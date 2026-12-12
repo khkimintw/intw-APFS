@@ -1,3 +1,4 @@
+import { normalizeIntakeDate } from './intakeDate.js';
 // Shared importer whitelist. PII columns are ingested only by the authenticated admin import API.
 export const IMPORT_LIMITS = Object.freeze({ maxRows: 500, batchRows: 20, maxFileBytes: 5 * 1024 * 1024 });
 export const IMPORT_FIELDS = Object.freeze([
@@ -78,6 +79,7 @@ export function sanitizeImportRow(raw) {
   for(const [key,max] of Object.entries(fields)){const v=clean(raw?.[key],max);if(v===null){errors.push(`${FIELD_LABELS[key]||key} 값이 너무 깁니다`);continue;}if(v)values[key]=v;}
   if(!values.business_name)errors.push('경영체명이 비어 있습니다');
   if(values.business_registration_number){const d=normalizeBizNo(values.business_registration_number);if(d)values.business_registration_number=formatBizNo(d);else errors.push('사업자번호는 숫자 10자리여야 합니다');}
+  if(values.intake_date)values.intake_date=normalizeIntakeDate(values.intake_date,yearOf(values.program_year)||undefined);
   if(values.founded_year){const y=parseFoundedYear(values.founded_year);if(y)values.founded_year=String(y);else{delete values.founded_year;warnings.push('설립연도를 읽지 못해 비워 두었어요 (2018처럼 4자리로 적어 주세요)');}}
   if(values.representative_birth_year){const y=yearOf(values.representative_birth_year);if(y>=1900&&y<=new Date().getFullYear())values.representative_birth_year=String(y);else errors.push('대표자 생년은 연도 4자리로 입력해 주세요');}
   if(values.program_year){const y=yearOf(values.program_year);if(y>=2000&&y<=2200)values.program_year=y;else errors.push('사업연도 형식 오류');}

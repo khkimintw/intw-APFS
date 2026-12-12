@@ -34,7 +34,7 @@ export default function AdminShell({ title, subtitle, children, need = 'admin', 
           {list.map(([id, icon, label, href]) => { const on = href === '/admin' ? path === '/admin' : path.startsWith(href);
             return <Link key={id} href={href} className={`side-link${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}><Icon name={icon} size={19} /><span className="side-label">{label}</span></Link>; })}
         </div>)}
-        {pseudoMode && <PseudoSwitch pseudoMode={pseudoMode} setPseudoMode={setPseudoMode} onChange={mode => router.push(mode === 'admin' ? '/admin' : mode === 'manager' ? '/admin/people' : '/')} />}
+        {pseudoMode && <PseudoSwitch pseudoMode={pseudoMode} setPseudoMode={setPseudoMode} onChange={mode => router.push(mode === 'admin' ? '/admin' : '/')} />}
       </nav>
       <Link className="side-me back" href="/"><Icon name="chevron" size={16} className="flip" /><span><b>업무 화면으로</b><small>구성원 화면 돌아가기</small></span></Link>
     </aside>

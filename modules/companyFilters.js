@@ -1,9 +1,10 @@
 // Pure list filtering shared by the company table and the XLSX export (both use the same `visible` rows).
+import { companyIntake } from './intakeDate.js';
 export const ALL = '전체';
 
-/** Distinct, non-empty intake_date values exactly as stored (no parsing or inferred dates), newest-looking last-sorted by text. */
+/** Distinct, non-empty intake_date values; date-like values unified to YYYY-MM-DD (week labels kept as-is), newest first. */
 export function intakeOptions(companies) {
-  return [...new Set(companies.map(company => (company.intake_date == null ? '' : String(company.intake_date).trim())).filter(Boolean))]
+  return [...new Set(companies.map(companyIntake).filter(Boolean))]
     .sort((a, b) => b.localeCompare(a, 'ko', { numeric: true }));
 }
 
@@ -18,7 +19,7 @@ export function filterCompanies(companies, f) {
   return companies.filter(company =>
     (f.theme === ALL || !f.theme || company.theme === f.theme)
     && (f.status === ALL || !f.status || company.status === f.status)
-    && (intake === ALL || String(company.intake_date ?? '').trim() === intake)
+    && (intake === ALL || companyIntake(company) === intake)
     && (f.consultant === ALL || !f.consultant || (f.consultant === 'none' ? !company.consultant_id : company.consultant_id === f.consultant))
     && categoryMatch(company)
     && (!query || String(company.business_name || '').toLowerCase().includes(query)

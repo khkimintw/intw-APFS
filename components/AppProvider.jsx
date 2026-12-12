@@ -10,7 +10,8 @@ const SIGNUP_DONE = '가입 신청이 접수됐어요. 관리자가 승인하면
 const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 const PREVIEW_ALLOWED = process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_OFFLINE_PREVIEW === 'true';
-const PSEUDO_MODES = ['admin', 'user', 'manager'];
+// 경영체는 로그인하지 않으므로 '기획실' 미리보기는 없앴다(QA 2026-12-11).
+const PSEUDO_MODES = ['admin', 'user'];
 
 export default function AppProvider({ children }) {
   const [session, setSession] = useState(null);

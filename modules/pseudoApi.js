@@ -1,5 +1,6 @@
 const KEY='apfs-pseudo-v1';
 import { validateVersionInput } from './reportVersions.js';
+import { normalizeIntakeDate } from './intakeDate.js';
 import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed.js';
 import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople.js';
 import { handlePseudoConsultants, applyAssignment } from './pseudoConsultants.js';
@@ -9,7 +10,7 @@ function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toStr
 export function pseudoRequest(session,path,options={}){
  if(typeof window==='undefined')throw Error('시뮬레이션은 브라우저에서만 사용할 수 있습니다.');
  if(options.signal?.aborted)throw new DOMException('Aborted','AbortError');
- const d=read(),method=options.method||'GET',admin=session.pseudoMode==='admin',own=c=>c?.assigned_consultant_id==='p-user',body=options.body||{};
+ const d=read(),method=options.method||'GET',admin=session.pseudoMode==='admin',own=c=>c?.assigned_consultant_id==='p-user',body=options.body&&typeof options.body==='object'&&'intake_date' in options.body&&/^\/companies(\/[^/]+)?$/.test(path)?{...options.body,intake_date:normalizeIntakeDate(options.body.intake_date,options.body.program_year)||null}:(options.body||{});
  let out;const cp=path.match(/^\/companies\/([^/?]+)(?:\/(sessions|emails))?/);
  const handled=handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body);
  const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;

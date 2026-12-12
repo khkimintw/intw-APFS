@@ -25,6 +25,7 @@ import { apiRequest, sendPseudoTestEmail } from '../modules/api';
 import ReportVersions from './ReportVersions';
 import { otherYearRecords } from '../modules/reportVersions';
 import { filterCompanies, intakeLabel, intakeOptions } from '../modules/companyFilters';
+import { companyIntake } from '../modules/intakeDate';
 import ImportPanel from './ImportPanel';
 import CompanyDocuments from './CompanyDocuments';
 import CompanyAIAnalysis from './CompanyAIAnalysis';
@@ -38,7 +39,7 @@ const DESTINATION_TABS={'company-documents-title':'documents','sasurae-ai-analys
 const EMPTY_OPS = {emails:[],aiRuns:[],irFiles:{},emailReady:false,aiReady:false,irReady:false};
 const roleLabels = { host: '소유자(host)', admin: '관리자', user: '사용자' };
 const PAGE_SIZES = [10, 20, 30, 40, 50, 'all'];
-const SORTS = { name: ['기업명', c => c.business_name], founded: ['설립연도', c => (c.founded_year ? Number(c.founded_year) : null)], status: ['진행 상태', c => c.status], intake: ['접수', c => c.intake_date] };
+const SORTS = { name: ['기업명', c => c.business_name], founded: ['설립연도', c => (c.founded_year ? Number(c.founded_year) : null)], status: ['진행 상태', c => c.status], intake: ['접수', c => companyIntake(c)], recent: ['최근 등록', c => c.created_at] };
 const statusOptions = ['등록 검토', '배정 대기', '진단 대기', '컨설팅 진행', '보고서 검토', '완료'];
 const auditActions = { INSERT: '생성', UPDATE: '수정', DELETE: '삭제', insert: '생성', update: '수정', delete: '삭제' };
 function Pill({ children, tone = '' }) { return <span className={`pill ${tone}`}>{children}</span>; }
@@ -100,7 +101,7 @@ export default function Workspace() {
   const [editing, setEditing] = useState(null), [form, setForm] = useState(blank);
   const [emailMessages,setEmailMessages]=useState([]),[emailComposeOpen,setEmailComposeOpen]=useState(false),[emailSending,setEmailSending]=useState(false),[notifyKey,setNotifyKey]=useState(0),[emailDraft,setEmailDraft]=useState({recipient:'',subject:'',body:'',replyToPrevious:true});
   const [sessionForm, setSessionForm] = useState({ kind: 'consulting', round_number: 1, scheduled_on: '', scheduled_time:'' });
-  const [pageSize, setPageSize] = useState(uiSeed.pageSize === 'all' ? 'all' : [10,20,30,40,50].includes(Number(uiSeed.pageSize)) ? Number(uiSeed.pageSize) : 10), [page, setPage] = useState(uiSeed.page || 1), [sortKey, setSortKey] = useState(['name','founded','status','intake'].includes(uiSeed.sortKey) ? uiSeed.sortKey : 'name'), [sortDir, setSortDir] = useState(uiSeed.sortDir === 'desc' ? 'desc' : 'asc');
+  const [pageSize, setPageSize] = useState(uiSeed.pageSize === 'all' ? 'all' : [10,20,30,40,50].includes(Number(uiSeed.pageSize)) ? Number(uiSeed.pageSize) : 10), [page, setPage] = useState(uiSeed.page || 1), [sortKey, setSortKey] = useState(Object.keys(SORTS).includes(uiSeed.sortKey) ? uiSeed.sortKey : 'recent'), [sortDir, setSortDir] = useState(uiSeed.sortKey ? (uiSeed.sortDir === 'desc' ? 'desc' : 'asc') : 'desc');
   useEffect(() => { try { sessionStorage.setItem(`apfs-ui-${profile.id}`, JSON.stringify({section,selectedId,returnTo,search,regionFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir})); } catch {} }, [profile.id,section,returnTo,search,regionFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir]);
   // 화면 전환을 브라우저 히스토리에 기록해 뒤로가기/앞으로가기가 직전 화면(필터·스크롤 포함)으로 돌아가게 한다.
   useEffect(()=>{
@@ -705,7 +706,7 @@ export default function Workspace() {
               <div className="detail-title-line"><h1>{selected.business_name}</h1>
                 {/재도전|^(o|y|true|1|예)$/i.test(selected.reapplicant||'')&&<Pill tone="lilac">재도전</Pill>}
                 {selected.ir_direct&&<Pill tone="blue">IR 직행</Pill>}<Pill tone={statusTone(selected.status)}>{selected.status||'상태 미기재'}</Pill></div>
-              <p>{[selected.business_registration_number,companyRegion(selected),selected.theme,selected.intake_date?`접수 ${selected.intake_date}`:'',selected.program_year?`${selected.program_year}년 사업`:''].filter(Boolean).join(' · ')}</p>
+              <p>{[selected.business_registration_number,companyRegion(selected),selected.theme,selected.intake_date?`접수 ${companyIntake(selected)}`:'',selected.program_year?`${selected.program_year}년 사업`:''].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="detail-heading-actions">
               {admin&&<button type="button" disabled={selected.status==='포기'} onClick={()=>setBatchAction({kind:'assign',ids:[selected.id]})}>컨설턴트 변경</button>}
@@ -821,7 +822,7 @@ function CompanyTable({rows,otherYears,peopleById,onPick,empty,intakeName='접�
         <td>{companyRegion(company)}</td><td>{company.ir_direct&&<Pill tone="blue">IR 직행</Pill>}{(otherYears?.get(company.id)||[]).length>0?<Pill tone="blue">재도전 ({otherYears.get(company.id).map(item=>item.program_year||'이전').join('·')} 이력)</Pill>:/재도전|^(o|y|true|1|예)$/i.test(company.reapplicant||'')&&<Pill tone="blue">재도전</Pill>}</td>
         <td><Pill tone={statusTone(company.status)}>{company.status||'상태 미기재'}</Pill></td>
         <td>{peopleById[company.consultant_id]?.display_name||(company.consultant_id?'배정됨':'미배정')}</td>
-        <td>{company.intake_date||'—'}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td><td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
+        <td>{companyIntake(company)||'—'}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td><td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
       </tr>;
     })}</tbody></table>{empty&&!rows.length&&<div className="empty-state">{onReset?<>조건에 맞는 기업이 없어요. <button type="button" className="text-button" onClick={onReset}>필터 초기화</button></>:'기업이 없습니다. 검색어와 필터를 확인하세요.'}</div>}</div>;
 }
