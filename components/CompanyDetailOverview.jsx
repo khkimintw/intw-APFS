@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { IRDetailCard } from './IRCalendarView';
 import { listCompanyDocuments, listCompanyDocumentLinks } from '../modules/companyDocuments';
 import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
-import { companyRegion, koreaTimestamp } from '../modules/operationsDashboard';
+import { companyRegion } from '../modules/operationsDashboard';
+import { formatDate, formatDateTime } from '../modules/format';
+import ContactReveal from './ContactReveal';
 
 const categories=[
   ['ir_materials','IR 자료','IR 발표 자료 제출 요청'],
@@ -55,33 +57,30 @@ function Field({label,value,wide}){
   return <div className={wide?'overview-wide':''}><dt>{label}</dt><dd>{value||'—'}</dd></div>;
 }
 
-export default function CompanyDetailOverview({company,otherYears=[],onOpenRecord,notes,internalNotes,consultant,admin,canMail,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR}){
+export default function CompanyDetailOverview({company,otherYears=[],onOpenRecord,notes,internalNotes,consultant,admin,canMail,session,canReveal=admin,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR}){
   const [notice,setNotice]=useState(categories[0][0]);
   const request=categories.find(([id])=>id===notice)?.[2]||categories[0][2];
   const active=company.status==='포기'?-1:detailStage(company.status);
   const lastEmail=emails[0];
   const survey=emails.find(item=>item.status==='sent' && /만족도 조사/.test(item.subject));
-  const hidePhone=phone=>phone?String(phone).replace(/\d(?=(?:\D*\d){4})/g,'*'):'—';
   return <div className="company-overview">
     {otherYears.length>0&&<p className="alert info same-brn" role="note">재도전 기업이에요. 같은 사업자번호의 {otherYears.map(item=><button key={item.id} type="button" className="text-button" onClick={()=>onOpenRecord?.(item)}>{item.program_year||'이전'}년 기록 보기</button>)}</p>}
     <div className="overview-stack">
       <section className="overview-card" id="company-contacts"><header><h2>기본 정보</h2>{admin&&<button className="text-button" type="button" onClick={onEdit}>정보 수정</button>}</header>
         <dl className="overview-fields">
           <Field label="기업명" value={company.business_name}/><Field label="사업자번호" value={company.business_registration_number}/>
-          {admin&&<><Field label="대표자" value={company.representative_name}/><Field label="대표 연락처" value={hidePhone(company.representative_phone)}/>
-          <Field label="담당자" value={company.contact_name}/><Field label="담당 연락처" value={hidePhone(company.contact_phone)}/></>}
           <Field label="설립연도" value={company.founded_year}/><Field label="권역" value={companyRegion(company)}/>
           <Field label="컨설팅 구분" value={company.theme}/><Field label="사업연도" value={company.program_year?`${company.program_year}년 사업`:''}/>
-          <Field label="접수일" value={company.intake_date}/><Field label="등록일시" value={koreaTimestamp(company.created_at)}/>
-          <Field label="IR 발표일" value={company.ir_scheduled_at?koreaTimestamp(company.ir_scheduled_at):company.presentation_date}/><Field label="IR 확정" value={company.ir_confirmed?'확정':'미확정'}/>
+          <Field label="접수일" value={company.intake_date}/><Field label="등록일시" value={formatDateTime(company.created_at)}/>
+          <Field label="IR 발표일" value={company.ir_scheduled_at?formatDateTime(company.ir_scheduled_at):company.presentation_date}/><Field label="IR 확정" value={company.ir_confirmed?'확정':'미확정'}/>
           {admin&&<Field label="상세주소" value={company.address} wide/>}
           {company.business_summary&&<Field label="사업 개요" value={company.business_summary} wide/>}
         </dl>
         {admin&&company.address&&<a className="text-button" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(company.address)}`} target="_blank" rel="noreferrer">지도에서 보기 ↗</a>}
-        {admin&&<details className="overview-contact-values"><summary>담당자 연락처 보기</summary><dl className="overview-fields">
-          <Field label="대표 연락처" value={company.representative_phone}/><Field label="대표 이메일" value={company.representative_email}/>
+        {canReveal&&session&&<ContactReveal company={company} session={session} admin={admin} showLog/>}
+        {admin&&<details className="overview-contact-values"><summary>이메일·대표자 정보</summary><dl className="overview-fields">
+          <Field label="대표 이메일" value={company.representative_email}/><Field label="담당자 이메일" value={company.contact_email}/>
           <Field label="대표자 생년" value={company.representative_birth_year}/><Field label="대표자 성별" value={company.representative_gender}/>
-          <Field label="담당자 연락처" value={company.contact_phone}/><Field label="담당자 이메일" value={company.contact_email}/>
         </dl></details>}
       </section>
       <section className="overview-card"><header><h2>진행 단계</h2>{admin&&<div className="overview-buttons"><button type="button" onClick={onEdit} disabled={busy||active<0}>단계 변경</button><button type="button" className="abandon-button" disabled={busy} onClick={onAbandon}>{active<0?'포기 해제':'포기 처리'}</button></div>}</header>
@@ -101,14 +100,14 @@ export default function CompanyDetailOverview({company,otherYears=[],onOpenRecor
       <IRDetailCard company={company} received={materials?.ir_materials?.received} admin={admin} onEdit={onEditIR} onFiles={onFiles}/>
       <section className="overview-card"><header><h2>받은 자료</h2><button type="button" className="text-button" onClick={onFiles}>탭 열기 ›</button></header>
         <ul className="overview-checklist">{categories.map(([id,label])=><li key={id}><span>{label}</span>
-          <b className={materials?.[id]?.received?'ops-green':''}>{materials?materials[id].received?`✓ 받음${materials[id].date?' · '+koreaTimestamp(materials[id].date).split(' ').slice(0,3).join(' '):''}`:'미등록':'확인 중'}</b></li>)}
+          <b className={materials?.[id]?.received?'ops-green':''}>{materials?materials[id].received?`✓ 받음${materials[id].date?' · '+formatDate(materials[id].date):''}`:'미등록':'확인 중'}</b></li>)}
           {canMail&&<li><span>만족도 조사</span><b className={survey?'ops-green':''}>{survey?'발송 접수':'발송 전'}</b></li>}</ul>
       </section>
       {canMail&&<section className="overview-card"><header><h2>안내 발송</h2></header>
         <select aria-label="안내 종류" value={notice} onChange={e=>setNotice(e.target.value)}>{categories.map(([id,,label])=><option key={id} value={id}>{label}</option>)}</select>
         <p className="overview-notice-preview">{company.business_name} 담당자님, 안녕하세요.<br/>{request}드립니다.</p>
         <div className="overview-buttons"><button type="button" className="primary" disabled={active<0} onClick={()=>onMail(request)}>내용 확인</button></div>
-        {lastEmail&&<div className="overview-email-last"><small>최근 발송 이력</small><b>{lastEmail.subject}</b><span>{koreaTimestamp(lastEmail.sent_at||lastEmail.created_at)} · {({sent:'발송 접수',failed:'실패',pending:'처리 중'})[lastEmail.status]}</span></div>}
+        {lastEmail&&<div className="overview-email-last"><small>최근 발송 이력</small><b>{lastEmail.subject}</b><span>{formatDateTime(lastEmail.sent_at||lastEmail.created_at)} · {({sent:'발송 접수',failed:'실패',pending:'처리 중'})[lastEmail.status]}</span></div>}
       </section>}
     </div>
   </div>;

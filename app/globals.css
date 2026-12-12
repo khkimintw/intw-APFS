@@ -770,3 +770,48 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .activity-done small{display:block;font-size:10px;font-weight:400;color:#8a98a3}
 .activity-more{display:block;margin:14px auto 0;border:1px solid #d6dfe4;border-radius:8px;background:#fff;padding:7px 16px;font-size:12px}
 @media(max-width:900px){.activity-item{grid-template-columns:1fr}.activity-action{text-align:left}}
+
+/* 연락처 보기 (기업 상세·목록 미리보기·정보 수정 패널 공용) */
+.contact-reveal{margin-top:12px;border-top:1px solid #e5eee9;padding-top:10px;display:grid;gap:8px}
+.company-preview .contact-reveal{margin-top:0;border-top:0;padding-top:0}
+.contact-reveal-head,.edit-group-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.contact-reveal-head b{font-size:12px;color:#1c2836}
+.contact-reveal-head small,.edit-group-note small{color:#5f7284;font-size:11px;flex:1;min-width:120px}
+.contact-reveal-button{min-height:32px;padding:5px 12px;border:1px solid var(--brand,#2c6856);border-radius:8px;background:var(--brand-soft,#eaf3ef);color:var(--brand,#2c6856);font-size:12px;font-weight:700}
+.contact-reveal-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.contact-reveal-list li{display:grid;grid-template-columns:48px minmax(52px,auto) 1fr auto;align-items:center;gap:8px;font-size:12px;min-height:30px}
+.contact-reveal-label{color:#5f7284;font-size:11px}
+.contact-reveal-phone{font-variant-numeric:tabular-nums;letter-spacing:.2px;overflow-wrap:anywhere}
+.contact-reveal-actions{display:flex;gap:4px}
+.contact-reveal-actions .text-button{min-height:30px;padding:4px 8px;border:1px solid #d6e3dc;border-radius:7px;background:#fff;font-size:11px;display:inline-flex;align-items:center}
+.contact-reveal-error{margin:0;color:#a2423c;font-size:11px}
+.contact-reveal-log summary{cursor:pointer;color:#24604d;font-size:11px}
+.contact-reveal-log ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px;font-size:11px}
+.contact-reveal-log li{display:flex;justify-content:space-between;gap:8px}.contact-reveal-log time{color:#6c7d8b}
+.contact-reveal-log p{margin:6px 0 0;font-size:11px}
+@media(max-width:480px){.contact-reveal-list li{grid-template-columns:44px 1fr;row-gap:2px}.contact-reveal-phone{grid-column:2}.contact-reveal-actions{grid-column:2}}
+
+/* 기업 상세 오른쪽 정보 수정 패널 */
+.edit-panel{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);z-index:100;background:#fff;border-left:1px solid #dce7e1;box-shadow:-12px 0 40px rgba(27,62,57,.14);display:flex}
+.edit-panel>form{display:flex;flex-direction:column;width:100%;min-height:0}
+.edit-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:16px 20px;border-bottom:1px solid #e6eeea}
+.edit-panel-head h2{margin:2px 0 0;font-size:17px}
+.edit-panel-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 20px 20px}
+.edit-group{border:0;border-bottom:1px solid #edf2ef;margin:0;padding:16px 0;display:grid;gap:10px;min-width:0}
+.edit-group:last-child{border-bottom:0}
+.edit-group legend{float:left;width:100%;padding:0;margin-bottom:10px;font-size:13px;font-weight:700;color:#1c2836}
+.edit-group .form-grid label{font-size:11px}
+.edit-group .form-grid input,.edit-group .form-grid select,.edit-group .form-grid textarea{font-size:12px}
+.masked-input{background:#f5f8f7!important;color:#5f7284}
+.notes-large{min-height:190px;line-height:1.6;resize:vertical}
+.call-memo{display:grid;gap:5px;padding:12px;border:1px solid #d6e3dc;border-radius:10px;background:#f6faf8}
+.call-memo label{font-size:12px;font-weight:700;color:#24604d}
+.call-memo>div{display:flex;gap:6px}
+.call-memo input{flex:1;min-width:0;border:1px solid #dbe3e8;border-radius:6px;background:#fff;padding:9px 11px;font-size:12px}
+.call-memo button{border:1px solid var(--brand,#2c6856);border-radius:6px;background:var(--brand,#2c6856);color:#fff;font-weight:700;padding:0 14px;font-size:12px}
+.call-memo small{color:#5f7284;font-size:10px}
+.edit-panel-foot{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid #e6eeea;background:#fff;box-shadow:0 -6px 16px rgba(27,62,57,.06)}
+.edit-panel-foot button{min-height:38px;padding:8px 16px;border:1px solid #dce4e8;border-radius:8px;background:#fff;font-size:13px}
+.edit-panel-foot .primary{background:var(--brand,#2c6856);border-color:var(--brand,#2c6856);color:#fff;min-width:96px}
+@media(min-width:1180px){body:has(.edit-panel) .shell .col{padding-right:520px}}
+@media(max-width:560px){.edit-panel .form-grid{grid-template-columns:1fr}.edit-panel .span-two{grid-column:auto}.edit-panel .address-form-row{flex-wrap:wrap}.edit-panel-head,.edit-panel-body,.edit-panel-foot{padding-left:14px;padding-right:14px}}
