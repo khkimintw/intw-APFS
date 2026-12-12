@@ -3,8 +3,9 @@ import { validateVersionInput } from './reportVersions.js';
 import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed.js';
 import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople.js';
 import { handlePseudoConsultants, applyAssignment } from './pseudoConsultants.js';
+import { simulateConsultantNotice } from './consultantNotice.js';
 const makeSeed=makePseudoSeed;
-function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
+function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
 export function pseudoRequest(session,path,options={}){
  if(typeof window==='undefined')throw Error('시뮬레이션은 브라우저에서만 사용할 수 있습니다.');
@@ -28,6 +29,9 @@ export function pseudoRequest(session,path,options={}){
   }
  }
  else if(/^\/report-versions\/[^/]+\/download$/.test(path))out=null;
+ else if(path==='/consultant-notices'&&method==='GET')out=admin?[...d.consultantNotices]:[];
+ // 컨설턴트 안내 메일: Pseudo에서는 실제로 보내지 않고 발송 기록만 남긴다.
+ else if(path==='/consultant-notices'&&method==='POST'){if(!admin)throw Error('가상 관리자만 안내 메일을 보낼 수 있습니다.');out=simulateConsultantNotice(d,body.consultant_id,{id:uid('cn')});localStorage.setItem(KEY,JSON.stringify(d))}
  else if(path==='/delivery-history'&&method==='GET')out=admin?[...d.emails].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))):[];
  else if(path==='/pseudo-ai-runs'&&method==='GET'){let changed=false;for(const run of d.aiRuns||[]){if(run.simulated&&['queued','running'].includes(run.status)&&Date.now()>=Date.parse(run.started_at)+run.simulate_ms){run.status='completed';run.finished_at=new Date(Date.parse(run.started_at)+run.simulate_ms).toISOString();changed=true;}else if(run.simulated&&run.status==='queued'&&Date.now()>=Date.parse(run.started_at)+2500){run.status='running';changed=true;}}if(changed)localStorage.setItem(KEY,JSON.stringify(d));out=(d.aiRuns||[]).filter(run=>admin||own(d.companies.find(c=>c.id===run.company_id)));}
  else if(path==='/pseudo-ai-runs'&&method==='POST'){d.aiRuns=[body,...(d.aiRuns||[]).filter(run=>run.id!==body.id)].sort((a,b)=>b.started_at.localeCompare(a.started_at));localStorage.setItem(KEY,JSON.stringify(d));out=body;}
