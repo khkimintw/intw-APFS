@@ -11,8 +11,9 @@ import { DeliveryHistory } from '../OperationsDashboard';
 import usePeople from '../people/usePeople';
 import { apiRequest } from '../../modules/api';
 import { PRIVACY_FIELDS, PRIVACY_LEVELS, DEFAULT_PRIVACY, FIELD_LABELS, canEditRoles, canGrantPeopleManager, roleChip, isAdminRole } from '../../modules/people';
+import { formatDateTime } from '../../modules/format';
 
-const when = value => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+const when = value => formatDateTime(value, '—');
 function useLoad(loader, deps) {
   const [data, setData] = useState(null), [error, setError] = useState('');
   const load = useCallback(async () => { try { setData(await loader()); setError(''); } catch (problem) { setError(problem.message || '불러오지 못했어요.'); setData(current => current ?? null); } }, deps); // eslint-disable-line react-hooks/exhaustive-deps

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import { uploadReportVersionFile, removeReportVersionFile, validateReportFile } from '../modules/reportVersionFiles';
 import { ROUND_CHOICES, REPORT_KINDS, roundLabel } from '../modules/reportVersions';
+import { formatDateTime } from '../modules/format';
 
-const when = value => (value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+const when = value => formatDateTime(value);
 const size = bytes => (bytes ? `${Math.round((bytes / 1024 / 1024) * 10) / 10}MB` : '');
 
 // 기업진단 보고서 1개 + 컨설팅 보고서 1개. 올릴 때마다 새 버전이 쌓이고, 예전 버전도 내려받을 수 있다.

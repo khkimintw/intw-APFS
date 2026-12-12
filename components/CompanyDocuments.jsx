@@ -4,13 +4,14 @@ import { COMPANY_DOCUMENT_CATEGORIES, addCompanyDocumentLink, companyDocumentCat
 import { changePseudoFileCategory, listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
 import { DragItem, DropZone, Grip } from './dnd';
 import { isAdmin } from '../modules/workflow';
+import { formatDateTime } from '../modules/format';
 
 const bytesLabel = size => {
   const bytes = Number(size || 0);
   if (!bytes) return '크기 정보 없음';
   return bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + 'KB' : (bytes / 1024 / 1024).toFixed(1) + 'MB';
 };
-const dateLabel = value => value ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '시각 정보 없음';
+const dateLabel = value => formatDateTime(value, '시각 정보 없음');
 const displayFileName = name => String(name || '').replace(/^[0-9a-f-]{36}__/i, '');
 const fileBadge = doc => {
   const ext = (displayFileName(doc.name).match(/\.([a-z0-9]{2,4})$/i) || [])[1];

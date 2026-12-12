@@ -11,8 +11,9 @@ import { PrivacyLock } from './PersonCard';
 import usePeople from './usePeople';
 import { apiRequest } from '../../modules/api';
 import { canEditPerson, isAdminRole, roleChip } from '../../modules/people';
+import { formatDateTime } from '../../modules/format';
 
-const when = value => new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+const when = value => formatDateTime(value);
 const TABLE = { companies: '경영체', consultation_sessions: '회차', company_document_links: '자료 링크', ir_events: 'IR 일정', profiles: '프로필', 'storage.objects': '자료 파일', privacy_settings: '공개 범위' };
 const ACTION = { INSERT: '추가', UPDATE: '수정', DELETE: '삭제' };
 

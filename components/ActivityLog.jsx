@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import { companyDocumentCategoryLabel } from '../modules/companyDocuments';
+import { formatDateTime } from '../modules/format';
 
 const TABLE = {
   companies: '경영체', consultants: '컨설턴트 명단', company_admin_private: '경영체 연락처·메모', consultation_sessions: '진단·컨설팅 회차',
@@ -21,8 +22,7 @@ const ROLE = { host: '소유자', admin: '관리자', user: '사용자' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function when(value) {
-  const d = new Date(value);
-  return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  return formatDateTime(value);
 }
 function fileName(path) { const last = String(path || '').split('/').pop() || ''; return last.includes('__') ? last.slice(last.indexOf('__') + 2) : last; }
 function isTrash(path) { return String(path || '').split('/')[1] === 'trash'; }
