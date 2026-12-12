@@ -3,6 +3,7 @@
 import { companyIRDate, koreaDate } from './operationsDashboard.js';
 import { companyReportState } from './reportVersions.js';
 import { sessionLabel } from './workflow.js';
+import { formatDate, formatTime } from './format.js';
 
 // 보고서 제출 기한: 방문일 + 7일(운영 기준이 정해지면 이 값만 바꾼다).
 export const REPORT_DUE_DAYS = 7;
@@ -27,7 +28,7 @@ export function weekOf(date) {
 }
 export const weekDays = start => Array.from({ length: 7 }, (_, index) => addDays(start, index));
 const seoulTime = value => {
-  const time = value ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : '';
+  const time = formatTime(value); // 잘못된 값은 '' (화면이 멈추지 않게)
   return time === '00:00' ? '' : time;
 };
 const live = company => company && company.status !== '포기';
@@ -68,7 +69,7 @@ export function scheduleEvents({ companies = [], sessions = [], versions = [], r
     for (const [field, type] of IR_FIELDS) {
       const round = company.ir_round ? roundOf.get(company.ir_round + ':' + type) : null;
       let date = '', time = '';
-      if (round) { date = koreaDate(new Date(round.starts_at)); time = seoulTime(round.starts_at); }
+      if (round) { date = formatDate(round.starts_at); time = seoulTime(round.starts_at); }
       else if (type === 'presentation') { date = companyIRDate(company, today) || ''; time = seoulTime(company[field]); }
       else if (company[field]) { date = koreaDate(new Date(company[field])); time = seoulTime(company[field]); }
       if (!date) continue;

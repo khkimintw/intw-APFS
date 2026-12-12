@@ -5,12 +5,9 @@ import { apiRequest } from '../../modules/api';
 import { addReportVersion } from '../../modules/reportVersionFiles';
 import { REPORT_KINDS, ROUND_CHOICES, roundLabel } from '../../modules/reportVersions';
 import './consultant.css';
+import { formatDateTime } from '../../modules/format';
 
-const when = value => {
-  if (!value) return '';
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(part => [part.type, part.value]));
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
-};
+const when = value => formatDateTime(value);
 const size = bytes => (!bytes ? '' : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))}KB` : `${Math.round((bytes / 1024 / 1024) * 10) / 10}MB`);
 const ROUNDS = ROUND_CHOICES.slice(0, 3);
 

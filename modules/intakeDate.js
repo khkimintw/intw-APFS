@@ -1,3 +1,4 @@
+import { formatDate } from './format.js';
 // 접수일 표기 통일(QA 2026-12-11): 날짜로 읽히는 값은 YYYY-MM-DD로 바꾸고,
 // "12월 1주차"처럼 날짜가 아닌 값은 그대로 둔다(접수 주차를 쓰는 사업 연도가 있다).
 const pad = n => String(n).padStart(2, '0');
@@ -13,7 +14,7 @@ function valid(y, m, d) {
  *  연도 없는 '1/12'·'1월 12일'은 defaultYear(보통 사업 연도)가 있을 때만 날짜로 바꾼다. */
 export function normalizeIntakeDate(value, defaultYear) {
   if (value == null) return '';
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return valid(value.getFullYear(), value.getMonth() + 1, value.getDate()) || '';
+  if (value instanceof Date) return formatDate(value); // 서버(UTC)에서도 서울 날짜로
   const s = String(value).trim();
   if (!s) return '';
   let m;

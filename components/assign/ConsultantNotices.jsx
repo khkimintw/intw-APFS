@@ -2,13 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { apiRequest } from '../../modules/api';
+import { formatDateTime } from '../../modules/format';
 
 // 초 없이 "2026-12-31 14:00" (한국 시간)
-const stamp = value => {
-  if (!value) return '';
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(part => [part.type, part.value]));
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
-};
+const stamp = value => formatDateTime(value);
 
 /** 컨설턴트 안내 메일 발송 기록. 관리자 화면에서만 불러온다. */
 export function useConsultantNotices(session, enabled) {

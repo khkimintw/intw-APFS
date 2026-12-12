@@ -23,7 +23,12 @@ create index if not exists consultant_notice_messages_consultant_created_idx
 
 alter table public.consultant_notice_messages enable row level security;
 revoke all on public.consultant_notice_messages from public, anon, authenticated;
-grant select, insert, update on public.consultant_notice_messages to authenticated;
+grant select, insert on public.consultant_notice_messages to authenticated;
+-- 보낸 뒤 바꿀 수 있는 것은 발송 결과뿐(받는 사람·본문·경영체 목록은 고칠 수 없다).
+grant update (status, provider_email_id, error_message, sent_at) on public.consultant_notice_messages to authenticated;
+-- 컨설턴트당 '보내는 중' 기록은 1건만: 동시에 눌러도 메일이 두 번 나가지 않게.
+create unique index if not exists consultant_notice_messages_one_pending
+  on public.consultant_notice_messages(consultant_id) where status = 'pending';
 
 drop policy if exists consultant_notice_messages_admin_read on public.consultant_notice_messages;
 create policy consultant_notice_messages_admin_read

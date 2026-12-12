@@ -295,7 +295,7 @@ export default function Workspace() {
     finally{setEmailSending(false);}
   }
   const formOrigin = useRef('');
-  function openEditor(values, id) { formOrigin.current = JSON.stringify(values); setForm(values); setEditing(id); }
+  function openEditor(values, id) { if (editing && JSON.stringify(form) !== formOrigin.current && !window.confirm('수정 중인 내용이 있어요. 저장하지 않고 새로 열까요?')) return; formOrigin.current = JSON.stringify(values); setForm(values); setEditing(id); }
   function closeEditor() { if (mutationBusy) return; if (JSON.stringify(form) !== formOrigin.current && !window.confirm('입력한 내용이 저장되지 않았어요. 닫을까요?')) return; setEditing(null); }
   const emailOrigin = useRef('');
   useEffect(() => { if (emailComposeOpen) emailOrigin.current = JSON.stringify(emailDraft); }, [emailComposeOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -353,8 +353,18 @@ export default function Workspace() {
       address_verification: form.address ? '확인 필요' : '미확인'
     };
     if (!payload.business_name) { setError('경영체명을 입력하세요.'); return; }
+    // 수정 패널은 모달이 아니라 옆 화면(포기·IR 확정·배정 변경)을 그대로 쓸 수 있다.
+    // 열었을 때와 달라진 칸만 보내야 그 사이 바뀐 상태를 예전 값으로 되돌리지 않는다.
+    let body = payload;
+    if (!creating) {
+      const origin = JSON.parse(formOrigin.current || '{}');
+      const changed = Object.keys(form).filter(key => JSON.stringify(form[key]) !== JSON.stringify(origin[key]));
+      if (!changed.length) { setEditing(null); return; }
+      if (changed.includes('intake_date')) changed.push('program_year'); // 연도 없는 접수일을 사업 연도로 맞추기 위해
+      body = Object.fromEntries(changed.filter(key => key in payload).map(key => [key, payload[key]]));
+    }
     const ok = await mutate(async () => {
-      const data = await apiRequest(serviceSession, creating ? '/companies' : `/companies/${editing}`, { method: creating ? 'POST' : 'PATCH', body: payload });
+      const data = await apiRequest(serviceSession, creating ? '/companies' : `/companies/${editing}`, { method: creating ? 'POST' : 'PATCH', body });
       setEditing(null); setSelectedId(data.id); await refresh();
     }, admin ? '경영체 업무정보를 저장했습니다.' : '등록 요청을 저장했습니다. 관리자 검토 전까지 내 경영체 목록에서 확인할 수 있습니다.');
     if (ok) setSection('detail');
