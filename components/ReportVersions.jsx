@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../modules/api';
-import { uploadReportVersionFile, removeReportVersionFile, validateReportFile } from '../modules/reportVersionFiles';
+import { addReportVersion } from '../modules/reportVersionFiles';
 import { ROUND_CHOICES, REPORT_KINDS, roundLabel } from '../modules/reportVersions';
 import { formatDateTime } from '../modules/format';
 
@@ -29,12 +29,8 @@ export default function ReportVersions({ company, session, rawSession, editor, l
     event.preventDefault();
     if (!file || busy) return;
     setBusy(true); setError('');
-    let meta = null;
     try {
-      validateReportFile(file);
-      meta = pseudo ? { storage_path: company.id + '/' + dialog + '/pseudo__' + file.name, file_name: file.name, file_size: file.size } : await uploadReportVersionFile(rawSession, company.id, dialog, file);
-      try { await apiRequest(session, `/companies/${company.id}/report-versions`, { method: 'POST', body: { ...meta, kind: dialog, round_completed: dialog === 'consulting' ? round : null } }); }
-      catch (problem) { if (!pseudo) await removeReportVersionFile(rawSession, meta.storage_path); throw problem; }
+      await addReportVersion({ request: apiRequest, session, rawSession, companyId: company.id, kind: dialog, round, file });
       setDialog(null); await load();
       onToast?.(dialog === 'consulting' ? `컨설팅 보고서(${round}차까지)를 새 버전으로 올렸어요.` : '기업진단 보고서를 새 버전으로 올렸어요.');
     } catch (problem) { setError(problem.message); }

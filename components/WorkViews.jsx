@@ -8,6 +8,7 @@ import { buildWeeklyConsultingXlsx, fridayReportPeriod, isValidReportPeriod, sch
 import { downloadBlob } from '../modules/exportXlsx';
 import { sessionLabel } from '../modules/workflow';
 import { buildReportRows, roundLabel, statusText } from '../modules/reportVersions';
+import ReportUploadPanel from './consultant/ReportUploadPanel';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
 const Badge = ({ children, tone: t }) => <span className={`pill ${t || ''}`}>{children}</span>;
@@ -177,10 +178,11 @@ export const REPORT_TEMPLATES = [
 ];
 const REPORT_UI_KEY='apfs-ui-reports';
 const readReportUi=()=>{try{return JSON.parse(sessionStorage.getItem(REPORT_UI_KEY))||{};}catch{return {};}};
-export function ReportsView({sessions,companies,peopleById,versions=[],loading,error,onPick}) {
+export function ReportsView({sessions,companies,peopleById,versions=[],loading,error,onPick,canUpload=false,session,rawSession,onUploaded,onToast}) {
  const {consultant}=useJoin(companies,peopleById);
  const [filter,setFilter]=useState(()=>readReportUi().filter||'missing'), [search,setSearch]=useState(()=>readReportUi().search||''), [person,setPerson]=useState(()=>readReportUi().person||'');
  const [openRows,setOpenRows]=useState([]);
+ const [uploadId,setUploadId]=useState(null);
  useEffect(()=>{try{sessionStorage.setItem(REPORT_UI_KEY,JSON.stringify({filter,search,person}));}catch{}},[filter,search,person]);
  const today=koreaDate();
  // 사업체(사업자번호) 한 줄. 같은 사업자번호의 이전 연도 기록은 "재도전" 칩으로 펼쳐 본다.
@@ -197,15 +199,17 @@ export function ReportsView({sessions,companies,peopleById,versions=[],loading,e
  <div className="report-status-tabs" aria-label="제출 상태"><button type="button" aria-pressed={filter==='missing'} onClick={()=>setFilter('missing')}>누락 {missingCount}</button><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>전체 {rows.length}</button></div>
  <p className="fine-print">같은 사업자번호는 한 곳으로 묶어 가장 최근 연도 기록을 보여줘요. 누락은 진단 보고서가 없거나, 방문을 마친 컨설팅 회차가 보고서의 진행 차수보다 클 때예요.</p>
  <div className="form-grid"><label>기업명<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="기업명 검색"/></label><label>담당<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">전체</option>{Object.entries(peopleById).filter(([id])=>companies.some(company=>company.consultant_id===id)).map(([id,profile])=><option key={id} value={id}>{profile.display_name}</option>)}</select></label></div>
- <div className="table-wrap"><table className="view-table"><thead><tr>{['기업','담당','진단 보고서','컨설팅 보고서','상태'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
+ <div className="table-wrap"><table className="view-table"><thead><tr>{['기업','담당','진단 보고서','컨설팅 보고서','상태'].map(label=><th scope="col" key={label}>{label}</th>)}{canUpload&&<th scope="col"><span className="sr-only">보고서 올리기</span></th>}</tr></thead><tbody>
  {visible.map(({key,company,state,earlier})=>{const [diag,cons]=cells(state);return <Fragment key={key}><tr>
    <td><button type="button" className="text-button report-company" onClick={()=>onPick(company,'sessions')}><b>{company.business_name}</b> ›</button><small className="report-brn">{company.business_registration_number}{company.program_year?` · ${company.program_year}년`:''}</small>
      {earlier.length>0&&<button type="button" className="chip-button" aria-expanded={openRows.includes(key)} onClick={()=>toggle(key)}>재도전 ({earlier.map(item=>item.company.program_year||'이전').join('·')} 이력){openRows.includes(key)?' ▲':' ▼'}</button>}</td>
    <td>{consultant(company)}</td><td>{diag}</td><td>{cons}</td>
-   <td><Badge tone={state.missing.length?'amber':state.tone==='ok'?'green':''}>{statusText(state)}</Badge></td></tr>
-   {openRows.includes(key)&&earlier.map(({company:old,state:oldState})=>{const [d,c]=cells(oldState);return <tr key={old.id} className="earlier-row"><td><button type="button" className="text-button report-company" onClick={()=>onPick(old,'sessions')}>{old.program_year||'이전'}년 기록 · {old.business_name} ›</button><small className="report-brn">{old.status}</small></td><td>{consultant(old)}</td><td>{d}</td><td>{c}</td><td><Badge tone={oldState.tone==='ok'?'green':''}>{statusText(oldState)}</Badge></td></tr>;})}
+   <td><Badge tone={state.missing.length?'amber':state.tone==='ok'?'green':''}>{statusText(state)}</Badge></td>
+   {canUpload&&<td><button type="button" className="report-upload-button" disabled={company.status==='포기'} aria-label={company.business_name+' 보고서 업로드'} onClick={()=>setUploadId(company.id)}>업로드</button></td>}</tr>
+   {openRows.includes(key)&&earlier.map(({company:old,state:oldState})=>{const [d,c]=cells(oldState);return <tr key={old.id} className="earlier-row"><td><button type="button" className="text-button report-company" onClick={()=>onPick(old,'sessions')}>{old.program_year||'이전'}년 기록 · {old.business_name} ›</button><small className="report-brn">{old.status}</small></td><td>{consultant(old)}</td><td>{d}</td><td>{c}</td><td><Badge tone={oldState.tone==='ok'?'green':''}>{statusText(oldState)}</Badge></td>{canUpload&&<td/>}</tr>;})}
  </Fragment>;})}
- {!visible.length&&<tr><td colSpan={5} className="empty-state">{filter==='missing'&&rows.length?<>누락된 보고서가 없어요. <button type="button" className="text-button" onClick={()=>setFilter('all')}>전체 보기</button></>:'조건에 맞는 기업이 없습니다.'}</td></tr>}</tbody></table></div>
+ {!visible.length&&<tr><td colSpan={canUpload?6:5} className="empty-state">{filter==='missing'&&rows.length?<>누락된 보고서가 없어요. <button type="button" className="text-button" onClick={()=>setFilter('all')}>전체 보기</button></>:'조건에 맞는 기업이 없습니다.'}</td></tr>}</tbody></table></div>
+ {uploadId&&(()=>{const company=companies.find(item=>item.id===uploadId);return company?<ReportUploadPanel key={company.id} company={company} session={session} rawSession={rawSession} onClose={()=>setUploadId(null)} onUploaded={onUploaded} onToast={onToast}/>:null;})()}
  <section className="report-template-section" aria-labelledby="report-template-heading">
  <div className="report-template-heading"><div><h3 id="report-template-heading">보고 양식</h3><p>업무 단계에 맞는 2026년 양식을 내려받아 작성하세요.</p></div></div>
  <div className="report-template-grid">{REPORT_TEMPLATES.map(item=><article className="report-template-card" key={item.path}><div className="report-template-icon" aria-hidden="true">HWP</div><div className="report-template-copy"><h4>{item.title}</h4><p>{item.detail}</p><small>2026년 양식 · HWP</small></div><div className="report-template-actions"><a className="template-download" href={item.path} download={item.filename}>양식 다운로드</a></div></article>)}</div>
