@@ -1,5 +1,7 @@
 'use client';
 import AssignBoard from './AssignBoard';
+import ConsultantNotices, { useConsultantNotices } from './assign/ConsultantNotices';
+import { buildConsultantNotices } from '../modules/consultantNotice';
 import { companyRegion, koreaDate } from '../modules/operationsDashboard';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { buildWeeklyConsultingXlsx, fridayReportPeriod, isValidReportPeriod, scheduledInPeriod } from '../modules/weeklyConsultingReport';
@@ -39,6 +41,9 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
   const targets=picked.length?picked:(emailReady?unsent:[]);
   const toggle=id=>setChecked(ids=>ids.includes(id)?ids.filter(item=>item!==id):[...ids,id]);
   const allOn=rows.length>0&&rows.every(company=>checked.includes(company.id));
+  const notice=useConsultantNotices(session,admin);
+  const consultantNotices=useMemo(()=>buildConsultantNotices({consultants:people,companies,records:notice.records}),[people,companies,notice.records]);
+  const consultantUnsent=notice.ready?consultantNotices.filter(item=>item.state!=='sent').length:0;
   return <Frame title="배정 관리" desc={admin?'미배정 기업을 지역 기준으로 배정하고, 배정 결과를 기업에 안내 메일로 알립니다.':'나에게 배정된 기업입니다.'} loading={loading} error={error}>
     {admin&&(()=>{
       const live=companies.filter(item=>item.status!=='포기');
@@ -46,15 +51,15 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
       const done2=emailReady?assigned.length-unsent.length:0;
       const scheduled=new Set(sessions.filter(item=>item.kind==='diagnosis'&&(item.scheduled_on||item.appointment_confirmed)).map(item=>item.company_id));
       const done3=assigned.filter(item=>scheduled.has(item.id)).length;
-      const current=unassignedCount>0?1:(emailReady&&unsent.length>0?2:(done3<assigned.length?3:0));
+      const current=unassignedCount>0?1:((emailReady&&unsent.length>0)||consultantUnsent>0?2:(done3<assigned.length?3:0));
       const go=()=>{
         if(current===1)document.getElementById('assign-board-title')?.scrollIntoView({behavior:'smooth',block:'start'});
-        else if(current===2){setNoticeFilter('unsent');setChecked([]);document.getElementById('assign-done-title')?.scrollIntoView({behavior:'smooth',block:'start'});}
+        else if(current===2){setNoticeFilter('unsent');if(!(emailReady&&unsent.length>0)){document.getElementById('consultant-notices-title')?.scrollIntoView({behavior:'smooth',block:'start'});return;}setChecked([]);document.getElementById('assign-done-title')?.scrollIntoView({behavior:'smooth',block:'start'});}
         else if(current===3)onOpenDiagnosis?.();
       };
       const steps=[[1,'배정',done1,live.length,'곳 배정'],[2,'배정 안내 메일',done2,assigned.length,'곳 발송'],[3,'진단 일정 조율',done3,assigned.length,'곳 일정 잡음']];
       return <div className="assign-steps" aria-label="배정 절차">
-        {steps.map(([n,label,done,total,unit])=><div key={n} className={`${current===n?'on':''}${total>0&&done>=total?' done':''}`} aria-current={current===n?'step':undefined}><span>{n}</span><b>{label}</b><small>{n===2&&!emailReady?'확인 중':`${done}/${total}${unit}`}</small></div>)}
+        {steps.map(([n,label,done,total,unit])=><div key={n} className={`${current===n?'on':''}${total>0&&done>=total?' done':''}`} aria-current={current===n?'step':undefined}><span>{n}</span><b>{label}</b><small>{n===2&&!emailReady?'확인 중':`${done}/${total}${unit}`}{n===2&&notice.ready&&consultantNotices.length>0&&` · 컨설턴트 ${consultantNotices.length-consultantUnsent}/${consultantNotices.length}명`}</small></div>)}
         {current>0?<button type="button" className="primary next-step" onClick={go}>다음 단계로 · {steps[current-1][1]}</button>:<span className="pill green">모든 단계 완료</span>}
       </div>;
     })()}
@@ -62,7 +67,7 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
     {admin&&<RegionMatchingPanel companies={companies} people={people} sessions={sessions} onAssign={onAssign} onBatchAssign={onBatchAssign} onOpenBatch={onOpenBatch} onPick={onPick} loading={loading} mutationBusy={mutationBusy}/>}
     <section className="assign-done" aria-labelledby="assign-done-title">
       <div className="section-head"><div><h3 id="assign-done-title">배정 완료 기업 <span className="pill">{assigned.length}곳</span></h3>
-        {admin&&<p>배정 안내 메일을 보내지 않은 기업을 골라 한 번에 발송할 수 있습니다.</p>}</div>
+        {admin&&<p>경영체와 담당 컨설턴트에게 배정 안내 메일을 여기서 함께 보냅니다. 컨설턴트 안내는 아래에 있어요.</p>}</div>
         {admin&&<div className="assign-done-actions">
           <div className="batch-segment" role="group" aria-label="안내 메일 필터">{[['unsent','미발송만'],['all','전체']].map(([id,label])=><button type="button" key={id} aria-pressed={noticeFilter===id} onClick={()=>{setNoticeFilter(id);setChecked([]);}}>{label}</button>)}</div>
           <button type="button" className="primary" disabled={!emailReady||!targets.length} onClick={()=>onMail(targets)}>{picked.length?`선택 ${picked.length}곳`:`미발송 ${emailReady?unsent.length:0}곳`} 배정 안내 메일</button>
@@ -78,6 +83,7 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
           <td><Badge tone={/대기/.test(company.status||'')?'amber':/완료/.test(company.status||'')?'green':'blue'}>{company.status||'—'}</Badge></td>
           {admin&&<td>{!emailReady?'확인 중':sent?<Badge tone="green">발송 {kstDate(sent.sent_at||sent.created_at)}</Badge>:<Badge tone="amber">미발송</Badge>}</td>}
           <td><button className="row-arrow" aria-label={`${company.business_name} 상세 보기`} onClick={() => onPick(company)}>→</button></td></tr>;})}</tbody></table></div>}
+      {admin&&<ConsultantNotices notices={consultantNotices} ready={notice.ready} error={notice.error} session={session} onSent={notice.reload}/>}
     </section>
   </Frame>;
 }

@@ -14,7 +14,7 @@ export default function AssignPreview({ companies, consultant, consultants, onCo
   return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <div className="edit-modal auto-assign" role="dialog" aria-modal="true" aria-labelledby="assign-preview-title">
       <h2 id="assign-preview-title">배정 미리보기</h2>
-      <p className="muted">{companies.length}곳을 <b>{consultant ? consultant.display_name : '미배정'}</b>(으)로 {consultant ? '배정' : '돌려놓아요'}. 확정해도 <b>안내 메일은 아직 보내지 않아요.</b></p>
+      <p className="muted">{companies.length}곳을 <b>{consultant ? consultant.display_name : '미배정'}</b>(으)로 {consultant ? '배정' : '돌려놓아요'}. 확정해도 <b>안내 메일은 바로 보내지 않아요.</b> 2단계에서 경영체와 담당 컨설턴트에게 함께 보내요.</p>
       <div className="roster-load" aria-label="확정 뒤 담당 수">{touched.map(item => { const next = (item.load || 0) + delta.get(item.id); return <span key={item.id} className={`chip${next > item.capacity ? ' over' : ''}`}>{item.display_name} {item.load || 0}→{next}/{item.capacity}</span>; })}</div>
       {over && <p className="alert warn" role="status">정원을 넘어요. 그래도 배정할 수 있어요.</p>}
       <div className="table-wrap auto-assign-table"><table className="view-table"><thead><tr><th scope="col">경영체</th><th scope="col">권역</th><th scope="col">현재 담당</th><th scope="col">→ 새 담당</th></tr></thead>
