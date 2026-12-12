@@ -770,3 +770,16 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .activity-done small{display:block;font-size:10px;font-weight:400;color:#8a98a3}
 .activity-more{display:block;margin:14px auto 0;border:1px solid #d6dfe4;border-radius:8px;background:#fff;padding:7px 16px;font-size:12px}
 @media(max-width:900px){.activity-item{grid-template-columns:1fr}.activity-action{text-align:left}}
+/* 배정 안내 메일 · 담당 컨설턴트 안내 */
+.consultant-notices{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.consultant-notices .section-head h3{display:flex;align-items:center;gap:6px;margin:0 0 3px}
+.consultant-notices .alert.warn{background:#fbf2df;color:#7a5512}
+.cn-list{list-style:none;margin:0;padding:0;border:1px solid #dde7df;border-radius:8px}
+.cn-list>li{border-bottom:1px solid #edf1ee}.cn-list>li:last-child{border-bottom:0}.cn-list>li.on{background:#f6faf7}
+.cn-row{display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap}
+.cn-row input[type=checkbox]{width:16px;height:16px;accent-color:#2c6856}
+.cn-who{flex:1;min-width:160px}.cn-who b{display:block;font-size:12px;color:#263747}.cn-who small{display:block;font-size:10.5px;color:#6b7c86;overflow-wrap:anywhere}
+.cn-who small a{color:#327f74;font-weight:700}.cn-who small.ok{color:#377e62}.cn-who small.bad{color:#b83c35}
+.cn-preview{padding:0 12px 12px 38px}.cn-preview b{display:block;font-size:11.5px;margin-bottom:6px}
+.cn-preview pre{margin:0;white-space:pre-wrap;word-break:keep-all;font:inherit;font-size:11.5px;line-height:1.7;background:#f7f9f9;border-radius:6px;padding:10px 12px;color:#334656}
+@media(max-width:720px){.cn-preview{padding-left:12px}.consultant-notices .assign-done-actions{width:100%}.consultant-notices .assign-done-actions .primary{flex:1}}
