@@ -8,11 +8,12 @@ import { isAdmin } from '../modules/workflow';
 import { sampleReport } from '../modules/pseudoSeed';
 import { AIRunProgress, estimateMs, isActiveRun } from './AIProgress';
 import { ASSESSMENT_RUBRIC, SURVEY_RESPONSE_COUNT, CRITICAL_AXES, EARLY_STAGE_COMPENSABLE_AXES } from '../modules/assessmentWeights';
+import { formatDateTime } from '../modules/format';
 
 const SUPPORTED = new Set(['pdf','doc','docx','ppt','pptx','xls','xlsx','csv','txt','md']);
 const extOf = name => (String(name || '').match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
 const label = file => String(file || '').replace(/^[0-9a-f-]{36}__/i, '');
-const fmtDate = value => value ? new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '—';
+const fmtDate = value => formatDateTime(value, '—');
 function saveText(filename, text, type) {
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);

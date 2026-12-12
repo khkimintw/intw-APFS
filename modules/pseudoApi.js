@@ -29,6 +29,19 @@ export function pseudoRequest(session,path,options={}){
    d.reportVersions.unshift(out);localStorage.setItem(KEY,JSON.stringify(d));
   }
  }
+ else if(/^\/companies\/[^/]+\/contact-reveal$/.test(path)&&method==='POST'){
+  const cid=path.split('/')[2],company=d.companies.find(c=>c.id===cid);
+  if(!company||!(admin||own(company)))throw Error('연락처를 볼 권한이 없습니다.');
+  const at=new Date().toISOString();
+  if(!Array.isArray(d.contactReveals))d.contactReveals=[];
+  d.contactReveals=[{id:uid('reveal'),company_id:cid,actor_id:admin?'p-admin':'p-user',actor_name:admin?'가상 관리자':'가상 컨설턴트',created_at:at},...d.contactReveals].slice(0,500);
+  localStorage.setItem(KEY,JSON.stringify(d));
+  out={representative_name:company.representative_name||'',representative_phone:company.representative_phone||'',contact_name:company.contact_name||'',contact_phone:company.contact_phone||'',revealed_at:at};
+ }
+ else if(/^\/companies\/[^/]+\/contact-reveals$/.test(path)&&method==='GET'){
+  if(!admin)throw Error('관리자만 열람 기록을 볼 수 있습니다.');
+  const cid=path.split('/')[2];out=(d.contactReveals||[]).filter(item=>item.company_id===cid).slice(0,20);
+ }
  else if(/^\/report-versions\/[^/]+\/download$/.test(path))out=null;
  else if(path==='/consultant-notices'&&method==='GET')out=admin?[...d.consultantNotices]:[];
  // 컨설턴트 안내 메일: Pseudo에서는 실제로 보내지 않고 발송 기록만 남긴다.

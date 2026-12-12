@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from './format.js';
 export const CONSULTING_SOURCE = '농금원 업무 시스템 경영체·회차 기록';
 
 export function isLegacyCompany(company) {
@@ -37,7 +38,7 @@ export async function buildWeeklyConsultingXlsx({ companies, sessions, start, en
   info.columns = [{ width: 25 }, { width: 88 }];
   info.addRows([
     ['보고 시작일 (KST)', start], ['보고 마감일 (KST)', end],
-    ['기준 자료', CONSULTING_SOURCE], ['내보낸 시각 (KST)', new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })],
+    ['기준 자료', CONSULTING_SOURCE], ['내보낸 시각 (KST)', formatDateTime(new Date())],
     ['기간 내 회차', '회차의 등록 일정 기준. 실제 수행 여부는 보고 상태와 별도로 확인하세요.'],
     ['누적 관리일지', '내보낸 시점의 경영체와 회차 상태. 과거 마감일의 상태를 복원한 자료가 아닙니다.'],
   ]);
@@ -81,7 +82,7 @@ export async function buildWeeklyConsultingXlsx({ companies, sessions, start, en
     weekly.addRow([session.scheduled_on, company.business_name,
       session.kind === 'diagnosis' ? '기업진단' : `컨설팅 ${session.round_number}차`,
       session.remote ? '비대면' : '대면', consultant(company), session.appointment_confirmed ? '확정' : '미확정',
-      session.report_status, session.report_file_uploaded_at ? new Date(session.report_file_uploaded_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' }) : '']);
+      session.report_status, formatDate(session.report_file_uploaded_at)]);
   }
   return new Blob([await workbook.xlsx.writeBuffer()], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

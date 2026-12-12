@@ -1,3 +1,4 @@
+import { formatDateTime } from './format.js';
 const REPORT_FONT = 'NanumGothic';
 const WORD_FONT = { ascii: REPORT_FONT, hAnsi: REPORT_FONT, eastAsia: REPORT_FONT, cs: REPORT_FONT };
 const TITLE = '사업계획서·IR 검토 보고서';
@@ -17,7 +18,7 @@ export function reportSections(report) {
 }
 
 function dateLine(report) {
-  return report.created_at ? new Date(report.created_at).toLocaleString('ko-KR', {timeZone:'Asia/Seoul'}) : '';
+  return formatDateTime(report.created_at);
 }
 
 export function publicReport({model,overallScore,...report}) {

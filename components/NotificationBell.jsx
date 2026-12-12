@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import Icon from './Icons';
+import { formatDateTime } from '../modules/format';
 
 const POLL_MS = 60000;
 
@@ -53,7 +54,7 @@ export default function NotificationBell({ session, disabled = false, refreshKey
       {loading && !items.length ? <p className="bell-empty" role="status">알림을 불러오는 중…</p>
         : items.length ? <ul className="bell-list">{items.map(item => <li key={item.id} className={item.read_at ? '' : 'unread'}>
           <button type="button" onClick={() => { if (!item.read_at) markRead({ ids: [item.id] }); }}>
-            <b>{item.title}</b><span>{item.body}</span><time>{new Date(item.created_at).toLocaleString('ko-KR')}</time>
+            <b>{item.title}</b><span>{item.body}</span><time>{formatDateTime(item.created_at)}</time>
           </button></li>)}</ul>
         : !error && <p className="bell-empty">새 알림이 없습니다.</p>}
     </div>}

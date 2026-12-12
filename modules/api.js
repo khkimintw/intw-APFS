@@ -17,7 +17,7 @@ async function liveRequest(session, path, options = {}) {
   }
   let result;
   try { result = await response.json(); } catch { throw new Error('서버 응답을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
-  if (!response.ok || result.error) throw new Error(result.error?.message || '요청을 완료하지 못했습니다. 권한과 입력을 확인해 주세요.');
+  if (!response.ok || result.error) { const problem = new Error(result.error?.message || '요청을 완료하지 못했습니다. 권한과 입력을 확인해 주세요.'); problem.code = result.error?.code || ''; throw problem; }
   return options.includeMeta ? result : result.data;
 }
 

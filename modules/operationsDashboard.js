@@ -1,4 +1,5 @@
 import { companyReportState, groupByBusiness } from './reportVersions.js';
+import { formatDateTime } from './format.js';
 export const SEOUL = 'Asia/Seoul';
 const DAY = 86400000;
 export const koreaDate = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: SEOUL, year:'numeric', month:'2-digit', day:'2-digit' }).format(value);
@@ -10,7 +11,7 @@ export function reportingWeek(today) {
   return { friday, saturday: addDays(friday, -6) };
 }
 export const within = (date, start, end) => Boolean(date && date >= start && date <= end);
-export const koreaTimestamp = value => value ? new Date(value).toLocaleString('ko-KR',{timeZone:SEOUL,hour12:false}) : '—';
+export const koreaTimestamp = value => formatDateTime(value, '—');
 function calendarDate(value, defaultYear) {
   const raw = String(value || '').trim();
   const full = raw.match(/^(20\d{2})[-./년]\s*(\d{1,2})[-./월]\s*(\d{1,2})/);

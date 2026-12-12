@@ -1,6 +1,7 @@
 'use client';
 import { koreaTimestamp } from '../modules/operationsDashboard';
 import { useRef, useState } from 'react';
+import { formatDateTime } from '../modules/format';
 
 const email = company => [company.contact_email,company.representative_email].map(value=>String(value||'').trim()).find(value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
 
@@ -43,7 +44,7 @@ export default function BulkNotice({ task, companies, onSend, onClose, pseudo, e
       <label>본문<textarea rows={4} required={task.id!=='survey'} maxLength={7000} value={body} onChange={e=>setBody(e.target.value)}/></label>
     </fieldset>
     <div className="bulk-recipient-list">{companies.map(c=><label key={c.id}><input type="checkbox" checked={selected.has(c.id)} disabled={!email(c)||!!state[c.id]||review||busy} onChange={()=>toggle(c.id)}/>
-      <span><b>{c.business_name}</b><small>{email(c)||'이메일 미등록'}{extra?' · '+extra(c):''}</small>{state[c.id]&&<small role="status">{state[c.id].sent?'발송 접수 · '+new Date(state[c.id].at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):state[c.id].error}</small>}</span></label>)}</div>
+      <span><b>{c.business_name}</b><small>{email(c)||'이메일 미등록'}{extra?' · '+extra(c):''}</small>{state[c.id]&&<small role="status">{state[c.id].sent?'발송 접수 · '+formatDateTime(state[c.id].at):state[c.id].error}</small>}</span></label>)}</div>
     <p role="status">{review?`선택한 ${pending.length}곳에 각각 메일을 보냅니다. 수신처와 내용을 확인해 주세요.`:`선택 ${pending.length}곳 · 발송 접수 ${success}건 · 실패 ${failed}건`}</p>
     <div className="modal-actions"><button type="button" disabled={busy} onClick={()=>review?setReview(false):onClose()}>{review?'돌아가기':'닫기'}</button>
       <button type="submit" className="primary" disabled={busy||!pending.length||!validLink}>{busy?'발송 중…':review?`${pending.length}곳 발송하기`:'발송 내용 확인'}</button></div>
