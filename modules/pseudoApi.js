@@ -56,7 +56,7 @@ export function pseudoRequest(session,path,options={}){
  else if(path.startsWith('/sessions/')&&method==='DELETE'){if(!admin)throw Error('Pseudo User는 삭제 권한이 없습니다.');d.sessions=d.sessions.filter(s=>s.id!==path.split('/')[2]);localStorage.setItem(KEY,JSON.stringify(d));out={deleted:true}}
  else if(path.startsWith('/profiles/')&&method==='PATCH'){if(!admin)throw Error('가상 관리자만 계정 설정을 바꿀 수 있습니다.');const p=d.profiles.find(x=>x.id===path.split('/')[2]);if(!p)throw Error('가상 계정을 찾을 수 없습니다.');const before={...p};Object.assign(p,body);if(body.approved===true)p.email_unconfirmed=false;logActivity(d,session,{table_name:'profiles',row_id:p.id,action:'UPDATE',old_row:before,new_row:{...p},changed_keys:diffKeys(before,p)});localStorage.setItem(KEY,JSON.stringify(d));out=p}
  else if(path.startsWith('/ir-events')){
-  if(!admin)throw Error('가상 관리자만 IR 일정을 관리할 수 있습니다.');
+  if(!admin&&!(path==='/ir-events'&&method==='GET'))throw Error('가상 관리자만 IR 일정을 관리할 수 있습니다.');
   if(!Array.isArray(d.irEvents))d.irEvents=[];
   const eid=path.split('/')[2];
   if(!eid&&method==='GET')out=[...d.irEvents].sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
