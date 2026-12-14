@@ -11,6 +11,7 @@ import { buildReportRows, roundLabel, statusText } from '../modules/reportVersio
 import ReportUploadPanel from './consultant/ReportUploadPanel';
 import { claimPrice, CLAIM_PRICES } from '../modules/settlementClaim';
 import { downloadManagementLog, downloadSettlementClaim } from '../modules/reportDownloads';
+import { SettlementPeriodList, SettlementTargets, useSettlement } from './settlement/SettlementSchedule';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
 const Badge = ({ children, tone: t }) => <span className={`pill ${t || ''}`}>{children}</span>;
@@ -263,6 +264,7 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
   const [quarter,setQuarter]=useState(()=>reportQuarter(koreaDate()));
   const [expanded,setExpanded]=useState(null);
   const {byId,consultant}=useJoin(companies,peopleById);
+  const settlement=useSettlement(session);
   const quarters=[...new Set([reportQuarter(koreaDate()),...sessions.map(item=>reportQuarter(item.scheduled_on)).filter(Boolean)])].sort().reverse();
   const groups=new Map();
   for(const item of sessions){
@@ -285,6 +287,10 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
       <div className="stat-card"><span>정산 확인</span><strong>—<small> / {count}건</small></strong></div>
     </div>
     <p className="settlement-note">외부용 금액은 청구내역 단가 기준입니다: 기업진단·대면 컨설팅 {won(CLAIM_PRICES.diagnosis)}, 비대면 컨설팅 {won(CLAIM_PRICES.consultingRemote)}, 사업설명회 1회 {won(CLAIM_PRICES.presentation)}. 내부용·정산 확인은 원본 자료 연결 후 표시됩니다.</p>
+    <SettlementTargets session={session} settlement={settlement} quarter={quarter} companies={companies} sessions={sessions} peopleById={peopleById}/>
+    <details className="settle-schedule surface"><summary>분기별 정산 마감일 (2027년 1분기, 2분기 …)</summary>
+      <SettlementPeriodList session={session} settlement={settlement} years={[Number(quarter.slice(0,4)),Number(quarter.slice(0,4))+1]} highlight={quarter}/>
+    </details>
     <ReportDownloads quarter={quarter} sessions={sessions} companies={companies} peopleById={peopleById} rounds={rounds} session={session} disabled={!!error}/>
     <div className="table-wrap"><table className="view-table settlement-table">
       <thead><tr>{['경영체·회차','방문지','권역','담당 컨설턴트','외부용 (청구)','내부용','정산 확인'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>

@@ -954,3 +954,17 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .ob-popup div{display:flex;gap:8px}
 @media(max-width:1100px){.ob-composer-body{grid-template-columns:1fr}.ob-recipients{max-height:none}}
 @media(max-width:720px){.ob-steps{grid-template-columns:1fr}.ob-step{grid-template-columns:1fr;grid-template-areas:"when" "what" "state" "actions"}.ob-state{justify-items:start}.ob-event select{min-width:0;width:100%}}
+/* 분기 정산 마감일·대상·컨설턴트 안내 */
+.settle-targets{margin:0 0 16px}.settle-targets .section-head p{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.settle-schedule{margin:0 0 16px;padding:12px 16px}.settle-schedule summary{cursor:pointer;font-weight:700;color:#2c4a5e}
+.settle-period-table{margin-top:10px;min-width:560px}.settle-period-table th[scope=row] small{color:#536678;font-weight:500}
+.settle-current{background:#f5f9f6}
+.settle-lock-cell{min-width:220px}.settle-actions{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+.settle-problem{color:#b3261e}
+.settle-confirm{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid #f0c9a8;background:#fff7ef;border-radius:10px}
+.settle-confirm b{color:#9a3c0c}.settle-confirm small{color:#5b4636;line-height:1.45}
+.settle-banner{display:grid;gap:10px;margin:0 0 16px}
+.settle-banner-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid #f0d49a;background:#fffaf0;border-radius:12px}
+.settle-banner-row>span{font-size:20px}.settle-banner-row>div{display:flex;flex-direction:column;gap:3px;flex:1}
+.settle-banner-row small{color:#5b4c2e;line-height:1.45}.settle-banner-row .primary{white-space:nowrap}
+@media(max-width:700px){.settle-banner-row{flex-wrap:wrap}}

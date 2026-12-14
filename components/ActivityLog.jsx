@@ -7,6 +7,7 @@ import { formatDateTime } from '../modules/format';
 const TABLE = {
   companies: '경영체', consultants: '컨설턴트 명단', company_admin_private: '경영체 연락처·메모', consultation_sessions: '진단·컨설팅 회차',
   company_document_links: '자료 링크', ir_events: 'IR 일정', profiles: '계정·프로필', privacy_settings: '공개 범위', 'storage.objects': '자료 파일',
+  settlement_periods: '정산 마감일', settlement_submissions: '정산 제출',
 };
 const FIELD = {
   business_name: '기업명', status: '단계', consultant_id: '담당 컨설턴트', assigned_consultant_id: '담당 계정', profile_id: '연결 계정', team: '팀', email: '이메일', capacity: '정원', memo: '메모', report_status: '보고 상태', cooperation_level: '협조도',
@@ -16,6 +17,7 @@ const FIELD = {
   kind: '구분', round_number: '회차', scheduled_on: '일정', scheduled_time: '시간', remote: '비대면', appointment_confirmed: '일정 확정', report_note: '보고 메모', report_file_name: '보고서 파일',
   role: '역할', user_kind: '유형', approved: '승인', active: '활성', display_name: '이름', company_id: '소속 경영체', department: '소속 부서', phone: '연락처', bio: '소개', expertise: '전문분야', region: '지역', avatar_path: '프로필 사진', can_manage_people: '구성원 정보 관리', level: '공개 범위',
   representative_name: '대표자', representative_phone: '대표 연락처', representative_email: '대표 이메일', contact_name: '담당자', contact_phone: '담당자 연락처', contact_email: '담당자 이메일',
+  due_on: '정산 마감일', quarter: '분기', year: '연도', submitted_at: '제출 시각', confirmed_at: '확인 시각',
   address: '주소', notes: '특이사항', intween_notes: '인트윈 확인사항', label: '이름', starts_at: '시작', ends_at: '종료', location: '장소', name: '파일 위치',
 };
 const ROLE = { host: '소유자', admin: '관리자', user: '사용자' };
@@ -46,6 +48,8 @@ function rowTitle(entry, names) {
     case 'consultation_sessions': return [row.kind, row.round_number && row.round_number + '회차', row.scheduled_on].filter(Boolean).join(' · ');
     case 'profiles': return row.display_name || row.email;
     case 'storage.objects': return fileName(row.name);
+    case 'settlement_periods': return row.year && `${row.year}년 ${row.quarter}분기`;
+    case 'settlement_submissions': return row.status && `정산 ${row.status}`;
     default: return names.company(entry.company_id);
   }
 }
