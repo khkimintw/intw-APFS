@@ -54,7 +54,7 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
           {group && <h2>{group}</h2>}
           {list.map(([id, icon, label, , href]) => {
             const current = active === id || (id === 'companies' && active === 'detail');
-            const body = <><Icon name={icon} size={19} /><span className="side-label">{labelFor(id, label)}</span>{badges[id] && <em className="side-badge">{badges[id]}</em>}</>;
+            const body = <><Icon name={icon} size={19} /><span className="side-label">{labelFor(id, label)}</span>{badges[id] && <em className={`side-badge${id === 'import' ? ' urgent' : ''}`} title={id === 'import' ? '이번 주 엑셀을 아직 안 올렸어요' : undefined}>{badges[id]}</em>}</>;
             return href
               ? <Link key={id} href={href} className={`side-link${current ? ' on' : ''}`} aria-current={current ? 'page' : undefined} onClick={() => setDrawer(false)}>{body}</Link>
               : <button type="button" key={id} className={`side-link${current ? ' on' : ''}`} aria-current={current ? 'page' : undefined} onClick={() => go(id)}>{body}</button>;

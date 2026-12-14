@@ -32,6 +32,7 @@ import { otherYearRecords } from '../modules/reportVersions';
 import { filterCompanies, intakeLabel, intakeOptions } from '../modules/companyFilters';
 import { companyIntake } from '../modules/intakeDate';
 import ImportPanel from './ImportPanel';
+import { uploadPending } from '../modules/weeklyUpload';
 import CompanyDocuments from './CompanyDocuments';
 import CompanyAIAnalysis from './CompanyAIAnalysis';
 import { ConsultantSettlementBanner } from './settlement/SettlementSchedule';
@@ -105,6 +106,7 @@ export default function Workspace() {
   const [justAssigned,setJustAssigned]=useState([]);
   const [ops,setOps]=useState(EMPTY_OPS);
   const [batches,setBatches]=useState(null);
+  const [weekly,setWeekly]=useState(null);
   const operationRequest=useRef(0);
   const [error, setError] = useState(''), [toast, setToast] = useState(''), [toastAction, setToastAction] = useState(null), [auditMessage, setAuditMessage] = useState('');
   const [editing, setEditing] = useState(null), [form, setForm] = useState(blank);
@@ -505,7 +507,10 @@ export default function Workspace() {
     window.addEventListener('apfs-company-documents-updated',onDocs);
     return ()=>{operationRequest.current++;clearInterval(timer);window.removeEventListener('apfs-company-documents-updated',onDocs);};
   },[admin,section,loadOperations]);
-  useEffect(()=>{setPreviewId(null);setIrEditingId(null);setOps(EMPTY_OPS);setBatches(null);},[profile.id]);
+  useEffect(()=>{setPreviewId(null);setIrEditingId(null);setOps(EMPTY_OPS);setBatches(null);setWeekly(null);},[profile.id]);
+  // 주간 엑셀 업로드 상태: 관리자가 화면을 열거나 업로드 화면으로 오면 다시 읽는다(수·목·금 미업로드 알림도 이때 만들어진다).
+  const loadWeekly=useCallback(()=>{if(!admin)return;apiRequest(serviceSession,'/weekly-upload').then(setWeekly).catch(()=>setWeekly(null));},[admin,serviceSession]);
+  useEffect(()=>{loadWeekly();},[loadWeekly,section]);
   useEffect(()=>{setCheckedIds([]);setBatchAction(null);},[profile.id]);
   const activeAnalysis=useRef(false);
   const reloadAnalysis=useCallback(async(signal)=>{
@@ -657,7 +662,7 @@ export default function Workspace() {
     },'선택한 경영체를 포기 처리했습니다.');
   }
   const {saturday,friday}=reportingWeek(koreaDate());
-  const pendingUpload=Array.isArray(batches)&&!batches.some(batch=>!batch.undone_at&&Number(batch.inserted_count||0)+Number(batch.duplicate_count||0)>0&&batch.created_at&&within(koreaDate(new Date(batch.created_at)),saturday,friday));
+  const pendingUpload=weekly?uploadPending(weekly):Array.isArray(batches)&&!batches.some(batch=>!batch.undone_at&&Number(batch.inserted_count||0)+Number(batch.duplicate_count||0)>0&&batch.created_at&&within(koreaDate(new Date(batch.created_at)),saturday,friday));
   const preview=section==='companies'?companies.find(company=>company.id===previewId):null;
   async function sendNotice(company,draft){
     if(pseudoMode){
@@ -782,7 +787,7 @@ export default function Workspace() {
         </div>;
       })()}
       {section === 'detail' && !selected && <section className="surface empty-state">조회 가능한 경영체가 없습니다.</section>}
-      {section === 'import' && admin && <ImportPanel session={serviceSession} companies={companies} onDone={refresh}/>}
+      {section === 'import' && admin && <ImportPanel session={serviceSession} companies={companies} weekly={weekly} onWeekly={setWeekly} onDone={async()=>{await refresh();loadWeekly();}}/>}
       {section==='ir'&&admin&&<IRCalendarView companies={companies} rounds={irRounds} roundsError={roundsError} month={irMonth} onMonthChange={setIrMonth} onPick={pick}
         ops={dashboardOps} busy={mutationBusy} onRefresh={()=>{loadOperations();loadRounds();refresh();}}
         onMoveEvent={moveIrEvent} onSaveRound={saveIrRound} onDeleteRound={deleteIrRound} onSetCompanyRound={setCompanyRound} onEditCompany={company=>setIrEditingId(company.id)}

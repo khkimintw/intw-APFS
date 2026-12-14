@@ -7,6 +7,7 @@ import { handlePseudoConsultants, applyAssignment } from './pseudoConsultants.js
 import { simulateConsultantNotice } from './consultantNotice.js';
 import { maskCompanyContacts, dropMaskedContacts } from './contactReveal.js';
 import { handlePseudoOutreach } from './pseudoOutreach.js';
+import { weeklyUploadStatus } from './weeklyUpload.js';
 const makeSeed=makePseudoSeed;
 function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
@@ -54,6 +55,9 @@ export function pseudoRequest(session,path,options={}){
  else if(path==='/profiles'&&method==='GET')out=admin?d.profiles:[];
  else if(path==='/sessions'&&method==='GET')out=d.sessions.filter(s=>admin||own(d.companies.find(c=>c.id===s.company_id)));
  else if(path==='/companies/import-history'&&method==='GET')out=admin?d.batches:[];
+ else if(path==='/weekly-upload'&&method==='GET'){if(!admin)throw Error('관리자만 확인할 수 있습니다.');out=weeklyUploadStatus({batches:d.batches,skips:d.weeklySkips||[],companies:d.companies});}
+ else if(path==='/weekly-upload/skip'&&method==='POST'){if(!admin)throw Error('관리자만 건너뛸 수 있습니다.');const now=weeklyUploadStatus({batches:d.batches,companies:d.companies});d.weeklySkips=[{week_start:now.week_start,reason:String(body?.reason||'').trim().slice(0,200),skipped_by:'가상 관리자',created_at:new Date().toISOString()},...(d.weeklySkips||[]).filter(item=>item.week_start!==now.week_start)];localStorage.setItem(KEY,JSON.stringify(d));out=weeklyUploadStatus({batches:d.batches,skips:d.weeklySkips,companies:d.companies});}
+ else if(path==='/weekly-upload/skip'&&method==='DELETE'){if(!admin)throw Error('관리자만 되돌릴 수 있습니다.');const now=weeklyUploadStatus({batches:d.batches,companies:d.companies});d.weeklySkips=(d.weeklySkips||[]).filter(item=>item.week_start!==now.week_start);localStorage.setItem(KEY,JSON.stringify(d));out=weeklyUploadStatus({batches:d.batches,skips:d.weeklySkips,companies:d.companies});}
  else if(path.startsWith('/audit'))out=admin?d.audits:[];
  else if(path==='/companies/import'&&method==='POST'){
   if(!admin)throw Error('엑셀 업로드는 관리자만 할 수 있습니다.');

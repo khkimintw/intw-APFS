@@ -3,6 +3,52 @@ import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import { IMPORT_LIMITS, FIELD_LABELS, buildImportPreview, parseCsv, errorHint, errorRowsCsv, mappingLabel } from '../modules/companyImport';
 import { formatDateTime } from '../modules/format';
+import { SKIP_REASONS } from '../modules/weeklyUpload';
+
+const md = day => day ? `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}` : '';
+// 이번 주 업로드 상태 카드: 안 올렸으면 강조, 기업 목록에서 직접 등록했다면 '이번 주 건너뛰기'로 알림을 멈춘다.
+function WeeklyUploadCard({ session, weekly, onWeekly }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  if (!weekly) return null;
+  const period = `${md(weekly.week_start)}(토) ~ ${md(weekly.week_end)}(금)`;
+  const tone = weekly.uploaded_at ? 'done' : weekly.skipped ? 'skipped' : 'pending';
+  const act = async (path, init, done) => {
+    setBusy(true); setMessage('');
+    try { onWeekly(await apiRequest(session, path, init)); setOpen(false); setMessage(done); }
+    catch (problem) { setMessage(problem.message); } finally { setBusy(false); }
+  };
+  const skip = () => {
+    const text = reason.trim();
+    if (!window.confirm(`이번 주(${period}) 엑셀 업로드를 건너뛸까요?\n${text ? '사유: ' + text + '\n' : ''}인트윈 관리자 전원에게 알림이 가고, 이번 주 미업로드 알림은 더 오지 않아요.`)) return;
+    act('/weekly-upload/skip', { method: 'POST', body: { reason: text } }, '건너뛰기로 했어요. 관리자 전원에게 알렸어요.');
+  };
+  return <section className={`weekly-upload ${tone}`} aria-live="polite">
+    <div className="weekly-upload-main">
+      <span className="weekly-upload-tag">이번 주</span>
+      <div>
+        <strong>{tone === 'done' ? '이번 주 엑셀 업로드 완료' : tone === 'skipped' ? '이번 주는 업로드를 건너뛰어요' : '이번 주 엑셀을 아직 안 올렸어요'}</strong>
+        <p>{period} · {tone === 'done' ? `${formatDateTime(weekly.uploaded_at)}에 올렸어요. 관리자 전원에게 완료 알림을 보냈어요.`
+          : tone === 'skipped' ? `${weekly.skipped_by || '관리자'}님이 건너뛰기로 했어요${weekly.skip_reason ? ` · ${weekly.skip_reason}` : ''}.`
+          : '아래에서 파일을 올려 주세요. 수·목·금에 올리지 않으면 인트윈 관리자 전원에게 알림이 가요.'}</p>
+        {tone === 'pending' && weekly.manual_count > 0 && <p className="weekly-upload-hint">이번 주에 기업 목록에서 직접 등록한 경영체가 {weekly.manual_count}곳 있어요. 그걸로 대신했다면 건너뛰셔도 돼요.</p>}
+      </div>
+      <div className="weekly-upload-actions">
+        {tone === 'pending' && !open && <button type="button" className="ghost-button" onClick={() => { setReason(weekly.manual_count > 0 ? SKIP_REASONS[0] : ''); setOpen(true); }}>이번 주는 건너뛰기</button>}
+        {tone === 'skipped' && <button type="button" className="text-button" disabled={busy} onClick={() => act('/weekly-upload/skip', { method: 'DELETE' }, '건너뛰기를 취소했어요. 다시 업로드를 기다려요.')}>건너뛰기 취소</button>}
+      </div>
+    </div>
+    {open && <div className="weekly-upload-skip">
+      <p>이번 주는 엑셀 대신 다른 방법으로 처리했나요? 사유를 남기면 관리자 모두가 알 수 있어요.</p>
+      <div className="weekly-upload-reasons">{SKIP_REASONS.map(item => <button type="button" key={item} aria-pressed={reason === item} onClick={() => setReason(item)}>{item}</button>)}</div>
+      <input value={reason} maxLength={200} placeholder="사유 직접 입력 (선택)" onChange={event => setReason(event.target.value)} />
+      <div className="weekly-upload-skip-actions"><button type="button" className="ghost-button" onClick={() => setOpen(false)}>그냥 올릴게요</button><button type="button" className="primary" disabled={busy} onClick={skip}>{busy ? '처리 중…' : '건너뛰고 알리기'}</button></div>
+    </div>}
+    {message && <p className="weekly-upload-msg" role="status">{message}</p>}
+  </section>;
+}
 
 const EXAMPLE_ROWS = [
   { business_name: '[예시] 다온농식품', business_registration_number: '000-00-00001', founded_year: '2020', ir_direct: false, status: '배정 대기', intake_date: '1주차' },
@@ -53,7 +99,7 @@ async function readMatrix(file) {
     .map(row => row.slice(0,60).map(cellText));
 }
 
-export default function ImportPanel({ session, companies, onDone }) {
+export default function ImportPanel({ session, companies, onDone, weekly = null, onWeekly = () => {} }) {
   const [state, setState] = useState({ phase: 'idle' }); // idle | reading | preview | importing | done
   const [error, setError] = useState('');
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -121,7 +167,7 @@ export default function ImportPanel({ session, companies, onDone }) {
   const busy = state.phase === 'reading' || state.phase === 'importing';
   const preview = state.phase === 'preview' || state.phase === 'importing';
   const shown = preview ? state.items.slice(0, 20) : [];
-  return <section className="surface import-card" aria-busy={busy}>
+  return <><WeeklyUploadCard session={session} weekly={weekly} onWeekly={onWeekly} /><section className="surface import-card" aria-busy={busy}>
     <div className="section-head"><div><h2>엑셀 업로드</h2><p>.xls / .xlsx / .csv 파일에서 기업 정보를 일괄 등록합니다. 파일 열기 암호 2026을 자동으로 시도하고, 시트 편집 보호는 읽기에 영향을 주지 않습니다. 최대 {IMPORT_LIMITS.maxRows}행 · 5MB.</p></div></div>
     <div className="alert info">관리자 전용 가져오기입니다. 경영체·대표자·담당자·주소·특이사항을 역할별 접근제어가 적용된 영역에 저장합니다. 주민등록번호·계좌번호는 가져오지 않습니다. 기업명 또는 사업자번호가 이미 있으면 중복으로 건너뜁니다.</div>
     <section className="import-example" aria-labelledby="import-example-title">
@@ -149,5 +195,5 @@ export default function ImportPanel({ session, companies, onDone }) {
     </>}
     {state.phase === 'done' && result && <div className="alert info" role="status">완료: 접수 {result.received}건 · 등록 <b>{result.inserted}</b>건 · 중복 건너뜀 {result.skipped_duplicate}건 · 오류 {result.invalid}건. 중복·오류 행은 위 미리보기에서 확인하세요.</div>}
     <section className="import-history" aria-labelledby="import-history-title"><div className="section-head"><div><h3 id="import-history-title">최근 등록 이력</h3><p>경영체가 등록된 시각과 작업 계정을 기록합니다.</p></div></div>{historyError && <p className="fine-print" role="status">{historyError}</p>}{history.length ? <div className="table-wrap"><table className="import-table"><caption className="sr-only">최근 업로드 이력과 되돌리기</caption><thead><tr><th>파일</th><th>작업자·시각</th><th>결과</th><th>작업</th></tr></thead><tbody>{history.map(item=><tr key={item.id}><td>{item.source_filename || '파일명 없음'}</td><td><b>{item.uploaded_by}</b><small><time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time></small></td><td>등록 {item.inserted_count} · 중복 {item.duplicate_count} · 오류 {item.invalid_count}</td><td>{item.undone_at ? <span className="pill">되돌림 완료</span> : item.inserted_count > 0 ? <button type="button" className="ghost-button danger-button" disabled={busy} onClick={async()=>{if(!window.confirm(`${item.source_filename||'이 업로드'}에서 추가된 ${item.inserted_count}개 경영체를 되돌릴까요? 수정했거나 회차가 연결된 데이터는 안전을 위해 취소되지 않습니다.`))return;setError('');try{await apiRequest(session,'/companies/import-undo',{method:'POST',body:{batch_id:item.id}});setHistory(await apiRequest(session,'/companies/import-history')||[]);await onDone?.();}catch(problem){setError(problem.message);}}}>업로드 취소</button> : <span>등록 없음</span>}</td></tr>)}</tbody></table></div>:!historyError&&<p className="fine-print">업로드 이력을 불러왔습니다. 새 배치부터 파일 단위로 기록됩니다.</p>}</section>
-  </section>;
+  </section></>;
 }
