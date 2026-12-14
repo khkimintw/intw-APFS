@@ -8,6 +8,7 @@ import { simulateConsultantNotice } from './consultantNotice.js';
 import { maskCompanyContacts, dropMaskedContacts } from './contactReveal.js';
 import { handlePseudoOutreach } from './pseudoOutreach.js';
 import { weeklyUploadStatus } from './weeklyUpload.js';
+import { handlePseudoTeam } from './pseudoTeam.js';
 const makeSeed=makePseudoSeed;
 function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
@@ -16,7 +17,7 @@ export function pseudoRequest(session,path,options={}){
  if(options.signal?.aborted)throw new DOMException('Aborted','AbortError');
  const d=read(),method=options.method||'GET',admin=session.pseudoMode==='admin',own=c=>c?.assigned_consultant_id==='p-user',body=dropMaskedContacts(options.body&&typeof options.body==='object'&&'intake_date' in options.body&&/^\/companies(\/[^/]+)?$/.test(path)?{...options.body,intake_date:normalizeIntakeDate(options.body.intake_date,options.body.program_year)||null}:(options.body||{}));
  let out;const cp=path.match(/^\/companies\/([^/?]+)(?:\/(sessions|emails))?/);
- const handled=handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body);
+ const handled=handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
  const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;
  if(handled){out=handled.out;if(handled.changed)localStorage.setItem(KEY,JSON.stringify(d))}
  else if(path==='/companies'&&method==='GET')out=d.companies.filter(c=>admin||own(c)).map(maskCompanyContacts);

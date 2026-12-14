@@ -36,9 +36,12 @@ import { uploadPending } from '../modules/weeklyUpload';
 import CompanyDocuments from './CompanyDocuments';
 import CompanyAIAnalysis from './CompanyAIAnalysis';
 import { ConsultantSettlementBanner } from './settlement/SettlementSchedule';
+import TeamBoard from './team/TeamBoard';
+import { isHeadProfile } from './shell/nav';
 import { AssignmentView, ASSIGN_NOTICE_SUBJECT, ReportsView, SettlementView, REPORT_TEMPLATES } from './WorkViews';
 import { buildCompanyXlsx, downloadBlob, resolveRange } from '../modules/exportXlsx';
 import { canEditSessions, companyReportLabel, isAdmin, REPORT_STATUSES, sessionError, sessionLabel } from '../modules/workflow';
+import { consultantText } from '../modules/team';
 
 const blank = { business_name: '', business_registration_number: '', founded_year: '', theme: '', presentation_date: '', program_year: String(new Date().getFullYear()), business_summary: '', consultant_id: '', status: '배정 대기', cooperation_level: '', report_status: '미제출', ir_direct: false, ir_confirmed: false, ir_scheduled_at:'', representative_name:'', representative_phone:'', representative_email:'', representative_birth_year:'', representative_gender:'', contact_name:'', contact_phone:'', contact_email:'', address:'', address_verification:'미확인', notes:'', intween_notes:'' };
 const DETAIL_TABS=[['overview','개요'],['documents','받은 자료'],['sessions','진단·컨설팅'],['analysis','사수래 AI 보고서'],['history','이력']];
@@ -62,7 +65,7 @@ function companyNote(company, field) {
 }
 
 
-const SECTION_IDS = ['overview', 'schedule', 'import', 'companies', 'assign', 'review', 'reports', 'settlement', 'ir', 'outreach', 'detail'];
+const SECTION_IDS = ['overview', 'schedule', 'import', 'companies', 'team', 'assign', 'review', 'reports', 'settlement', 'ir', 'outreach', 'detail'];
 export default function Workspace() {
   const { session, serviceSession, profile, actualProfile, pseudoMode, setPseudoMode, onSignOut, onProfile, capabilities = {}, isHost } = useApp();
   const router = useRouter();
@@ -200,7 +203,7 @@ export default function Workspace() {
     finally { setBusy(false); }
   }, [serviceSession, admin, profile.id, pseudoMode]);
   useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => { if (!admin && !['overview', 'schedule', 'companies', 'detail', 'reports'].includes(section)) { setSection('overview'); setToast('이 화면은 관리자만 쓸 수 있어서 내 업무로 이동했어요.'); } }, [admin, section]);
+  useEffect(() => { if (!admin && !['overview', 'schedule', 'companies', 'detail', 'reports', ...(isHeadProfile(profile) ? ['team'] : [])].includes(section)) { setSection('overview'); setToast('이 화면은 관리자만 쓸 수 있어서 내 업무로 이동했어요.'); } }, [admin, section, profile]);
   useEffect(() => {
     const legacy = LEGACY_REDIRECT[section] || LEGACY_REDIRECT[urlParams?.get('s')];
     if (legacy) { setSection('overview'); router.replace(legacy); return; }
@@ -672,7 +675,7 @@ export default function Workspace() {
     return apiRequest(serviceSession,`/companies/${company.id}/emails`,{method:'POST',body:draft});
   }
   const SUBTITLES = { overview:`${koreaDate()} · 오늘 일정과 이번 주 마감, 일정 미정 경영체를 확인하세요.`, schedule:'방문·상담, IR 일정, 보고서 기한을 달력으로 봅니다.', activity:'사용자들의 변경·삭제 내역을 보고 필요하면 되돌립니다.', settings:'내 이름과 로그인 계정 정보를 확인하고 바꿉니다.', import:'주간 엑셀을 올리면 새 경영체와 변경 사항을 비교해 반영합니다.', companies: admin?'전체 경영체를 검색하고, 여러 곳을 골라 한 번에 처리하세요.':'담당 경영체 전체 목록이에요. 다음 일정과 연락처를 바로 확인하세요.', assign:'권역별 추천으로 담당 컨설턴트를 한 번에 배정하고 안내 메일까지 보냅니다.', ir:'IR 회차와 자료 마감을 한눈에 보고, 일정은 끌어서 옮기세요.', outreach:'AC/VC 심사역 모집·확정, 경영체 확정·안내 메일을 IR 일정에 맞춰 보냅니다. 보낼 날이 되면 알림이 떠요.', reports:'회차별 보고서 제출 상태를 모아 봅니다.', review:'농금원 검토 의견서 PDF를 기존 PPT 양식으로 정리합니다.', settlement:'분기별 방문 실적과 정산 확인 상태를 정리하고 농금원 보고 엑셀로 내보냅니다.', users:'계정 권한과 승인 상태를 관리합니다.', delivery:'보낸 안내 메일과 처리 상태를 확인합니다.' };
-  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
+  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', team: '컨설턴트 팀', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
   const title = TITLES[section] || '기업 목록';
 
   const unassignedCount = admin ? companies.filter(company => !company.consultant_id && company.status !== '포기').length : 0;
@@ -731,7 +734,7 @@ export default function Workspace() {
       {section==='detail'&&selected&&(()=>{
         const materials=receivedSummary(received,currentSessions);
         const count=materials?Object.values(materials).filter(item=>item.received).length:null;
-        const consultant=peopleById[selected.consultant_id]?.display_name || (selected.consultant_id?'배정됨':'미배정');
+        const consultant=consultantText(selected, peopleById[selected.consultant_id]?.display_name || (selected.consultant_id?'배정됨':'미배정'));
         const run=analysisRuns.find(item=>item.company_id===selected.id);
         const tabs=DETAIL_TABS.filter(([id])=>id!=='history'||admin||pseudoMode);
         const activeTab=tabs.some(([id])=>id===detailTab)?detailTab:'overview';
@@ -795,6 +798,7 @@ export default function Workspace() {
       {admin&&irEditingId&&(()=>{const company=companies.find(item=>item.id===irEditingId);if(!company)return null;
         return <IRScheduleDialog key={irEditingId} company={company} busy={mutationBusy} onClose={()=>setIrEditingId(null)}
           onSave={async patch=>{const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:patch});await refresh();},'IR 일정을 저장했습니다.');if(ok){setIrEditingId(null);loadOperations();}return ok;}}/>;})()}
+      {section === 'team' && (admin || isHeadProfile(profile)) && <TeamBoard session={serviceSession} onOpenCompany={id=>{const company=companies.find(item=>item.id===id);if(company)pick(company);}}/>}
       {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={consultantPeople} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment} onQuickAssign={quickAssign} rosterActions={rosterActions} onAutoAssign={()=>setAutoOpen(true)}
         onBatchAssign={batchAssign} onApplyBatch={applyAssignBatch} session={serviceSession} onBootstrapDone={onBootstrapDone} onOpenDiagnosis={()=>{setStatusFilter('진단 대기');setSection('companies');}} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
         mutationBusy={mutationBusy} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
@@ -869,7 +873,7 @@ function CompanyTable({rows,otherYears,peopleById,onPick,empty,intakeName='접�
         <td>{companyRegion(company)}</td><td>{company.ir_direct&&<Pill tone="blue">IR 직행</Pill>}{(otherYears?.get(company.id)||[]).length>0?<Pill tone="blue">재도전 ({otherYears.get(company.id).map(item=>item.program_year||'이전').join('·')} 이력)</Pill>:/재도전|^(o|y|true|1|예)$/i.test(company.reapplicant||'')&&<Pill tone="blue">재도전</Pill>}</td>
         <td><Pill tone={statusTone(company.status)}>{company.status||'상태 미기재'}</Pill></td>
         {nextOf?<td>{(()=>{const next=nextOf(company);return next==='unscheduled'?<span className="next-event none">일정 미정</span>:next?<span className="next-event"><EventDot type={next.type}/>{nextEventText(next)}</span>:<span className="next-event">—</span>;})()}</td>
-        :<td>{peopleById[company.consultant_id]?.display_name||(company.consultant_id?'배정됨':'미배정')}</td>}
+        :<td>{consultantText(company, peopleById[company.consultant_id]?.display_name||(company.consultant_id?'배정됨':'미배정'))}</td>}
         <td>{companyIntake(company)||'—'}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td>{onContact&&<td onClick={event=>event.stopPropagation()}><button type="button" className="contact-button" aria-label={`${company.business_name} 연락처 보기`} onClick={()=>onContact(company)}>연락</button></td>}<td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
       </tr>;
     })}</tbody></table>{empty&&!rows.length&&<div className="empty-state">{onReset?<>조건에 맞는 기업이 없어요. <button type="button" className="text-button" onClick={onReset}>필터 초기화</button></>:'기업이 없습니다. 검색어와 필터를 확인하세요.'}</div>}</div>;

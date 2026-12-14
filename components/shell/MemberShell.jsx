@@ -11,7 +11,7 @@ import CommandPalette from './CommandPalette';
 import PseudoSwitch from './PseudoSwitch';
 import NotificationBell from '../NotificationBell';
 import OutreachAlert, { OUTREACH_OPEN } from '../OutreachAlert';
-import { MEMBER_NAV, navVisible } from './nav';
+import { MEMBER_NAV, navVisible, isHeadProfile } from './nav';
 import { canManagePeople, canSeeAdminSite, isAdminRole, roleChip } from '../../modules/people';
 
 // 구성원 화면의 공통 틀: 왼쪽 사이드바 + 상단 헤더 + 하단 푸터.
@@ -20,7 +20,7 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
   const { session, serviceSession, profile, actualProfile, pseudoMode, setPseudoMode, onSignOut } = useApp();
   const router = useRouter();
   const [drawer, setDrawer] = useState(false), [palette, setPalette] = useState(false);
-  const admin = isAdminRole(profile), canConsultant = profile.role === 'user' && profile.user_kind === 'consultant';
+  const admin = isAdminRole(profile), head = isHeadProfile(profile), canConsultant = profile.role === 'user' && profile.user_kind === 'consultant';
   const go = id => {
     setDrawer(false);
     const item = MEMBER_NAV.flatMap(([, list]) => list).find(entry => entry[0] === id);
@@ -35,12 +35,12 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
   const adminHref = admin ? '/admin' : '/admin/people';
   const labelFor = (id, label) => (!admin && id === 'overview' ? '내 업무' : !admin && id === 'companies' ? (canConsultant ? '내 경영체' : '내 배정 기업') : label);
   const paletteItems = useMemo(() => [
-    ...MEMBER_NAV.flatMap(([, list]) => list).filter(([, , , audience]) => navVisible(audience, admin)).map(([id, icon, label, , href]) => ({ label: labelFor(id, label), icon, href: href, run: href ? undefined : () => go(id) })),
+    ...MEMBER_NAV.flatMap(([, list]) => list).filter(([, , , audience]) => navVisible(audience, admin, head)).map(([id, icon, label, , href]) => ({ label: labelFor(id, label), icon, href: href, run: href ? undefined : () => go(id) })),
     { label: '내 프로필', icon: 'user', href: '/settings/profile' },
     ...(canSeeAdminSite(profile) ? [{ label: '관리자 페이지', icon: 'shield', href: adminHref }] : []),
   ], [admin, profile.id, pseudoMode]); // eslint-disable-line react-hooks/exhaustive-deps
   // 구성원(컨설턴트)은 제목 없이 내 업무 · 내 일정 · 내 경영체 · 보고 현황 순서로만 보인다.
-  const visible = MEMBER_NAV.map(([group, list]) => [admin ? group : '', list.filter(([, , , audience]) => navVisible(audience, admin))]).filter(([, list]) => list.length);
+  const visible = MEMBER_NAV.map(([group, list]) => [admin ? group : '', list.filter(([, , , audience]) => navVisible(audience, admin, head))]).filter(([, list]) => list.length);
 
   return <div className={`shell${pseudoMode ? ' is-pseudo' : ''}${wide ? ' shell-wide' : ''}`}>
     <a className="skip-link" href="#main-content">본문으로 이동</a>

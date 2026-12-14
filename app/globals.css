@@ -991,3 +991,59 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .settle-banner-row>span{font-size:20px}.settle-banner-row>div{display:flex;flex-direction:column;gap:3px;flex:1}
 .settle-banner-row small{color:#5b4c2e;line-height:1.45}.settle-banner-row .primary{white-space:nowrap}
 @media(max-width:700px){.settle-banner-row{flex-wrap:wrap}}
+
+/* 컨설턴트 팀 */
+.team-board{display:grid;gap:14px}
+.team-toolbar{padding:14px 16px;display:grid;gap:8px}
+.team-toolbar-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.team-search{flex:1 1 200px;min-width:160px}
+.team-help{margin:0}
+.seg-small>button{padding:0 9px;font-size:12px}
+.team-layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;align-items:start}
+.team-pool{padding:14px;position:sticky;top:12px;max-height:calc(100vh - 140px);display:flex;flex-direction:column;gap:10px}
+.team-pool h2,.team-group-head h2{font-size:15px;margin:0}
+.team-pool-list{list-style:none;margin:0;padding:0;overflow:auto;display:grid;gap:6px}
+.team-pool-item{border:1px solid #e3e9e7;border-radius:10px;padding:8px 10px;background:#fff;cursor:grab;display:grid;gap:2px}
+.team-pool-item small{color:var(--ctl-sub);font-size:11.5px}
+.team-pool-item:active{cursor:grabbing}
+.team-company{border:0;background:none;padding:0;min-height:0;font-weight:600;font-size:13px;text-align:left;color:var(--ctl-text);cursor:pointer;box-shadow:none}
+.team-company:hover{text-decoration:underline}
+.team-teams{display:grid;gap:14px}
+.team-group{padding:14px}
+.team-group-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.team-group-head small{color:var(--ctl-sub)}
+.team-columns{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.team-col{border:1px solid #e3e9e7;border-radius:12px;background:#f7f9f8;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:140px;transition:border-color .15s,background-color .15s}
+.team-col.over{border-color:var(--brand,#0a7a5a);background:#eef8f4;border-style:dashed}
+.team-col-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.team-col-head small{color:var(--ctl-sub);font-size:11.5px;flex-basis:100%}
+.team-tag{font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;background:#eef2f1;color:var(--ctl-sub)}
+.team-tag.head{background:#fff1e6;color:#b4530b}
+.team-tag.ok{background:#e7f6ef;color:#0a7a5a}
+.team-tag.wait{background:#fff7db;color:#8a6200}
+.team-tag.none{background:#f1f1f1;color:#888}
+.team-menu{margin-left:auto}
+.team-menu select{min-height:26px;font-size:12px;padding:0 6px}
+.team-chips{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.team-chip{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #e3e9e7;border-radius:8px;padding:5px 6px;cursor:grab}
+.team-chip .team-company{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-kind{font-size:10.5px;font-weight:700;border-radius:5px;padding:1px 5px;flex:none}
+.team-chip.diagnosis .team-kind{background:#e8f0fe;color:#1d4ed8}
+.team-chip.custom .team-kind{background:#f3e8ff;color:#7e22ce}
+.team-remove{border:0;background:none;color:#999;min-height:0;padding:0 4px;font-size:15px;line-height:1;box-shadow:none;cursor:pointer}
+.team-remove:hover{color:#c62828}
+.team-empty{font-size:12px;color:var(--ctl-sub);text-align:center;padding:18px 4px;border:1px dashed #d6dedb;border-radius:8px}
+.account-issue{max-width:520px}
+.account-issue-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px;max-height:320px;overflow:auto}
+.account-issue-list li{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.account-issue-pick{display:flex;align-items:center;gap:6px}
+.account-issue-list input:not([type=checkbox]){width:180px}
+.account-issue-list input.invalid{border-color:#c62828}
+.account-issue-password,.account-issue-message{display:grid;gap:4px;margin-top:8px}
+.account-issue-message textarea{font-size:12.5px}
+.login-settings{display:grid;gap:10px}
+.login-row{display:flex;align-items:flex-end;gap:8px;justify-content:space-between}
+.login-row label{display:grid;gap:4px;flex:1}
+.login-row p{margin:2px 0 0}
+.overview-consultant small{display:block;color:var(--ctl-sub);font-size:11.5px}
+@media (max-width:900px){.team-layout{grid-template-columns:1fr}.team-pool{position:static;max-height:360px}}

@@ -5,6 +5,7 @@ import { useApp } from '../AppProvider';
 import MemberShell from '../shell/MemberShell';
 import AvatarEditor from './AvatarEditor';
 import ProfileForm from './ProfileForm';
+import LoginSettings from './LoginSettings';
 import usePeople from './usePeople';
 import { roleChip } from '../../modules/people';
 
@@ -32,8 +33,9 @@ export default function MyProfile() {
         </>}
       </section>
       <div className="profile-side"><section className="tile"><div className="tile-head"><h2>계정</h2></div>
-        <dl className="kv-list"><div className="kv"><dt>로그인 이메일</dt><dd>{loginEmail || '—'}</dd></div><div className="kv"><dt>로그인 방식</dt><dd>{pseudoMode ? '가상 미리보기' : PROVIDER[provider] || provider || '—'}</dd></div><div className="kv"><dt>역할</dt><dd>{roleChip(profile)}{profile.can_manage_people ? ' · 구성원 정보 관리' : ''}</dd></div><div className="kv"><dt>계정 상태</dt><dd>{profile.approved ? (profile.active ? '승인됨 · 사용 중' : '승인됨 · 중지') : '승인 대기'}</dd></div></dl>
-        </section></div>
+        <dl className="kv-list">{profile.username && <div className="kv"><dt>아이디</dt><dd>{profile.username}</dd></div>}<div className="kv"><dt>로그인 이메일</dt><dd>{String(loginEmail || '').endsWith('@id.apfs.local') ? '없음 (아이디로 로그인)' : (loginEmail || '—')}</dd></div><div className="kv"><dt>로그인 방식</dt><dd>{pseudoMode ? '가상 미리보기' : PROVIDER[provider] || provider || '—'}</dd></div><div className="kv"><dt>역할</dt><dd>{roleChip(profile)}{profile.can_manage_people ? ' · 구성원 정보 관리' : ''}</dd></div><div className="kv"><dt>계정 상태</dt><dd>{profile.approved ? (profile.active ? '승인됨 · 사용 중' : '승인됨 · 중지') : '승인 대기'}</dd></div></dl>
+        </section>
+        <LoginSettings session={serviceSession} profile={profile} pseudoMode={pseudoMode} onProfile={onProfile} /></div>
     </div>
   </MemberShell>;
 }

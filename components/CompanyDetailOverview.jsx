@@ -95,7 +95,9 @@ export default function CompanyDetailOverview({company,otherYears=[],onOpenRecor
     </div>
     <div className="overview-stack">
       <section className="overview-card"><header><h2>담당 컨설턴트</h2>{admin&&<button type="button" disabled={busy||active<0} onClick={onAssign}>{company.consultant_id?'변경':'배정'}</button>}</header>
-        <div className="overview-consultant"><span aria-hidden="true">{consultant?.[0]||'–'}</span><div><b>{consultant||'미배정'}</b></div></div>
+        {company.assignments&&(company.assignments.diagnosis.length||company.assignments.custom.length)
+          ?[['diagnosis','기업진단'],['custom','맞춤형 컨설팅']].map(([kind,label])=>{const names=company.assignments[kind].map(item=>item.name).join(', ');return <div key={kind} className="overview-consultant"><span aria-hidden="true">{names?.[0]||'–'}</span><div><b>{names||'아직 없음'}</b><small>{label}</small></div></div>;})
+          :<div className="overview-consultant"><span aria-hidden="true">{consultant?.[0]||'–'}</span><div><b>{consultant||'미배정'}</b></div></div>}
       </section>
       <IRDetailCard company={company} received={materials?.ir_materials?.received} admin={admin} onEdit={onEditIR} onFiles={onFiles}/>
       <section className="overview-card"><header><h2>받은 자료</h2><button type="button" className="text-button" onClick={onFiles}>탭 열기 ›</button></header>

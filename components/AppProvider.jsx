@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { apiRequest } from '../modules/api';
 import { pseudoRequest } from '../modules/pseudoApi';
 import Footer from './shell/Footer';
+import { loginEmail } from '../modules/team';
 
 const SIGNUP_DONE = '가입 신청이 접수됐어요. 관리자가 승인하면 이 이메일·비밀번호로 로그인할 수 있어요.';
 const AppContext = createContext(null);
@@ -113,12 +114,12 @@ export default function AppProvider({ children }) {
     setBusy(true); setMessage('');
     try {
       const result = mode === 'login'
-        ? await supabase.auth.signInWithPassword({ email: form.email.trim(), password: form.password })
+        ? await supabase.auth.signInWithPassword({ email: loginEmail(form.email), password: form.password })
         : await supabase.auth.signUp({ email: form.email.trim(), password: form.password, options: { data: { name: form.name.trim() }, emailRedirectTo: window.location.origin } });
       if (result.error) {
         const raw = String(result.error.message || '').toLowerCase();
         if (mode === 'login' && (raw.includes('email not confirmed') || result.error.code === 'email_not_confirmed')) setMessage(SIGNUP_DONE);
-        else setMessage(mode === 'login' ? '로그인하지 못했습니다. 이메일·비밀번호 또는 계정 승인 상태를 확인해 주세요.' : '가입을 완료하지 못했습니다. 입력 형식을 확인해 주세요. 이미 가입한 이메일이면 로그인해 주세요.');
+        else setMessage(mode === 'login' ? '로그인하지 못했습니다. 아이디(또는 이메일)·비밀번호 또는 계정 승인 상태를 확인해 주세요.' : '가입을 완료하지 못했습니다. 입력 형식을 확인해 주세요. 이미 가입한 이메일이면 로그인해 주세요.');
         return;
       }
       setForm(value => ({ ...value, password: '' }));
@@ -156,6 +157,7 @@ export default function AppProvider({ children }) {
     refreshPseudoProfile: () => setPseudoTick(n => n + 1),
     onSignOut: previewOnly ? (() => { setPseudoMode(null); }) : (() => signOut()), capabilities,
   }), [session, serviceSession, effectiveProfile, baseProfile, pseudoMode, setPseudoMode, previewOnly, capabilities]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (ready && !pseudoMode && !previewOnly && profile?.must_change_password) return <FirstPassword profile={profile} onDone={() => loadProfile(sessionRef.current)} onSignOut={signOut} />;
   if (ready) return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>;
   if (!supabase) return <AuthCard title="연결 설정이 필요합니다"><p>이 배포의 Supabase URL과 publishable key가 아직 설정되지 않았습니다. 관리자가 프로젝트 전용 공개 연결값을 설정해야 로그인할 수 있습니다.</p>{PREVIEW_ALLOWED && <button type="button" className="primary" onClick={() => setPreviewOnly(true)}>가상 화면 둘러보기</button>}</AuthCard>;
   if (busy) return <AuthCard title="연결 상태 확인 중"><p role="status">잠시 기다려 주세요.</p></AuthCard>;
@@ -164,10 +166,37 @@ export default function AppProvider({ children }) {
   if (session && profile && !profile.approved) return <AuthCard title="가입 승인 대기 중입니다"><p>관리자가 계정을 승인하고 업무 역할과 배정 범위를 지정하면 업무 화면을 이용할 수 있습니다.</p>{message && <p role="status">{message}</p>}<button onClick={() => loadProfile(session)}>승인 상태 새로고침</button><button onClick={signOut}>로그아웃</button></AuthCard>;
   return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><span className="eyebrow">농업정책보험금융원 × 인트윈</span><h1>투자 전 지원사업 운영관리</h1><p className="muted">사업 운영 현황과 컨설팅 기록을 한곳에서 관리합니다.</p>
     <div className="auth-tabs"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); }}>로그인</button><button className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setMessage(''); }}>계정 만들기</button></div>
-    <form onSubmit={submit} className="auth-form">{mode === 'signup' && <label>업무 표시명 (실명 대신 별칭)<input required maxLength={60} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} autoComplete="off" /></label>}<label>로그인 이메일<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="email" /></label><label>비밀번호<input type="password" required minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><button className="primary full" disabled={busy}>{mode === 'login' ? '로그인' : '가입 신청'}</button></form>
+    <form onSubmit={submit} className="auth-form">{mode === 'signup' && <label>업무 표시명 (실명 대신 별칭)<input required maxLength={60} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} autoComplete="off" /></label>}{mode === 'login' ? <label>아이디 또는 이메일<input required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label> : <label>로그인 이메일<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="email" /></label>}<label>비밀번호<input type="password" required minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><button className="primary full" disabled={busy}>{mode === 'login' ? '로그인' : '가입 신청'}</button></form>
     <div className="auth-divider"><span>또는</span></div><button type="button" className="google-button" onClick={googleSignIn} disabled={!googleEnabled || busy}><strong>G</strong> {googleEnabled ? 'Google로 계속하기' : 'Google 로그인 · 준비 대기'}</button>
     {!googleEnabled && <p className="fine-print">Google 로그인은 준비 중이에요. 이메일로 로그인해 주세요.</p>}
     {PREVIEW_ALLOWED && <button type="button" className="ghost-button full" onClick={() => setPreviewOnly(true)}>로그인 없이 가상 화면 둘러보기</button>}
     {message && <p className={'form-message' + (signedUp && message === SIGNUP_DONE ? ' success' : '')} role="status">{message}</p>}<p className="fine-print">로그인 이메일은 인증에만 사용합니다. 업무 화면에는 개인 연락처·주소·개인이메일을 표시하지 않습니다. 신규 계정은 관리자 승인 전 자료에 접근할 수 없습니다.</p></section></main><Footer /></div>;
+}
+// 처음 받은 비밀번호로 들어온 계정은 새 비밀번호를 정해야 업무 화면으로 넘어간다.
+function FirstPassword({ profile, onDone, onSignOut }) {
+  const [next, setNext] = useState(''), [again, setAgain] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function submit(event) {
+    event.preventDefault(); setError('');
+    if (next.length < 8) { setError('새 비밀번호는 8자 이상이어야 해요.'); return; }
+    if (next !== again) { setError('두 칸의 비밀번호가 서로 달라요.'); return; }
+    setBusy(true);
+    try {
+      const { error: authError } = await supabase.auth.updateUser({ password: next });
+      if (authError) { setError(/same|different/i.test(authError.message || '') ? '처음 받은 비밀번호와 다른 비밀번호로 정해 주세요.' : '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'); return; }
+      const { error: rpcError } = await supabase.rpc('mark_password_changed');
+      if (rpcError) { setError('비밀번호는 바뀌었지만 상태 저장에 실패했어요. 새로고침해 주세요.'); return; }
+      setNext(''); setAgain(''); await onDone();
+    } catch { setError('인증 서버에 연결하지 못했어요.'); } finally { setBusy(false); }
+  }
+  return <AuthCard title="새 비밀번호 정하기">
+    <p className="muted">{profile.display_name}님, 처음 받은 비밀번호로 로그인하셨어요. 본인만 아는 새 비밀번호로 바꿔 주세요.{profile.username ? <> 아이디는 <b>{profile.username}</b>이고, 들어간 뒤 내 프로필에서 바꿀 수 있어요.</> : null}</p>
+    <form className="auth-form" onSubmit={submit}>
+      <label>새 비밀번호 (8자 이상)<input type="password" required minLength={8} value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password" /></label>
+      <label>새 비밀번호 확인<input type="password" required minLength={8} value={again} onChange={e => setAgain(e.target.value)} autoComplete="new-password" /></label>
+      {error && <p className="form-message" role="alert">{error}</p>}
+      <button className="primary full" disabled={busy}>{busy ? '바꾸는 중…' : '비밀번호 바꾸고 시작하기'}</button>
+    </form>
+    <button type="button" className="ghost-button full" onClick={onSignOut}>로그아웃</button>
+  </AuthCard>;
 }
 function AuthCard({ title, children }) { return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><h1>{title}</h1>{children}</section></main><Footer /></div>; }

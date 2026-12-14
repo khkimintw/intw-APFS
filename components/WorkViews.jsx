@@ -12,6 +12,7 @@ import ReportUploadPanel from './consultant/ReportUploadPanel';
 import { claimPrice, CLAIM_PRICES } from '../modules/settlementClaim';
 import { downloadManagementLog, downloadSettlementClaim } from '../modules/reportDownloads';
 import { SettlementPeriodList, SettlementTargets, useSettlement } from './settlement/SettlementSchedule';
+import { consultantText } from '../modules/team';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
 const Badge = ({ children, tone: t }) => <span className={`pill ${t || ''}`}>{children}</span>;
@@ -23,7 +24,7 @@ function Frame({ title, desc, loading, error, children }) {
 const Empty = ({ children }) => <div className="empty-state">{children}</div>;
 function useJoin(companies, peopleById) {
   const byId = useMemo(() => Object.fromEntries(companies.map(company => [company.id, company])), [companies]);
-  const consultant = company => company ? (peopleById[company.consultant_id]?.display_name || (company.consultant_id ? '배정됨' : '미배정')) : '—';
+  const consultant = company => company ? consultantText(company, peopleById[company.consultant_id]?.display_name || (company.consultant_id ? '배정됨' : '미배정')) : '—';
   return { byId, consultant };
 }
 

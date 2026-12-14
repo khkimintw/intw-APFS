@@ -1,5 +1,6 @@
 import { companyReportState, groupByBusiness } from './reportVersions.js';
 import { formatDateTime } from './format.js';
+import { needsAssignment } from './team.js';
 export const SEOUL = 'Asia/Seoul';
 const DAY = 86400000;
 export const koreaDate = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: SEOUL, year:'numeric', month:'2-digit', day:'2-digit' }).format(value);
@@ -68,7 +69,8 @@ export function dashboardRows(companies, sessions, ops, today) {
     const finished = /완료|종료/.test(company.status || '');
     if (company.status !== '포기') {
       if (!finished && !phoneLogged(company)) tasks.push('phone');
-      if (!finished && !company.consultant_id) tasks.push('unassigned');
+      // 기업진단·맞춤형 어느 쪽이든 배정돼 있으면 배정된 것. IR 직행·원본 '없음'은 배정 대상이 아니다.
+      if (!finished && needsAssignment(company, company.assignments || (company.consultant_id ? { diagnosis: [company.consultant_id], custom: [] } : null))) tasks.push('unassigned');
       if (!finished && company.consultant_id && !rounds.some(s => s.scheduled_on && s.appointment_confirmed)) tasks.push('visit');
       if (latestIds.has(company.id) && companyReportState({ company, sessions, versions: ops.reportVersions || [], today }).missing.length) tasks.push('report');
       if (company.ir_confirmed && ops.irFiles[company.id] === false) tasks.push('ir');
