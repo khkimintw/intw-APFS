@@ -48,3 +48,25 @@ test('no follow-up investors leaves one dash row', () => {
   assert.deepEqual([v.LEAD_ORG_1, v.LEAD_NO_1], ['-', '-']);
   assert.equal(Object.hasOwn(v, 'LEAD_ORG_2'), false);
 });
+
+// 양식은 PDF에서 바꾼 원본이라 머리글·구간 제목·2쪽 전체가 예전 기업 정보가 박힌 그림이었다.
+// 모든 글자가 PowerPoint 텍스트여야 새 기업 정보로 채워지고 고칠 수 있다.
+test('template keeps every label as editable text, with no old company data', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(await readFile(new URL('../public/templates/investor-review-template.pptx', import.meta.url)));
+  const media = Object.keys(zip.files).filter(name => name.startsWith('ppt/media/'));
+  assert.ok(media.length <= 4, '배경·장식·로고 그림만 남는다: ' + media.join(', '));
+  for (let n = 1; n <= 7; n++) {
+    const xml = await zip.file(`ppt/slides/slide${n}.xml`).async('string');
+    assert.doesNotMatch(xml, /굿대디|이온플러스|2026\. 06\. 17/, `slide ${n}`);
+    assert.match(xml, /\{\{COMPANY\}\}/, `slide ${n} company`);
+    if (n > 1) assert.match(xml, /<a:t>검토의견서<\/a:t>/, `slide ${n} title`);
+    assert.ok((xml.match(/<p:pic>/g) || []).length <= 3, `slide ${n} pictures`);
+  }
+  const slide2 = await zip.file('ppt/slides/slide2.xml').async('string');
+  for (const label of ['MARKET', 'PRODUCT (TECH)', 'COMPANY', '종합의견', '투자관심도', '후속 미팅 의향']) assert.match(slide2, new RegExp('<a:t>' + label.replace(/[()]/g, '\\$&') + '</a:t>'));
+  for (const [n, label] of [[3, 'MARKET'], [4, 'PRODUCT/TECH'], [5, 'COMPANY'], [6, '종합의견']]) {
+    assert.match(await zip.file(`ppt/slides/slide${n}.xml`).async('string'), new RegExp(`<a:t>${label} \\(투자자별 검토 결과\\)</a:t>`));
+  }
+});
