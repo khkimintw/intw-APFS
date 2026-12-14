@@ -131,8 +131,10 @@ export default function InvestorReview({ companies, session, account, peopleById
       setResult(done);
       await saveHistory(done).catch(() => setError('PPT는 만들었지만 이력을 저장하지 못했어요. 방금 만든 PPT는 아래에서 바로 내려받을 수 있어요.'));
     } catch (err) {
-      setError(err.message);
-      await saveHistory({ ...started, error: err.message }).catch(() => {});
+      // 서버의 'INVALID_ID'는 화면에 남아 있던 옛 선택값 때문이므로, 무슨 일인지와 해결 방법을 알려 준다.
+      const message = /대상 ID/.test(err.message || '') ? '선택한 기업 정보를 다시 불러와야 해요. 화면을 새로고침한 뒤 기업을 다시 골라 주세요.' : err.message;
+      setError(message);
+      await saveHistory({ ...started, error: message }).catch(() => {});
     } finally { setRun(null); }
   }
 
@@ -163,7 +165,7 @@ export default function InvestorReview({ companies, session, account, peopleById
         <p className="review-lead">농금원에서 받은 검토 의견서 PDF를 올리면 투자사별 MARKET·PRODUCT·COMPANY·종합의견, 투자관심도, 후속 미팅 의향을 읽어 농금원 검토의견서 양식에 채워요.</p>
         <fieldset disabled={busy}>
           <label className="review-step"><span><b>1</b>기업 고르기</span>
-            <select value={companyId} onChange={e => { setCompanyId(e.target.value); setResult(null); setDraft(null); }}>
+            <select value={companyId} onChange={e => { setCompanyId(e.target.value); setResult(null); setDraft(null); setError(''); }}>
               <option value="">IR 발표를 마친 기업 선택</option>
               {eligible.map(item => <option key={item.id} value={item.id}>{item.business_name}{item.ir_round ? ` · ${item.ir_round}회차` : ''}</option>)}
             </select>
