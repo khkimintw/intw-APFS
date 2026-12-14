@@ -1,0 +1,396 @@
+// IR 회차 안내 메일(AC/VC 모집·확정, 경영체 확정·전체 안내)의 일정·대상·문안 규칙.
+// 자동으로 보내지 않는다: 보낼 날이 되면 알림만 띄우고, 담당자가 화면에서 확인한 뒤 직접 보낸다.
+import { koreaDate, dayGap } from './operationsDashboard.js';
+
+const DAY = 86400000;
+export const addDays = (date, count) => new Date(Date.parse(date + 'T00:00:00Z') + count * DAY).toISOString().slice(0, 10);
+const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+const weekday = date => WEEKDAY[new Date(date + 'T00:00:00Z').getUTCDay()];
+
+export const MAX_FILE_BYTES = 15 * 1024 * 1024;
+export const MAX_ATTACH_BYTES = 25 * 1024 * 1024; // Resend 한도 40MB(base64 후)보다 여유 있게
+export const MAX_ATTACH_COUNT = 10;
+export const MAX_BODY_CHARS = 12000;
+
+// 단계: offset이 있으면 행사일 기준 날짜(D-n), after가 있으면 앞 단계를 보낸 뒤 회신이 오는 대로.
+export const STEPS = [
+  { id: 'acvc_r1', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 1차 모집', offset: -21, target: '최근 참여 인력' },
+  { id: 'acvc_r2', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 2차 모집', offset: -18, target: 'AC/VC 리스트 중 최근년도' },
+  { id: 'acvc_r3', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 3차 모집', offset: -15, target: 'AC/VC 리스트 전체' },
+  { id: 'acvc_r4', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 4차 모집', offset: -7, target: 'AC/VC 리스트 전체 (미회신)' },
+  { id: 'acvc_c1', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 1차 확정 안내', after: ['acvc_r2'], until: ['acvc_r3', 'acvc_r4'], target: '2차 모집 후 참여 회신한 분 먼저' },
+  { id: 'acvc_c2', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 2차 확정 안내', after: ['acvc_r3', 'acvc_r4'], target: '3·4차 모집 후 회신 오면 바로' },
+  { id: 'co_c1', audience: 'company', kind: 'confirm', template: 'co_confirm', label: '경영체 1차 확정 메일', offset: -21, target: '모집된 경영체' },
+  { id: 'co_each', audience: 'company', kind: 'confirm', template: 'co_confirm', label: '추가 경영체 확정 메일', after: ['co_c1'], target: '이후 모집된 경영체 (개별)' },
+  { id: 'co_all', audience: 'company', kind: 'notice', template: 'co_notice', label: '행사 1주 전 전체 안내', offset: -7, target: '회차 경영체 전체' },
+];
+export const stepById = id => STEPS.find(step => step.id === id) || null;
+const RECRUIT = STEPS.filter(step => step.kind === 'recruit').map(step => step.id);
+const INVESTOR_CONFIRM = ['acvc_c1', 'acvc_c2'];
+const COMPANY_CONFIRM = ['co_c1', 'co_each'];
+
+export const PARTICIPANT_STATUS = { applied: '참여 회신', confirmed: '확정', declined: '불참' };
+
+export const TOKENS = ['받는분', '기관', '경영체명', '회차', '행사명', '일시', '날짜', '시간', '장소', '회신기한', '내용', '분야', '수당', '선정인원', '보내는사람', '서명', '이미지'];
+
+export const DEFAULT_SIGNATURE = '(주)인트윈 {{보내는사람}}\nwww.intw.co.kr\n서울시 영등포구 당산로41길 11 E동 1002호 | T. 02-6954-5988';
+
+export const DEFAULT_TEMPLATES = {
+  acvc_recruit: {
+    subject: '[인트윈] {{행사명}} 심사 참여 요청 ({{회신기한}}까지 회신)',
+    body: `안녕하세요, {{받는분}}.
+(주)인트윈 {{보내는사람}}입니다.
+
+농업정책보험금융원 주관으로 {{일시}} <{{행사명}} 개최> 예정에 있습니다.
+심사로 참여 가능하신 분들은 {{회신기한}}까지 회신 부탁드리며, 참여 확정된 {{선정인원}}인에게는 확정 메일을 따로 보내드릴 예정이오니 참고 부탁드립니다.
+
+* 참여 운용사의 중복을 피하기 위해, 특별한 미승인 사항이 없을 경우 각 운용사별 1인만 선정하는 점 양해 부탁드립니다.
+* 또한, 참여가 어려우신 경우 주변 선·후배 심사역님 참석도 가능하오니 많은 관심 부탁드립니다.
+
+[{{행사명}} 개요]
+- 일시 : {{날짜}}
+- 시간 : {{시간}} (예정, 변경 시 사전 안내)
+- 장소 : {{장소}}
+- 내용 : {{내용}}
+- 분야 : {{분야}}
+- 수당 : {{수당}}
+
+{{이미지}}
+
+참여 가능하신 분들은 회신 부탁드리며,
+그 외 궁금하신 사항은 편하게 연락주세요!
+
+감사합니다.
+
+{{서명}}`,
+  },
+  acvc_confirm: {
+    subject: '[인트윈] {{행사명}} 심사 참여 확정 안내',
+    body: `안녕하세요, {{받는분}}.
+(주)인트윈 {{보내는사람}}입니다.
+
+{{행사명}}에 심사위원으로 참여해 주셔서 감사합니다. 참여가 확정되어 안내드립니다.
+
+[행사 안내]
+- 일시 : {{날짜}} {{시간}}
+- 장소 : {{장소}}
+- 내용 : {{내용}}
+- 수당 : {{수당}}
+
+발표 기업 자료와 검토의견서 양식은 첨부 파일을 확인해 주세요.
+당일 일정이나 장소가 바뀌면 바로 안내드리겠습니다.
+
+{{이미지}}
+
+감사합니다.
+
+{{서명}}`,
+  },
+  co_confirm: {
+    subject: '[농금원] {{행사명}} 발표 확정 안내 ({{경영체명}})',
+    body: `안녕하세요, {{경영체명}} {{받는분}}.
+(주)인트윈 {{보내는사람}}입니다.
+
+농업정책보험금융원 {{행사명}}에 {{경영체명}}의 IR 발표가 확정되어 안내드립니다.
+
+[행사 안내]
+- 일시 : {{날짜}} {{시간}}
+- 장소 : {{장소}}
+
+발표 순서, 발표 자료 제출 방법과 기한은 첨부 파일을 확인해 주세요.
+궁금하신 점은 이 메일로 회신 주시면 안내드리겠습니다.
+
+{{이미지}}
+
+감사합니다.
+
+{{서명}}`,
+  },
+  co_notice: {
+    subject: '[농금원] {{행사명}} 행사 1주 전 안내',
+    body: `안녕하세요, {{경영체명}} {{받는분}}.
+(주)인트윈 {{보내는사람}}입니다.
+
+{{행사명}}이 일주일 앞으로 다가와 다시 안내드립니다.
+
+[행사 안내]
+- 일시 : {{날짜}} {{시간}}
+- 장소 : {{장소}}
+
+준비하실 사항과 당일 진행 순서는 첨부 파일을 확인해 주세요.
+발표 자료를 아직 제출하지 않으셨다면 이 메일로 회신해 주시기 바랍니다.
+
+{{이미지}}
+
+감사합니다.
+
+{{서명}}`,
+  },
+};
+
+export const eventDate = event => (event?.starts_at ? koreaDate(new Date(event.starts_at)) : '');
+export const stepDate = (step, event) => (step.offset != null && eventDate(event) ? addDays(eventDate(event), step.offset) : '');
+
+export function defaultSettings(event) {
+  const date = eventDate(event);
+  const year = date ? date.slice(0, 4) : '';
+  const round = event?.round_number;
+  return {
+    title: `${year ? year + '년 ' : ''}정기 ${round ? round + '차 ' : ''}사업설명회(IR)`,
+    time: '13:30~17:00',
+    place: '농업정책보험금융원 1층 대회의실 (가온누리 인베지움 서울센터)',
+    content: 'IR 행사 참여, 검토의견서 작성, 네트워킹 등',
+    field: '농식품 일반',
+    fee: '20만원 (8.8% 기타소득 공제 후 익월 10일 지급)',
+    reply_by: date ? addDays(date, -8) : '',
+    quota: 10,
+    sender: '',
+    reply_to: '',
+    signature: DEFAULT_SIGNATURE,
+  };
+}
+export const campaignSettings = (campaign, event) => ({ ...defaultSettings(event), ...(campaign?.settings || {}) });
+
+// 단계 문안: 캠페인에 저장한 것이 있으면 그것, 없으면 기본 문안.
+export function stepTemplate(campaign, step) {
+  const saved = campaign?.templates?.[step.id] || {};
+  const base = DEFAULT_TEMPLATES[step.template];
+  return {
+    subject: typeof saved.subject === 'string' && saved.subject ? saved.subject : base.subject,
+    body: typeof saved.body === 'string' && saved.body ? saved.body : base.body,
+    attachments: Array.isArray(saved.attachments) ? saved.attachments : [],
+  };
+}
+
+const monthDay = date => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+export function templateVars({ event, settings, recipient, senderName }) {
+  const date = eventDate(event);
+  const s = settings || defaultSettings(event);
+  const sender = String(s.sender || senderName || '').trim();
+  const vars = {
+    회차: event?.round_number ? String(event.round_number) : '',
+    행사명: s.title || '',
+    일시: date ? `${monthDay(date)}일 (${weekday(date)}) ${String(s.time || '').replace('~', ' ~ ')}`.trim() : '',
+    날짜: date ? `${date.slice(0, 4)}. ${Number(date.slice(5, 7))}. ${Number(date.slice(8, 10))}.(${weekday(date)})` : '',
+    시간: s.time || '',
+    장소: s.place || '',
+    회신기한: s.reply_by ? `${monthDay(s.reply_by)}(${weekday(s.reply_by)})` : '',
+    내용: s.content || '',
+    분야: s.field || '',
+    수당: s.fee || '',
+    선정인원: s.quota ? String(s.quota) : '',
+    보내는사람: sender,
+    받는분: recipient?.greeting || '',
+    기관: recipient?.org || '',
+    경영체명: recipient?.kind === 'company' ? recipient.name || '' : '',
+  };
+  vars.서명 = fillTokens(s.signature ?? DEFAULT_SIGNATURE, vars);
+  return vars;
+}
+
+// {{이미지}}는 남겨 둔다(HTML로 바꿀 때 본문 이미지 자리).
+export function fillTokens(text, vars) {
+  return String(text || '').replace(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g, (all, key) => (key === '이미지' ? all : key in vars ? vars[key] : all));
+}
+export function missingTokens(text, vars) {
+  const out = new Set();
+  for (const [, key] of String(text || '').matchAll(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g)) {
+    if (key === '이미지') continue;
+    if (!(key in vars) || !String(vars[key] ?? '').trim()) out.add(key);
+  }
+  return [...out];
+}
+
+export function renderMail(template, vars) {
+  return { subject: fillTokens(template.subject, vars).replace(/\s+/g, ' ').trim(), body: fillTokens(template.body, vars).trim() };
+}
+
+const esc = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const IMAGE_LINE = /^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m;
+
+// 메일 본문(텍스트) → HTML. {{이미지}} 줄에 본문 이미지(cid)를 넣는다. 자리가 없으면 맨 끝에 넣는다.
+export function mailHtml(body, inlineIds = []) {
+  const images = inlineIds.map(id => `<img src="cid:${esc(id)}" alt="" style="display:block;max-width:600px;width:100%;height:auto;margin:12px 0">`).join('');
+  const lines = String(body || '').split('\n');
+  let placed = false;
+  const html = lines.map(line => {
+    if (IMAGE_LINE.test(line)) { const out = placed ? '' : images; placed = true; return out; }
+    const safe = esc(line);
+    return /^\s*\[[^\]]+\]\s*$/.test(line) ? `<b>${safe}</b><br>` : `${safe}<br>`;
+  }).join('\n');
+  return `<div style="font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;line-height:1.7;color:#222">${html}${placed ? '' : images}</div>`;
+}
+export function mailText(body) {
+  return String(body || '').split('\n').filter(line => !IMAGE_LINE.test(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+const emailOk = value => /^[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[^\s@<>(),;:]+$/.test(String(value || '').trim());
+export const companyEmail = company => [company?.contact_email, company?.representative_email].map(value => String(value || '').trim()).find(emailOk) || '';
+export const roundCompanies = (companies, event) => (event?.round_number ? (companies || []).filter(company => company.ir_round === event.round_number && company.status !== '포기') : []);
+
+function sentBy(messages) {
+  const map = new Map();
+  for (const message of messages || []) {
+    if (message.status !== 'sent') continue;
+    const key = message.contact_id ? 'contact:' + message.contact_id : message.company_id ? 'company:' + message.company_id : '';
+    if (!key) continue;
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(message.step);
+  }
+  return map;
+}
+const stepSent = (messages, ids) => (messages || []).some(message => message.status === 'sent' && ids.includes(message.step));
+// 앞 단계를 시스템으로 보냈거나, 밖에서 보내고 '완료'로 표시했으면 지난 것으로 본다.
+const stepPassed = (ctx, ids) => stepSent(ctx.messages, ids) || ids.some(id => ctx.campaign?.done?.[id]);
+
+// 이 단계의 받는 사람 후보(전체)와 기본 선택. 담당자가 체크를 바꿀 수 있다.
+export function recipientsFor(step, { event, contacts = [], participants = [], messages = [], companies = [] }) {
+  const sent = sentBy(messages);
+  const status = new Map((participants || []).map(item => [item.contact_id, item.status]));
+  const year = Number(eventDate(event).slice(0, 4)) || new Date().getFullYear();
+  if (step.audience === 'investor') {
+    return (contacts || []).filter(contact => contact.active !== false).map(contact => {
+      const key = 'contact:' + contact.id, got = sent.get(key) || new Set(), state = status.get(contact.id) || '';
+      const invited = RECRUIT.some(id => got.has(id)), confirmMailed = INVESTOR_CONFIRM.some(id => got.has(id));
+      let rule = false;
+      if (step.id === 'acvc_r1') rule = !!contact.recent_participant && !invited && !state;
+      else if (step.id === 'acvc_r2') rule = Number(contact.last_year) >= year - 1 && !invited && !state;
+      else if (step.id === 'acvc_r3') rule = !invited && !state;
+      else if (step.id === 'acvc_r4') rule = !state;
+      else if (step.kind === 'confirm') rule = (state === 'applied' || state === 'confirmed') && !confirmMailed;
+      const email = String(contact.email || '').trim();
+      const badges = [
+        ...RECRUIT.filter(id => got.has(id)).map(id => stepById(id).label.replace('AC/VC ', '') + ' 받음'),
+        ...(state ? [PARTICIPANT_STATUS[state]] : []),
+        ...(confirmMailed ? ['확정 메일 보냄'] : []),
+        ...(!emailOk(email) ? ['이메일 없음'] : []),
+      ];
+      const greeting = `${contact.name || ''}${contact.title ? ' ' + contact.title : ''}님`.trim();
+      return { key, kind: 'investor', id: contact.id, name: contact.name || '', org: contact.org || '', email, greeting, state, badges, selected: rule && emailOk(email), sentThisStep: got.has(step.id) };
+    }).sort((a, b) => Number(b.selected) - Number(a.selected) || (a.org || '').localeCompare(b.org || '', 'ko') || a.name.localeCompare(b.name, 'ko'));
+  }
+  return roundCompanies(companies, event).map(company => {
+    const key = 'company:' + company.id, got = sent.get(key) || new Set();
+    const confirmMailed = COMPANY_CONFIRM.some(id => got.has(id));
+    const rule = step.kind === 'confirm' ? !confirmMailed : !got.has(step.id);
+    const email = companyEmail(company);
+    const who = String(company.contact_name || company.representative_name || '').trim();
+    const badges = [...(confirmMailed ? ['확정 메일 보냄'] : []), ...(got.has('co_all') ? ['1주 전 안내 보냄'] : []), ...(!email ? ['이메일 없음'] : [])];
+    return { key, kind: 'company', id: company.id, name: company.business_name || '', org: '', email, greeting: who ? who + '님' : '담당자님', state: '', badges, selected: rule && !!email, sentThisStep: got.has(step.id) };
+  }).sort((a, b) => Number(b.selected) - Number(a.selected) || a.name.localeCompare(b.name, 'ko'));
+}
+
+// 단계 상태: upcoming(예정) today(오늘) overdue(지남·미발송) done(보냄/완료 표시) waiting(앞 단계 전) action(보낼 사람 있음) clear(지금은 없음) closed(다음 단계로 넘어감) ended(행사 끝)
+export function stepState(step, ctx, today = koreaDate()) {
+  const { event, campaign, messages = [] } = ctx;
+  const date = eventDate(event);
+  const sentCount = (messages || []).filter(message => message.step === step.id && message.status === 'sent').length;
+  const marked = campaign?.done?.[step.id] || null;
+  const pending = recipientsFor(step, ctx).filter(item => item.selected).length;
+  const base = { step, sentCount, pending, marked, date: stepDate(step, event) };
+  if (date && today > date) return { ...base, status: sentCount || marked ? 'done' : 'ended' };
+  if (step.offset != null) {
+    if (sentCount || marked) return { ...base, status: 'done' };
+    if (!base.date) return { ...base, status: 'upcoming' };
+    const gap = dayGap(base.date, today);
+    return { ...base, days: gap, status: gap > 0 ? 'upcoming' : gap === 0 ? 'today' : 'overdue' };
+  }
+  if (marked) return { ...base, status: 'done' };
+  if (!stepPassed(ctx, step.after)) return { ...base, status: 'waiting' };
+  if (step.until && stepPassed(ctx, step.until)) return { ...base, status: 'closed' };
+  return { ...base, status: pending ? 'action' : 'clear' };
+}
+
+export const DUE = ['today', 'overdue', 'action'];
+// 알림: 오늘 보낼 단계, 지났는데 안 보낸 단계, 회신이 와서 확정 메일을 보낼 사람이 있는 단계.
+export function outreachReminders(items, today = koreaDate()) {
+  const out = [];
+  for (const ctx of items || []) {
+    const date = eventDate(ctx.event);
+    if (!date || date < today) continue;
+    for (const step of STEPS) {
+      const state = stepState(step, ctx, today);
+      if (!DUE.includes(state.status)) continue;
+      const round = ctx.event.round_number ? ctx.event.round_number + '회차' : 'IR';
+      const message = state.status === 'action' ? `${state.pending}명에게 보낼 차례` : state.status === 'today' ? '오늘 보낼 날' : `${-state.days}일 지남 · 아직 안 보냄`;
+      out.push({ id: ctx.event.id + ':' + step.id, eventId: ctx.event.id, step: step.id, round, label: step.label, status: state.status, message, date: state.date || date, pending: state.pending });
+    }
+  }
+  return out.sort((a, b) => (a.status === 'overdue' ? 0 : 1) - (b.status === 'overdue' ? 0 : 1) || a.date.localeCompare(b.date));
+}
+
+export const upcomingPresentations = (events, today = koreaDate()) => (events || []).filter(event => event.kind === 'presentation' && eventDate(event) >= addDays(today, -1)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+
+// 엑셀에서 복사한 AC/VC 명단(탭 구분). 첫 줄이 머리글이면 열 이름으로, 아니면 기관·이름·직책·이메일·연락처 순서로 읽는다.
+const HEAD = { org: /기관|회사|운용사|소속|투자사/, name: /이름|성명|담당자|심사역/, title: /직책|직급|직위/, email: /메일|email|e-mail/i, phone: /연락처|전화|휴대|핸드폰|phone|tel/i, recent: /최근\s*참여|참여\s*여부|가은/, last_year: /연도|년도|참여년|year/i, note: /메모|비고|note/i };
+export function parseContacts(text) {
+  const rows = String(text || '').replace(/\r/g, '').split('\n').map(line => line.split('\t').map(cell => cell.trim())).filter(row => row.some(Boolean));
+  if (!rows.length) return { rows: [], skipped: 0 };
+  const head = rows[0];
+  const isHead = head.some(cell => HEAD.email.test(cell)) && !head.some(cell => emailOk(cell));
+  const order = ['org', 'name', 'title', 'email', 'phone', 'recent', 'last_year', 'note'];
+  const cols = isHead ? Object.fromEntries(Object.keys(HEAD).map(key => [key, head.findIndex(cell => HEAD[key].test(cell))])) : Object.fromEntries(order.map((key, index) => [key, index]));
+  if (isHead && cols.org === cols.name) cols.org = -1;
+  const pick = (row, key) => (cols[key] >= 0 ? row[cols[key]] || '' : '');
+  let skipped = 0;
+  const out = [];
+  for (const row of isHead ? rows.slice(1) : rows) {
+    const email = pick(row, 'email').replace(/^mailto:/i, '').trim();
+    const name = pick(row, 'name') || email.split('@')[0];
+    if (!emailOk(email)) { skipped++; continue; }
+    const recent = pick(row, 'recent');
+    const year = Number(String(pick(row, 'last_year')).match(/20\d\d/)?.[0]) || null;
+    out.push({ org: pick(row, 'org').slice(0, 200) || null, name: name.slice(0, 100), title: pick(row, 'title').slice(0, 100) || null, email: email.toLowerCase().slice(0, 240), phone: pick(row, 'phone').slice(0, 40) || null,
+      recent_participant: /^(y|yes|o|○|●|v|✓|1|true|예|최근|참여)/i.test(recent), last_year: year, note: pick(row, 'note').slice(0, 1000) || null });
+  }
+  return { rows: out, skipped };
+}
+
+export function contactPayload(body, { create = false } = {}) {
+  const out = {};
+  const text = (key, max) => { if (!(key in body)) return; const value = body[key] == null ? '' : String(body[key]).trim(); if (value.length > max || value.includes('\0')) throw new Error('입력값이 너무 깁니다.'); out[key] = value || null; };
+  text('org', 200); text('name', 100); text('title', 100); text('phone', 40); text('note', 1000);
+  if ('email' in body) { const email = String(body.email || '').trim().toLowerCase(); if (!emailOk(email) || email.length > 240) throw new Error('이메일 주소를 확인해 주세요.'); out.email = email; }
+  if ('recent_participant' in body) out.recent_participant = body.recent_participant === true;
+  if ('active' in body) out.active = body.active !== false;
+  if ('last_year' in body) { const year = body.last_year === '' || body.last_year == null ? null : Number(body.last_year); if (year !== null && !(Number.isInteger(year) && year >= 2000 && year <= 2100)) throw new Error('참여 연도를 확인해 주세요.'); out.last_year = year; }
+  if (create && (!out.name || !out.email)) throw new Error('이름과 이메일을 입력해 주세요.');
+  if ('name' in out && !out.name) throw new Error('이름을 입력해 주세요.');
+  return out;
+}
+
+// 저장할 캠페인 설정·문안 정리(받은 값 중 아는 칸만, 길이 제한).
+export function campaignPayload(body) {
+  const out = {};
+  if (body.settings && typeof body.settings === 'object') {
+    const s = {};
+    for (const key of ['title', 'time', 'place', 'content', 'field', 'fee', 'sender', 'reply_to']) if (key in body.settings) s[key] = String(body.settings[key] ?? '').slice(0, 300);
+    if ('signature' in body.settings) s.signature = String(body.settings.signature ?? '').slice(0, 1000);
+    if ('reply_by' in body.settings) s.reply_by = /^\d{4}-\d{2}-\d{2}$/.test(body.settings.reply_by) ? body.settings.reply_by : '';
+    if ('quota' in body.settings) s.quota = Math.max(1, Math.min(100, Number(body.settings.quota) || 10));
+    out.settings = s;
+  }
+  if (body.templates && typeof body.templates === 'object') {
+    const t = {};
+    for (const step of STEPS) {
+      const item = body.templates[step.id];
+      if (!item || typeof item !== 'object') continue;
+      t[step.id] = { subject: String(item.subject ?? '').slice(0, 300), body: String(item.body ?? '').slice(0, MAX_BODY_CHARS), attachments: cleanAttachments(item.attachments) };
+    }
+    out.templates = t;
+  }
+  if (body.done && typeof body.done === 'object') {
+    const d = {};
+    for (const step of STEPS) if (body.done[step.id]) d[step.id] = { at: String(body.done[step.id].at || new Date().toISOString()).slice(0, 40), note: String(body.done[step.id].note || '').slice(0, 100) };
+    out.done = d;
+  }
+  return out;
+}
+
+export function cleanAttachments(list) {
+  return (Array.isArray(list) ? list : []).slice(0, MAX_ATTACH_COUNT).filter(item => item && typeof item.path === 'string' && item.path.length <= 400).map(item => ({
+    path: item.path, name: String(item.name || 'file').slice(0, 200), size: Math.max(0, Number(item.size) || 0), type: String(item.type || '').slice(0, 100), inline: item.inline === true && /^image\//.test(String(item.type || '')),
+  }));
+}
+export const attachmentsTotal = list => (list || []).reduce((sum, item) => sum + (Number(item.size) || 0), 0);
+export const safeFileName = name => String(name || 'file').normalize('NFKC').replace(/[^a-zA-Z0-9가-힣._-]/g, '_').slice(-120) || 'file';

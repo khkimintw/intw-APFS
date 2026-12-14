@@ -4,7 +4,7 @@ export const MEMBER_NAV = [
   ['접수', [['import', 'upload', '엑셀 업로드', true], ['companies', 'building', '기업 목록', false]]],
   ['수행', [['assign', 'assign', '배정 관리', true], ['roster', 'users', '컨설턴트 명단', true, '/consultants'], ['review', 'edit', '검토 의견서', true]]],
   ['보고·정산', [['reports', 'check', '보고 현황', false], ['settlement', 'coin', '보고·정산', true]]],
-  ['일정', [['ir', 'calendar', 'IR 캘린더', true]]],
+  ['일정', [['ir', 'calendar', 'IR 캘린더', true], ['outreach', 'mail', '안내 메일', true]]],
 ];
 export const navVisible = (audience, admin) => (audience === 'member' ? !admin : admin || !audience);
 export const ADMIN_NAV = [

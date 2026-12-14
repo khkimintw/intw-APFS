@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STEPS, stepById, recipientsFor, stepState, outreachReminders, templateVars, renderMail, missingTokens, mailHtml, mailText, defaultSettings, stepTemplate, parseContacts, contactPayload, campaignPayload, stepDate } from '../modules/outreach.js';
+
+const event = { id: 'ev1', round_number: 10, kind: 'presentation', starts_at: '2026-11-26T04:30:00Z' }; // 13:30 KST
+const contacts = [
+  { id: 'a', org: '가나벤처스', name: '김가나', title: '심사역', email: 'a@x.kr', recent_participant: true, last_year: 2026 },
+  { id: 'b', org: '다라파트너스', name: '이다라', email: 'b@x.kr', recent_participant: false, last_year: 2025 },
+  { id: 'c', org: '마바캐피탈', name: '박마바', email: 'c@x.kr', recent_participant: false, last_year: 2021 },
+  { id: 'd', org: '사아', name: '최사아', email: '', recent_participant: true, last_year: 2026 },
+];
+const companies = [
+  { id: 'k1', business_name: '청년딸기농장', ir_round: 10, status: '진행', contact_name: '정담당', contact_email: 'k1@x.kr' },
+  { id: 'k2', business_name: '바다향수산', ir_round: 10, status: '포기', contact_email: 'k2@x.kr' },
+  { id: 'k3', business_name: '다른회차', ir_round: 9, status: '진행', contact_email: 'k3@x.kr' },
+  { id: 'k4', business_name: '메일없음농원', ir_round: 10, status: '진행' },
+];
+const sent = (step, extra) => ({ step, status: 'sent', ...extra });
+const sel = list => list.filter(item => item.selected).map(item => item.id);
+
+test('steps are dated from the IR day in Seoul', () => {
+  assert.equal(stepDate(stepById('acvc_r1'), event), '2026-11-05');
+  assert.equal(stepDate(stepById('acvc_r2'), event), '2026-11-08');
+  assert.equal(stepDate(stepById('acvc_r3'), event), '2026-11-11');
+  assert.equal(stepDate(stepById('acvc_r4'), event), '2026-11-19');
+  assert.equal(stepDate(stepById('co_c1'), event), '2026-11-05');
+  assert.equal(defaultSettings(event).reply_by, '2026-11-18');
+  assert.equal(defaultSettings(event).title, '2026년 정기 10차 사업설명회(IR)');
+  assert.equal(STEPS.length, 9);
+});
+
+test('recruit waves expand and skip people already invited or answered', () => {
+  const ctx = { event, contacts, participants: [], messages: [], companies };
+  assert.deepEqual(sel(recipientsFor(stepById('acvc_r1'), ctx)), ['a']); // d has no email
+  const after1 = { ...ctx, messages: [sent('acvc_r1', { contact_id: 'a' })] };
+  assert.deepEqual(sel(recipientsFor(stepById('acvc_r2'), after1)), ['b']);
+  assert.deepEqual(sel(recipientsFor(stepById('acvc_r3'), after1)).sort(), ['b', 'c']);
+  const answered = { ...after1, participants: [{ contact_id: 'a', status: 'applied' }, { contact_id: 'c', status: 'declined' }] };
+  assert.deepEqual(sel(recipientsFor(stepById('acvc_r4'), answered)), ['b']);
+  const a = recipientsFor(stepById('acvc_r4'), answered).find(item => item.id === 'a');
+  assert.ok(a.badges.includes('1차 모집 받음') && a.badges.includes('참여 회신'));
+  assert.equal(a.greeting, '김가나 심사역님');
+});
+
+test('confirmation mails go to applicants once', () => {
+  const ctx = { event, contacts, companies, participants: [{ contact_id: 'a', status: 'applied' }, { contact_id: 'b', status: 'confirmed' }, { contact_id: 'c', status: 'declined' }], messages: [sent('acvc_c1', { contact_id: 'b' })] };
+  assert.deepEqual(sel(recipientsFor(stepById('acvc_c2'), ctx)), ['a']);
+});
+
+test('company steps use the round companies and skip 포기', () => {
+  const ctx = { event, contacts, participants: [], messages: [], companies };
+  const list = recipientsFor(stepById('co_c1'), ctx);
+  assert.deepEqual(list.map(item => item.id).sort(), ['k1', 'k4']);
+  assert.deepEqual(sel(list), ['k1']);
+  assert.equal(list.find(item => item.id === 'k1').greeting, '정담당님');
+  const later = { ...ctx, messages: [sent('co_c1', { company_id: 'k1' })] };
+  assert.deepEqual(sel(recipientsFor(stepById('co_each'), later)), []);
+  assert.deepEqual(sel(recipientsFor(stepById('co_all'), later)), ['k1']);
+});
+
+test('states and reminders: dated, event-driven, done, ended', () => {
+  const ctx = { event, campaign: { done: {} }, contacts, participants: [], messages: [], companies };
+  assert.equal(stepState(stepById('acvc_r1'), ctx, '2026-11-01').status, 'upcoming');
+  assert.equal(stepState(stepById('acvc_r1'), ctx, '2026-11-05').status, 'today');
+  assert.equal(stepState(stepById('acvc_r1'), ctx, '2026-11-07').status, 'overdue');
+  assert.equal(stepState(stepById('acvc_r1'), { ...ctx, campaign: { done: { acvc_r1: { at: 'x' } } } }, '2026-11-07').status, 'done');
+  assert.equal(stepState(stepById('acvc_c1'), ctx, '2026-11-10').status, 'waiting');
+  const replied = { ...ctx, messages: [sent('acvc_r2', { contact_id: 'b' })], participants: [{ contact_id: 'b', status: 'applied' }] };
+  assert.equal(stepState(stepById('acvc_c1'), replied, '2026-11-10').status, 'action');
+  const third = { ...replied, messages: [...replied.messages, sent('acvc_r3', { contact_id: 'c' })] };
+  assert.equal(stepState(stepById('acvc_c1'), third, '2026-11-12').status, 'closed');
+  assert.equal(stepState(stepById('acvc_c2'), third, '2026-11-12').status, 'action');
+  assert.equal(stepState(stepById('acvc_r1'), ctx, '2026-11-27').status, 'ended');
+  const reminders = outreachReminders([ctx], '2026-11-05');
+  assert.deepEqual(reminders.map(item => item.step).sort(), ['acvc_r1', 'co_c1']);
+  assert.match(reminders[0].message, /오늘/);
+  assert.deepEqual(outreachReminders([ctx], '2026-11-27'), []);
+  assert.equal(outreachReminders([ctx], '2026-11-06').find(item => item.step === 'acvc_r1').message, '1일 지남 · 아직 안 보냄');
+});
+
+test('template fills every token for the example mail', () => {
+  const settings = { ...defaultSettings(event), sender: '최가은 매니저' };
+  const recipient = recipientsFor(stepById('acvc_r1'), { event, contacts, participants: [], messages: [], companies }).find(item => item.id === 'a');
+  const vars = templateVars({ event, settings, recipient });
+  const mail = renderMail(stepTemplate({}, stepById('acvc_r1')), vars);
+  assert.match(mail.body, /11\/26일 \(목\) 13:30 ~ 17:00 <2026년 정기 10차 사업설명회\(IR\) 개최>/);
+  assert.match(mail.body, /11\/18\(수\)까지 회신/);
+  assert.match(mail.body, /일시 : 2026\. 11\. 26\.\(목\)/);
+  assert.match(mail.body, /\(주\)인트윈 최가은 매니저\nwww\.intw\.co\.kr/);
+  assert.match(mail.body, /\{\{이미지\}\}/);
+  assert.deepEqual(missingTokens(stepTemplate({}, stepById('acvc_r1')).body, vars), []);
+  assert.deepEqual(missingTokens('{{없는칸}} {{보내는사람}}', { 보내는사람: '' }), ['없는칸', '보내는사람']);
+  const custom = stepTemplate({ templates: { acvc_r1: { subject: '바꾼 제목', body: '', attachments: [{ path: 'x/y.png' }] } } }, stepById('acvc_r1'));
+  assert.equal(custom.subject, '바꾼 제목');
+  assert.match(custom.body, /심사로 참여/);
+  assert.equal(custom.attachments.length, 1);
+});
+
+test('html puts inline images at the image line and escapes text', () => {
+  const html = mailHtml('안녕 <b>\n[개요]\n{{이미지}}\n끝', ['poster-1']);
+  assert.match(html, /안녕 &lt;b&gt;<br>/);
+  assert.match(html, /<b>\[개요\]<\/b>/);
+  assert.ok(html.indexOf('cid:poster-1') < html.indexOf('끝'));
+  assert.match(mailHtml('본문만', ['p']), /본문만<br><img src="cid:p"/);
+  assert.equal(mailText('a\n\n{{이미지}}\n\nb'), 'a\n\nb');
+});
+
+test('pasted AC/VC list with header or plain columns', () => {
+  const withHead = parseContacts('운용사\t이름\t직책\t이메일\t연락처\t최근 참여\t참여년도\nA벤처\t홍길동\t이사\tHONG@A.KR\t010-1\tO\t2025\nB\t무메일\t\t\t\t\t');
+  assert.equal(withHead.rows.length, 1);
+  assert.equal(withHead.skipped, 1);
+  assert.deepEqual(withHead.rows[0], { org: 'A벤처', name: '홍길동', title: '이사', email: 'hong@a.kr', phone: '010-1', recent_participant: true, last_year: 2025, note: null });
+  const plain = parseContacts('C투자\t김\t\tk@c.kr');
+  assert.equal(plain.rows[0].org, 'C투자');
+  assert.equal(plain.rows[0].recent_participant, false);
+  assert.throws(() => contactPayload({ name: 'x', email: 'bad' }, { create: true }), /이메일/);
+  assert.deepEqual(contactPayload({ last_year: '2024', recent_participant: true }), { last_year: 2024, recent_participant: true });
+});
+
+test('campaign payload keeps known fields only', () => {
+  const out = campaignPayload({ settings: { place: '여기', quota: '500', evil: 1, reply_by: 'nope' }, templates: { acvc_r1: { subject: 's', body: 'b', attachments: [{ path: 'c/1.png', name: 'p.png', size: 10, type: 'image/png', inline: true }, { path: 5 }] }, hack: {} }, done: { co_all: { note: '건너뜀' } } });
+  assert.deepEqual(out.settings, { place: '여기', quota: 100, reply_by: '' });
+  assert.deepEqual(Object.keys(out.templates), ['acvc_r1']);
+  assert.equal(out.templates.acvc_r1.attachments.length, 1);
+  assert.equal(out.templates.acvc_r1.attachments[0].inline, true);
+  assert.equal(out.done.co_all.note, '건너뜀');
+});
+
+test('steps marked done outside the system still open the next step', () => {
+  const ctx = { event, campaign: { done: { acvc_r2: { at: 'x' } } }, contacts, companies, participants: [{ contact_id: 'b', status: 'applied' }], messages: [] };
+  assert.equal(stepState(stepById('acvc_c1'), ctx, '2026-11-10').status, 'action');
+  const later = { ...ctx, campaign: { done: { acvc_r2: { at: 'x' }, acvc_r3: { at: 'y' } } } };
+  assert.equal(stepState(stepById('acvc_c1'), later, '2026-11-12').status, 'closed');
+  assert.equal(stepState(stepById('acvc_c2'), later, '2026-11-12').status, 'action');
+});
