@@ -41,3 +41,31 @@ export function contactRows(source) {
     ['담당자', source?.contact_name, source?.contact_phone],
   ].map(([label, name, phone]) => ({ label, name: String(name || ''), phone: String(phone || '') }));
 }
+
+// 목록·상세 응답에서는 관리자에게도 번호를 가려서 보낸다. 실제 번호는 '연락처 보기'(열람 기록)로만 받는다.
+export const CONTACT_PHONE_FIELDS = ['representative_phone', 'contact_phone'];
+const PHONE_KEY = /phone|tel|hp|전화|휴대|핸드폰|연락처/i;
+// 0으로 시작하는 국내 전화번호 모양(010-1234-5678, 02 123 4567, 01012345678). 사업자번호·금액은 건드리지 않는다.
+const PHONE_VALUE = /(?:^|[^\d])0\d{1,2}[\s\-.)]*\d{3,4}[\s\-.]*\d{4}(?!\d)/;
+const NOT_PHONE_KEY = /사업자|등록번호|biz|이메일|email|메일/i;
+export const isMaskedPhone = value => typeof value === 'string' && value.includes('*');
+
+/** 경영체 응답의 연락처를 가린다. 원본 항목(source_payload)의 전화번호 칸·번호 모양 값도 가린다. */
+export function maskCompanyContacts(company) {
+  if (!company || typeof company !== 'object') return company;
+  const out = { ...company };
+  for (const key of CONTACT_PHONE_FIELDS) if (out[key]) out[key] = maskPhone(out[key]);
+  if (out.source_payload && typeof out.source_payload === 'object' && !Array.isArray(out.source_payload)) {
+    out.source_payload = Object.fromEntries(Object.entries(out.source_payload).map(([key, value]) =>
+      [key, value && !NOT_PHONE_KEY.test(key) && (PHONE_KEY.test(key) || PHONE_VALUE.test(String(value))) && !/@/.test(String(value)) ? maskPhone(String(value)) : value]));
+  }
+  return out;
+}
+
+/** 저장 요청에서 가린 번호(***-****-1234)가 그대로 오면 바꾸지 않은 것으로 보고 뺀다. */
+export function dropMaskedContacts(body) {
+  if (!body || typeof body !== 'object') return body;
+  const out = { ...body };
+  for (const key of CONTACT_PHONE_FIELDS) if (isMaskedPhone(out[key])) delete out[key];
+  return out;
+}

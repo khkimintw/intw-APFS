@@ -8,13 +8,15 @@ import { maskPhone } from '../modules/contactReveal';
 import { prependCallMemo } from '../modules/format';
 
 // 기업 상세 오른쪽 정보 수정 패널. 유선 상담 중에도 상세 화면을 보면서 고칠 수 있게 모달 대신 옆에 연다.
-export default function CompanyEditPanel({ form, setForm, company, companies, consultants, session, busy, statusOptions, onSubmit, onClose, onLookupAddress, onCopyAddress, onFillAddress }) {
+export default function CompanyEditPanel({ form, setForm, company, companies, consultants, session, busy, statusOptions, onSubmit, onClose, onLookupAddress, onCopyAddress, onFillAddress, onContactsRevealed }) {
   const contacts = useContactReveal(company, session, true);
   const [memo, setMemo] = useState('');
   const firstRef = useRef(null);
   const abandoned = company?.status === '포기';
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }));
   useEffect(() => { firstRef.current?.focus({ preventScroll: true }); }, []);
+  // 목록에는 가린 번호만 온다. '연락처 보기'로 받은 실제 번호를 수정 칸에 채운다.
+  useEffect(() => { if (contacts.values) onContactsRevealed?.(contacts.values); }, [contacts.values]); // eslint-disable-line react-hooks/exhaustive-deps
   function addMemo(event) {
     event?.preventDefault?.();
     if (!memo.trim()) return;

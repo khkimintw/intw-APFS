@@ -296,6 +296,14 @@ export default function Workspace() {
   }
   const formOrigin = useRef('');
   function openEditor(values, id) { if (editing && JSON.stringify(form) !== formOrigin.current && !window.confirm('수정 중인 내용이 있어요. 저장하지 않고 새로 열까요?')) return; formOrigin.current = JSON.stringify(values); setForm(values); setEditing(id); }
+  // 연락처 보기로 받은 실제 번호: 사용자가 아직 고치지 않은 칸만 채우고, 원본도 바꿔 저장 시 변경으로 잡히지 않게 한다.
+  function fillRevealedContacts(values) {
+    const origin = JSON.parse(formOrigin.current || '{}');
+    const patch = {};
+    for (const key of ['representative_phone', 'contact_phone']) if (typeof values?.[key] === 'string') patch[key] = values[key];
+    setForm(current => { const next = { ...current }; for (const [key, value] of Object.entries(patch)) if ((current[key] || '') === (origin[key] || '')) next[key] = value; return next; });
+    formOrigin.current = JSON.stringify({ ...origin, ...patch });
+  }
   function closeEditor() { if (mutationBusy) return; if (JSON.stringify(form) !== formOrigin.current && !window.confirm('입력한 내용이 저장되지 않았어요. 닫을까요?')) return; setEditing(null); }
   const emailOrigin = useRef('');
   useEffect(() => { if (emailComposeOpen) emailOrigin.current = JSON.stringify(emailDraft); }, [emailComposeOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -782,7 +790,7 @@ export default function Workspace() {
         canUpload={canEditSessions(profile)} session={serviceSession} rawSession={session} onUploaded={loadReportVersions} onToast={setToast}/>}
       {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
       {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
-      {editing && editing !== 'new' && admin && (()=>{const company=companies.find(item=>item.id===editing);return <CompanyEditPanel key={editing} form={form} setForm={setForm} company={company||{id:editing,business_name:form.business_name}} companies={companies} consultants={consultantPeople} session={serviceSession} busy={mutationBusy} statusOptions={statusOptions}
+      {editing && editing !== 'new' && admin && (()=>{const company=companies.find(item=>item.id===editing);return <CompanyEditPanel key={editing} form={form} setForm={setForm} onContactsRevealed={fillRevealedContacts} company={company||{id:editing,business_name:form.business_name}} companies={companies} consultants={consultantPeople} session={serviceSession} busy={mutationBusy} statusOptions={statusOptions}
         onSubmit={saveCompany} onClose={closeEditor} onLookupAddress={lookupAddress} onCopyAddress={copyKnownAddress} onFillAddress={fillKnownAddressOnBlur}/>;})()}
       {editing === 'new' && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeEditor(); }}>
         <form className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="company-edit-title" onSubmit={saveCompany}>
