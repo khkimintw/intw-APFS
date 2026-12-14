@@ -150,6 +150,34 @@ function replaceInParagraph(paragraph, values, count, used) {
   }
 }
 
+// 행이 늘어난 표(관심 투자자 등)가 슬라이드 아래로 넘치면 행 높이와 글자 크기를 함께 줄인다.
+export function fitTables(xml, slideHeight, bottom = 0.94, floor = 0.55) {
+  if (!slideHeight) return;
+  for (const frame of elements(xml, NS.p, 'graphicFrame')) {
+    const off = elements(frame, NS.a, 'off')[0];
+    const rows = elements(frame, NS.a, 'tr');
+    if (!off || !rows.length) continue;
+    const top = Number(off.getAttribute('y')) || 0;
+    const total = rows.reduce((sum, row) => sum + (Number(row.getAttribute('h')) || 0), 0);
+    const room = slideHeight * bottom - top;
+    if (!total || top + total <= slideHeight * bottom || room <= 0) continue;
+    const ratio = Math.max(floor, room / total);
+    rows.forEach(row => row.setAttribute('h', String(Math.round((Number(row.getAttribute('h')) || 0) * ratio))));
+    for (const tag of ['rPr', 'endParaRPr', 'defRPr']) for (const node of elements(frame, NS.a, tag)) {
+      const size = Number(node.getAttribute('sz'));
+      if (size) node.setAttribute('sz', String(Math.max(900, Math.round(size * ratio / 100) * 100)));
+    }
+    // 셀 위아래 여백도 줄여야 PowerPoint가 줄인 행 높이를 지킨다.
+    for (const cell of elements(frame, NS.a, 'tc')) {
+      let props = cell.getElementsByTagNameNS(NS.a, 'tcPr')[0];
+      if (!props) { props = xml.createElementNS(NS.a, 'a:tcPr'); cell.appendChild(props); }
+      props.setAttribute('marT', '12700'); props.setAttribute('marB', '12700');
+    }
+    const ext = elements(frame, NS.p, 'xfrm')[0]?.getElementsByTagNameNS(NS.a, 'ext')[0];
+    if (ext) ext.setAttribute('cy', String(Math.round(total * ratio)));
+  }
+}
+
 /**
  * PPT 양식의 {{토큰}} 칸을 채운다.
  * - SLOT_n_* 이름의 도형과 {{..._n}} 표 행은 투자사 수(count)를 넘으면 지운다.
@@ -168,6 +196,7 @@ export async function fillReviewTemplate(template, values, count) {
   };
   const save = (path, xml) => zip.file(path, new XMLSerializer().serializeToString(xml));
   const presentation = await parse('ppt/presentation.xml');
+  const slideHeight = Number(elements(presentation, NS.p, 'sldSz')[0]?.getAttribute('cy')) || 0;
   const presRels = await parse('ppt/_rels/presentation.xml.rels');
   const relById = Object.fromEntries(elements(presRels, NS.rel, 'Relationship').map(rel => [rel.getAttribute('Id'), rel]));
   const order = elements(presentation, NS.p, 'sldId').map(node => {
@@ -199,6 +228,7 @@ export async function fillReviewTemplate(template, values, count) {
     const hasSlot = [...elements(xml, NS.p, 'sp'), ...elements(xml, NS.p, 'graphicFrame')].some(shape => slotIndex(shapeName(shape)));
     if (commentPage && !hasSlot) { slide.drop = true; continue; }
     for (const paragraph of elements(xml, NS.a, 'p')) replaceInParagraph(paragraph, values, count, used);
+    fitTables(xml, slideHeight);
     keep.push({ ...slide, xml });
   }
   if (!['INVESTOR_1', 'COMMENT_1', 'MARKET_1', 'OVERALL_1'].some(key => used.has(key))) throw new Error('PPT 양식에서 투자사 칸을 채우지 못했습니다. 칸 이름을 확인해 주세요.');
