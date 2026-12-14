@@ -593,7 +593,7 @@ export default function Workspace() {
     try{setIrRounds(await apiRequest(serviceSession,'/ir-events')||[]);setRoundsError('');}
     catch{setIrRounds([]);setRoundsError('IR 회차 일정을 불러오지 못했습니다. 기업별 일정만 표시합니다.');}
   },[serviceSession]);
-  useEffect(()=>{if(section==='ir'||(!admin&&['overview','schedule','companies'].includes(section)))loadRounds();},[section,admin,loadRounds]);
+  useEffect(()=>{if(section==='ir'||(admin&&section==='settlement')||(!admin&&['overview','schedule','companies'].includes(section)))loadRounds();},[section,admin,loadRounds]);
   const NO_ROWS=useMemo(()=>[],[]);
   const schedule=useConsultantSchedule(admin?{companies:NO_ROWS,sessions:NO_ROWS,versions:NO_ROWS,rounds:NO_ROWS}:{companies,sessions:allSessions,versions:reportVersions,rounds:irRounds});
   async function moveIrEvent(event,date){
@@ -795,7 +795,7 @@ export default function Workspace() {
         canUpload={canEditSessions(profile)} session={serviceSession} rawSession={session} onUploaded={loadReportVersions} onToast={setToast}/>}
       {section==='outreach'&&admin&&<OutreachView key={profile.id+':'+outreachTarget.n} session={serviceSession} senderName={profile.display_name||''} initialEvent={outreachTarget.eventId} initialStep={outreachTarget.step} onToast={setToast}/>}
       {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
-      {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
+      {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} rounds={irRounds} session={serviceSession} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {editing && editing !== 'new' && admin && (()=>{const company=companies.find(item=>item.id===editing);return <CompanyEditPanel key={editing} form={form} setForm={setForm} onContactsRevealed={fillRevealedContacts} company={company||{id:editing,business_name:form.business_name}} companies={companies} consultants={consultantPeople} session={serviceSession} busy={mutationBusy} statusOptions={statusOptions}
         onSubmit={saveCompany} onClose={closeEditor} onLookupAddress={lookupAddress} onCopyAddress={copyKnownAddress} onFillAddress={fillKnownAddressOnBlur}/>;})()}
       {editing === 'new' && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeEditor(); }}>

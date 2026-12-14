@@ -9,6 +9,8 @@ import { downloadBlob } from '../modules/exportXlsx';
 import { sessionLabel } from '../modules/workflow';
 import { buildReportRows, roundLabel, statusText } from '../modules/reportVersions';
 import ReportUploadPanel from './consultant/ReportUploadPanel';
+import { claimPrice, CLAIM_PRICES } from '../modules/settlementClaim';
+import { downloadManagementLog, downloadSettlementClaim } from '../modules/reportDownloads';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
 const Badge = ({ children, tone: t }) => <span className={`pill ${t || ''}`}>{children}</span>;
@@ -255,7 +257,9 @@ function WeeklyConsultingExport({ sessions, companies, peopleById, disabled }) {
 const reportQuarter = date => date?.match(/^\d{4}-\d{2}-\d{2}$/)
   ? date.slice(0,4)+'-Q'+Math.ceil(Number(date.slice(5,7))/3) : '';
 
-export function SettlementView({ sessions, companies, peopleById = {}, loading, error }) {
+const won = value => value ? value.toLocaleString('ko-KR') + '원' : '—';
+
+export function SettlementView({ sessions, companies, peopleById = {}, rounds = [], session, loading, error }) {
   const [quarter,setQuarter]=useState(()=>reportQuarter(koreaDate()));
   const [expanded,setExpanded]=useState(null);
   const {byId,consultant}=useJoin(companies,peopleById);
@@ -268,31 +272,75 @@ export function SettlementView({ sessions, companies, peopleById = {}, loading, 
   }
   const rows=[...groups].sort(([a],[b])=>byId[a].business_name.localeCompare(byId[b].business_name,'ko'));
   const count=rows.reduce((sum,[,items])=>sum+items.length,0);
-  return <Frame title="보고·정산" desc="분기를 선택해 경영체별 방문 회차를 확인하세요." loading={loading} error={error}>
+  const visits=rows.reduce((sum,[,items])=>sum+items.reduce((s,item)=>s+claimPrice(item),0),0);
+  const presentations=rounds.filter(event=>event.kind==='presentation'&&event.starts_at&&reportQuarter(koreaDate(new Date(event.starts_at)))===quarter).length;
+  const total=visits+presentations*CLAIM_PRICES.presentation;
+  return <Frame title="보고·정산" desc="분기를 선택해 경영체별 방문 회차와 청구 금액을 확인하고, 농금원 보고 파일을 내려받으세요." loading={loading} error={error}>
     <div className="settlement-toolbar"><Badge tone="amber">관리자 전용</Badge><label>조회 분기<select value={quarter} onChange={e=>{setQuarter(e.target.value);setExpanded(null);}}>
       {quarters.map(value=><option key={value} value={value}>{value.slice(0,4)}년 {value.slice(-1)}분기</option>)}
     </select></label></div>
     <div className="stat-grid view-stats settlement-totals">
-      <div className="stat-card"><span>외부용 (농금원 보고) 합계</span><strong>—</strong></div>
+      <div className="stat-card"><span>외부용 (농금원 청구) 합계</span><strong>{won(total)}</strong><small>진단·컨설팅 {count}건 {won(visits)} · 사업설명회 {presentations}회</small></div>
       <div className="stat-card"><span>내부용 합계</span><strong>—</strong></div>
       <div className="stat-card"><span>정산 확인</span><strong>—<small> / {count}건</small></strong></div>
     </div>
-    <p className="settlement-note">외부용·내부용 금액과 정산 확인 내역은 원본 자료 연결 후 표시됩니다.</p>
+    <p className="settlement-note">외부용 금액은 청구내역 단가 기준입니다: 기업진단·대면 컨설팅 {won(CLAIM_PRICES.diagnosis)}, 비대면 컨설팅 {won(CLAIM_PRICES.consultingRemote)}, 사업설명회 1회 {won(CLAIM_PRICES.presentation)}. 내부용·정산 확인은 원본 자료 연결 후 표시됩니다.</p>
+    <ReportDownloads quarter={quarter} sessions={sessions} companies={companies} peopleById={peopleById} rounds={rounds} session={session} disabled={!!error}/>
     <div className="table-wrap"><table className="view-table settlement-table">
-      <thead><tr>{['경영체·회차','방문지','권역','담당 컨설턴트','외부용 (보고)','내부용','정산 확인'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+      <thead><tr>{['경영체·회차','방문지','권역','담당 컨설턴트','외부용 (청구)','내부용','정산 확인'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{rows.map(([id,items])=>{
         const company=byId[id];
         const open=expanded===id;
         return <Fragment key={id}>
           <tr><td><button type="button" className="text-button" aria-expanded={open} onClick={()=>setExpanded(open?null:id)}>{open?'⌄':'›'} <b>{company.business_name}</b> <small>{items.length}건</small></button></td>
-          <td>—</td><td>—</td><td>{consultant(company)}</td><td>—</td><td>—</td><td>—</td></tr>
+          <td>—</td><td>—</td><td>{consultant(company)}</td><td>{won(items.reduce((s,item)=>s+claimPrice(item),0))}</td><td>—</td><td>—</td></tr>
           {open&&[...items].sort((a,b)=>a.scheduled_on.localeCompare(b.scheduled_on)).map(item=><tr className="settlement-round" key={item.id}>
-            <td>{sessionLabel(item)} <small>{item.scheduled_on}</small></td><td>{item.remote?'비대면':company.address||'—'}</td><td>{item.remote?'—':companyRegion(company)}</td><td>{consultant(company)}</td><td>—</td><td>—</td><td>—</td>
+            <td>{sessionLabel(item)} <small>{item.scheduled_on}</small></td><td>{item.remote?'비대면':company.address||'—'}</td><td>{item.remote?'—':companyRegion(company)}</td><td>{consultant(company)}</td><td>{won(claimPrice(item))}</td><td>—</td><td>—</td>
           </tr>)}
         </Fragment>;
       })}
       {!rows.length&&<tr><td colSpan={7}>이 분기에 등록된 방문 회차가 없습니다.</td></tr>}</tbody>
     </table></div>
-    <WeeklyConsultingExport sessions={sessions} companies={companies} peopleById={peopleById} disabled={!!error}/>
+    <details className="legacy-export"><summary>업무 기록 상세 XLSX (예전 형식)</summary>
+      <WeeklyConsultingExport sessions={sessions} companies={companies} peopleById={peopleById} disabled={!!error}/>
+    </details>
   </Frame>;
+}
+
+// 농금원에 보내는 파일 2종: 관리일지(주간 보고, 암호 2026)와 분기 세부 청구내역.
+function ReportDownloads({ quarter, sessions, companies, peopleById, rounds, session, disabled }) {
+  const [asOf,setAsOf]=useState(()=>fridayReportPeriod().end);
+  const [onlyReported,setOnlyReported]=useState(false);
+  const [busy,setBusy]=useState(''),[message,setMessage]=useState({log:'',claim:''});
+  const validDay=/^\d{4}-\d{2}-\d{2}$/.test(asOf);
+  async function downloadLog(){
+    if(busy||!validDay)return;setBusy('log');setMessage(current=>({...current,log:''}));
+    try{const {counts}=await downloadManagementLog(session,asOf);
+      setMessage(current=>({...current,log:counts?.length===4?`내려받았습니다. 경영체 ${counts[0]}곳 · 현장코칭 ${counts[1]}건 · 맞춤형 컨설팅 ${counts[2]}곳 · 사업설명회 ${counts[3]}곳`:'내려받았습니다.'}));}
+    catch(problem){setMessage(current=>({...current,log:problem.message||'관리일지를 만들지 못했습니다.'}));}
+    finally{setBusy('');}
+  }
+  async function downloadClaim(){
+    if(busy)return;setBusy('claim');setMessage(current=>({...current,claim:''}));
+    try{const out=await downloadSettlementClaim({companies,sessions,rounds,peopleById,quarter,onlyReported});
+      setMessage(current=>({...current,claim:`내려받았습니다. 기업진단 ${out.diagnosis}건 · 컨설팅 ${out.consulting}곳 · 사업설명회 ${out.presentations}회`}));}
+    catch(problem){setMessage(current=>({...current,claim:problem.message||'청구내역을 만들지 못했습니다.'}));}
+    finally{setBusy('');}
+  }
+  return <div className="report-downloads">
+    <section className="surface report-download-card">
+      <div><h3>농금원 관리일지 <small>주간 보고</small></h3>
+        <p>접수 경영체(Raw Data)·현장코칭·맞춤형 컨설팅·사업설명회 탭을 플랫폼 기록으로 채운 관리일지 양식입니다. 실적요약은 엑셀에서 자동 계산되고, 파일 암호는 <b>2026</b>입니다.</p></div>
+      <label>기준일<input type="date" value={asOf} onChange={event=>setAsOf(event.target.value)}/></label>
+      <button type="button" className="primary" disabled={disabled||!!busy||!validDay} onClick={downloadLog}>{busy==='log'?'파일 만드는 중…':'관리일지 XLSX 내려받기'}</button>
+      <p className="fine-print" role="status">{message.log||'기준일까지 접수·진행된 기록이 들어갑니다. 투자상담 건수와 투자 후 지원사업 탭은 플랫폼에 기록이 없어 비워 둡니다.'}</p>
+    </section>
+    <section className="surface report-download-card">
+      <div><h3>세부 청구내역 <small>{quarter.slice(0,4)}년 {quarter.slice(-1)}분기</small></h3>
+        <p>기업진단·맞춤형 컨설팅·사업설명회 청구내역 3개 탭에 위 분기의 회차를 채웁니다. 합계와 청구금액은 엑셀 수식으로 계산됩니다.</p></div>
+      <label className="check-line"><input type="checkbox" checked={onlyReported} onChange={event=>setOnlyReported(event.target.checked)}/>보고서 제출 완료 회차만</label>
+      <button type="button" className="primary" disabled={disabled||!!busy} onClick={downloadClaim}>{busy==='claim'?'파일 만드는 중…':'청구내역 XLSX 내려받기'}</button>
+      <p className="fine-print" role="status">{message.claim||'IR-DECK(디자인)과 사업설명회 비고(참여 VC 수)는 직접 적어 주세요.'}</p>
+    </section>
+  </div>;
 }
