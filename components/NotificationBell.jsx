@@ -53,7 +53,7 @@ export default function NotificationBell({ session, disabled = false, refreshKey
       {error && <p className="bell-error" role="alert">{error}</p>}
       {loading && !items.length ? <p className="bell-empty" role="status">알림을 불러오는 중…</p>
         : items.length ? <ul className="bell-list">{items.map(item => <li key={item.id} className={item.read_at ? '' : 'unread'}>
-          <button type="button" onClick={() => { if (!item.read_at) markRead({ ids: [item.id] }); }}>
+          <button type="button" onClick={() => { if (!item.read_at) markRead({ ids: [item.id] }); if (String(item.kind).startsWith('weekly_upload')) { setOpen(false); window.location.assign('/?s=import'); } }}>
             <b>{item.title}</b><span>{item.body}</span><time>{formatDateTime(item.created_at)}</time>
           </button></li>)}</ul>
         : !error && <p className="bell-empty">새 알림이 없습니다.</p>}
