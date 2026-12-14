@@ -107,7 +107,7 @@ create policy settlement_submissions_delete on public.settlement_submissions for
 -- 앱 안 알림: 정산 알림 종류 추가
 alter table public.notifications drop constraint if exists notifications_kind_check;
 alter table public.notifications add constraint notifications_kind_check
-  check (kind in ('email_sent','email_received','settlement_due'));
+  check (kind in ('email_sent','email_received','settlement_due','weekly_upload_done','weekly_upload_skipped','weekly_upload_reminder'));
 
 -- 로그인한 컨설턴트 본인에게만, 마감이 다가온(또는 지난) 미제출 분기의 알림을 만든다. 같은 단계 알림은 한 번만.
 -- 그 분기에 맡은 경영체의 회차가 있어야 정산 대상이다. 반환: 새로 만든 알림 수.

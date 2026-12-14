@@ -3,7 +3,7 @@
 
 alter table public.notifications drop constraint if exists notifications_kind_check;
 alter table public.notifications add constraint notifications_kind_check
-  check (kind in ('email_sent','email_received','weekly_upload_done','weekly_upload_skipped','weekly_upload_reminder'));
+  check (kind in ('email_sent','email_received','settlement_due','weekly_upload_done','weekly_upload_skipped','weekly_upload_reminder'));
 
 create table if not exists public.weekly_upload_skips (
   week_start date primary key,
