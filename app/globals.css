@@ -1080,3 +1080,15 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .site-setting input[type=time]{max-width:140px}
 .site-setting.check{display:flex;align-items:center;gap:6px;font-weight:500}
 .reply-to-card .reply-to-row{justify-content:space-between;align-items:center;margin-top:10px}
+.ob-auto-row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.ob-switch{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.ob-switch input{margin-top:4px;width:18px;height:18px;accent-color:var(--brand,#0a7a5a)}
+.ob-switch span{display:grid;gap:2px}
+.ob-switch small{color:var(--ctl-sub,#667);font-size:12px;font-weight:400}
+.ob-switch.small{font-size:13px;padding-top:6px;border-top:1px dashed var(--line,#e3e9e7)}
+.ob-switch.small input{width:16px;height:16px;margin-top:2px}
+.ob-review-pill{border:0;cursor:pointer}
+.ob-table tr.ob-review td{background:#fff8ea}
+.ob-answer{white-space:nowrap}.ob-answer small{display:block;color:var(--ctl-sub,#667)}
+.ob-review-note{color:#8a5a00!important;white-space:normal;max-width:240px}
+.ob-sim{white-space:nowrap}.ob-sim .text-button{padding:2px 6px}

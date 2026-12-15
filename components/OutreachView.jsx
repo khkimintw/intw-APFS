@@ -70,7 +70,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
         <span>{settings.time} · {settings.place}</span>
         <span>AC/VC 명단 {ctx.contacts.filter(item => item.active !== false).length}명 · 회차 경영체 {ctx.companies.filter(item => item.status !== '포기').length}곳</span>
       </div>}
-      <p className="ob-rule">자동으로 보내지 않아요. 보낼 날이 되면 위쪽 알림과 이 화면에 표시되고, 받는 사람·첨부를 확인한 뒤 직접 보냅니다.</p>
+      <p className="ob-rule">'모집 현황'에서 자동 발송을 켠 모집 단계만 보낼 날 알림 시각에 자동으로 나가요. 나머지는 보낼 날 알림을 보고 받는 사람·첨부를 확인한 뒤 직접 보냅니다.</p>
     </section>
     {error && <div className="alert error" role="alert">{error}<button type="button" onClick={() => setError('')}>닫기</button></div>}
     {ctx && due.length > 0 && <div className="ob-due" role="status"><b>지금 할 일 {due.length}건</b>{due.map(state => <button type="button" key={state.step.id} onClick={() => { setTab('steps'); setOpenStep(state.step.id); }}>{state.step.label} · {STATUS[state.status][0]}{state.status === 'action' ? ` ${state.pending}명` : ''}</button>)}</div>}
@@ -79,7 +79,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
     </div>
     {!ctx ? <section className="surface empty-state" role="status">{loading || !events ? '불러오는 중…' : '회차를 골라 주세요.'}</section>
       : tab === 'steps' ? <StepList ctx={ctx} states={states} onOpen={setOpenStep} onMark={(id, on) => saveCampaign(on ? { done: { [id]: { at: new Date().toISOString(), note: '직접 완료 표시' } } } : { undone: [id] }, on ? '완료로 표시했어요.' : '완료 표시를 지웠어요.')} />
-      : tab === 'recruit' ? <RecruitTab session={session} ctx={ctx} settings={settings} states={states} eventId={eventId} onChanged={() => load(true)} onError={setError} onOpenStep={setOpenStep} />
+      : tab === 'recruit' ? <RecruitTab session={session} ctx={ctx} settings={settings} states={states} eventId={eventId} onChanged={() => load(true)} onError={setError} onOpenStep={setOpenStep} onSaveCampaign={saveCampaign} />
       : tab === 'contacts' ? <ContactsTab session={session} ctx={ctx} settings={settings} eventId={eventId} onChanged={() => load(true)} onError={setError} onToast={onToast} />
       : tab === 'companies' ? <CompaniesTab ctx={ctx} />
       : tab === 'history' ? <HistoryTab ctx={ctx} session={session} eventId={eventId} />
@@ -128,6 +128,9 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
   const filesFor = recipient => [...common, ...(personal[recipient.key] || [])];
   const missing = preview ? missingTokens(subject + '\n' + body, varsFor(preview)) : [];
   const oversize = chosen.filter(item => attachmentsTotal(filesFor(item)) > MAX_ATTACH_BYTES || filesFor(item).length > MAX_ATTACH_COUNT);
+  // 모집 메일: 응답 버튼 자리(받는 분마다 전용 링크). 문안에 {{응답버튼}}이 없으면 맨 아래에 들어간다.
+  const BUTTONS_MARK = '▶ [참석 가능]  [참석 어려움]  ← 받는 분 전용 응답 버튼';
+  const withButtons = text => (step.kind !== 'recruit' ? text.replace(BUTTONS_MARK, '').trim() : text.includes(BUTTONS_MARK) ? text : text + '\n\n' + BUTTONS_MARK);
   const visible = candidates.filter(item => !query || (item.name + item.org + item.email).toLowerCase().includes(query.toLowerCase()));
 
   useEffect(() => { const esc = event => { if (event.key === 'Escape' && !busy && !progress?.running) onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [busy, progress, onClose]);
@@ -220,7 +223,7 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
           {previewMail ? <div className="ob-mail">
             <p className="ob-mail-to">받는 사람: {preview.email || '이메일 없음'}</p>
             <p className="ob-mail-subject">{previewMail.subject}</p>
-            <pre>{mailText(previewMail.body.replace(/^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m, filesFor(preview).some(file => file.inline) ? '[본문 이미지: ' + filesFor(preview).filter(file => file.inline).map(file => file.name).join(', ') + ']' : ''))}</pre>
+            <pre>{withButtons(mailText(previewMail.body.replace(/^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m, filesFor(preview).some(file => file.inline) ? '[본문 이미지: ' + filesFor(preview).filter(file => file.inline).map(file => file.name).join(', ') + ']' : '').replace(/^[ \t]*\{\{\s*응답버튼\s*\}\}[ \t]*$/m, BUTTONS_MARK)))}</pre>
             {filesFor(preview).filter(file => !file.inline).length > 0 && <p className="ob-mail-files">첨부 {filesFor(preview).filter(file => !file.inline).map(file => file.name).join(', ')}</p>}
           </div> : <p className="empty-state">받는 사람을 고르면 실제로 갈 메일이 보여요.</p>}
           {missing.length > 0 && <p className="field-error" role="alert">비어 있는 칸: {missing.join(', ')} — '행사 정보·서명' 탭에서 채워 주세요.</p>}

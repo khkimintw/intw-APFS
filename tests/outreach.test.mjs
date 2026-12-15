@@ -183,3 +183,48 @@ test('outreachAlarms: 전날·당일 10시, 시간 설정, 지난 날, 정원 �
   assert.equal(r2.selected, false);
   assert.ok(r2.badges.includes('같은 운용사 선정됨'));
 });
+
+test('decideResponse: 선착순 자동 확정, 애매하면 확인 필요', async () => {
+  const { decideResponse } = await import('../modules/outreach.js');
+  const contacts = [{ id: 'a', org: '가온벤처스', name: 'A' }, { id: 'b', org: '(주)가온벤처스', name: 'B' }, { id: 'c', org: '나래', name: 'C' }, { id: 'd', org: '', name: 'D' }];
+  const base = { contacts, quota: 2, auto: true };
+  assert.equal(decideResponse({ ...base, answer: 'yes', contact: contacts[0], participants: [] }).status, 'confirmed');
+  const same = decideResponse({ ...base, answer: 'yes', contact: contacts[1], participants: [{ contact_id: 'a', status: 'confirmed' }] });
+  assert.deepEqual([same.status, same.review], ['applied', true]); assert.match(same.reason, /같은 운용사.*A님/);
+  const full = decideResponse({ ...base, answer: 'yes', contact: contacts[2], participants: [{ contact_id: 'a', status: 'confirmed' }, { contact_id: 'x', status: 'confirmed' }] });
+  assert.deepEqual([full.status, full.review], ['applied', true]);
+  assert.equal(decideResponse({ ...base, answer: 'yes', contact: contacts[3], participants: [] }).review, true);
+  assert.deepEqual(decideResponse({ ...base, auto: false, answer: 'yes', contact: contacts[2], participants: [] }).status, 'applied');
+  const back = decideResponse({ ...base, answer: 'no', contact: contacts[0], current: 'confirmed', participants: [] });
+  assert.deepEqual([back.status, back.review], ['declined', true]);
+  assert.equal(decideResponse({ ...base, answer: 'yes', contact: contacts[0], current: 'confirmed', participants: [] }).changed, false);
+});
+
+test('mail buttons: {{응답버튼}} 자리에 받는 분 링크, 없으면 맨 끝, 미리보기는 모양만', async () => {
+  const { mailHtml, mailText } = await import('../modules/outreach.js');
+  const body = '안녕하세요\n{{응답버튼}}\n감사합니다';
+  const html = mailHtml(body, [], 'https://x.test/r/abc');
+  assert.match(html, /href="https:\/\/x\.test\/r\/abc\?a=yes"/); assert.ok(html.indexOf('참석 가능') < html.indexOf('감사합니다'));
+  assert.match(mailHtml('본문만', [], 'https://x.test/r/abc'), /r\/abc\?a=no/);
+  assert.match(mailHtml(body), /href="#"/);
+  assert.doesNotMatch(mailHtml(body, [], null), /참석 가능|응답버튼/);
+  assert.match(mailText(body, 'https://x.test/r/abc'), /참석 가능: https:\/\/x\.test\/r\/abc\?a=yes/);
+  assert.doesNotMatch(mailText(body), /응답버튼/);
+});
+
+test('autoSendPlan: 켠 모집 단계만, 보낼 날 알림 시각 이후, 빈칸이면 막음', async () => {
+  const { autoSendPlan, campaignPayload } = await import('../modules/outreach.js');
+  assert.deepEqual(campaignPayload({ settings: { auto_steps: ['acvc_r1', 'acvc_c1', 'x'], auto_confirm: true } }).settings, { auto_steps: ['acvc_r1'], auto_confirm: 'on' });
+  const ev = { id: 'e1', kind: 'presentation', round_number: 10, starts_at: '2026-11-26T04:30:00Z' }; // 1차 모집 11/05
+  const contacts = [{ id: 'a', org: '가', name: 'A', email: 'a@x.kr', recent_participant: true, last_year: 2026 }];
+  const ctx = on => ({ event: ev, campaign: { id: 'c1', settings: { quota: 10, sender: '홍길동', reply_by: '2026-11-12', auto_steps: on }, templates: {}, done: {} }, contacts, participants: [], messages: [], companies: [] });
+  const at = iso => new Date(iso);
+  assert.equal(autoSendPlan([ctx([])], { now: at('2026-11-05T02:00:00Z') }).length, 0);
+  assert.equal(autoSendPlan([ctx(['acvc_r1'])], { now: at('2026-11-05T00:59:00Z') }).length, 0); // 09:59
+  const plan = autoSendPlan([ctx(['acvc_r1'])], { now: at('2026-11-05T01:00:00Z') });
+  assert.equal(plan.length, 1); assert.deepEqual(plan[0].recipients.map(r => r.id), ['a']); assert.deepEqual(plan[0].problems, []);
+  const noSender = ctx(['acvc_r1']); delete noSender.campaign.settings.sender;
+  assert.match(autoSendPlan([noSender], { now: at('2026-11-05T01:00:00Z') })[0].problems[0], /보내는사람/);
+  const sent = { ...ctx(['acvc_r1']), messages: [{ step: 'acvc_r1', contact_id: 'a', status: 'sent' }] };
+  assert.equal(autoSendPlan([sent], { now: at('2026-11-05T01:00:00Z') }).length, 0);
+});

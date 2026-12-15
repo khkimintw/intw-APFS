@@ -26,12 +26,14 @@ export const STEPS = [
 ];
 export const stepById = id => STEPS.find(step => step.id === id) || null;
 const RECRUIT = STEPS.filter(step => step.kind === 'recruit').map(step => step.id);
+// 자동 발송을 켤 수 있는 단계: AC/VC 1·2·3·4차 모집(확정 메일은 사람이 확인하고 보낸다).
+export const AUTO_STEPS = RECRUIT;
 const INVESTOR_CONFIRM = ['acvc_c1', 'acvc_c2'];
 const COMPANY_CONFIRM = ['co_c1', 'co_each'];
 
 export const PARTICIPANT_STATUS = { applied: '참여 회신', confirmed: '확정', declined: '불참' };
 
-export const TOKENS = ['받는분', '기관', '경영체명', '회차', '사업연도', '행사명', '공식행사명', '일시', '날짜', '행사일', '월일', '월일점', '시간', '장소', '행사장', '행사장주소', '회신기한', '내용', '분야', '수당', '수당금액', '선정인원', '보내는사람', '보내는사람이름', '서명', '이미지'];
+export const TOKENS = ['받는분', '기관', '경영체명', '회차', '사업연도', '행사명', '공식행사명', '일시', '날짜', '행사일', '월일', '월일점', '시간', '장소', '행사장', '행사장주소', '회신기한', '내용', '분야', '수당', '수당금액', '선정인원', '보내는사람', '보내는사람이름', '서명', '이미지', '응답버튼'];
 
 export const DEFAULT_SIGNATURE = '(주)인트윈 {{보내는사람}}\nwww.intw.co.kr\n서울시 영등포구 당산로41길 11 E동 1002호 | T. 02-6954-5988';
 
@@ -45,6 +47,8 @@ export const DEFAULT_TEMPLATES = {
 농업정책보험금융원 주관으로 {{일시}} <{{행사명}} 개최> 예정에 있습니다.
 
 심사로 가능하신 분들은 {{회신기한}}까지 회신 부탁드리며, 참여 확정된 {{선정인원}}인에게는 확정 메일을 따로 보내드릴 예정이오니 참고 부탁드립니다.
+
+{{응답버튼}}
 
 * 참여 운용사의 중복을 피하기 위해, 특별한 이슈가 없을 경우 각 운용사별 1인만 선정되는 점 양해 부탁드립니다.
 
@@ -219,6 +223,8 @@ export function templateVars({ event, settings, recipient, senderName }) {
     경영체명: recipient?.kind === 'company' ? recipient.name || '' : '',
   };
   vars.서명 = fillTokens(s.signature ?? DEFAULT_SIGNATURE, vars);
+  // 응답 버튼은 보낼 때 서버가 받는 분마다 다른 링크로 바꾼다(미리보기에서는 모양만).
+  vars.응답버튼 = '{{응답버튼}}';
   return vars;
 }
 
@@ -229,7 +235,7 @@ export function fillTokens(text, vars) {
 export function missingTokens(text, vars) {
   const out = new Set();
   for (const [, key] of String(text || '').matchAll(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g)) {
-    if (key === '이미지') continue;
+    if (key === '이미지' || key === '응답버튼') continue;
     if (!(key in vars) || !String(vars[key] ?? '').trim()) out.add(key);
   }
   return [...out];
@@ -241,21 +247,35 @@ export function renderMail(template, vars) {
 
 const esc = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const IMAGE_LINE = /^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m;
+const RESPONSE_LINE = /^[ \t]*\{\{\s*응답버튼\s*\}\}[ \t]*$/;
+export const RESPONSE_TOKEN = /\{\{\s*응답버튼\s*\}\}/g;
+// 메일 속 응답 버튼(받는 분마다 다른 링크). 링크가 없으면(미리보기) 모양만 보인다.
+export function responseButtons(url) {
+  const href = answer => (url ? esc(url + '?a=' + answer) : '#');
+  const button = (answer, label, bg) => `<a href="${href(answer)}" style="display:inline-block;padding:11px 22px;margin:0 8px 8px 0;border-radius:8px;background:${bg};color:#fff;text-decoration:none;font-weight:700">${label}</a>`;
+  return `<div style="margin:16px 0;padding:14px 16px;border:1px solid #d7e3dd;border-radius:10px;background:#f6faf8"><div style="margin-bottom:10px;font-weight:700">아래 버튼으로 바로 응답해 주세요</div>${button('yes', '참석 가능', '#0a7a5a')}${button('no', '참석 어려움', '#7a8580')}<div style="font-size:12px;color:#667">버튼을 누르면 응답 확인 화면이 열려요. 메일로 회신하셔도 됩니다.</div></div>`;
+}
 
 // 메일 본문(텍스트) → HTML. {{이미지}} 줄에 본문 이미지(cid)를 넣는다. 자리가 없으면 맨 끝에 넣는다.
-export function mailHtml(body, inlineIds = []) {
+export function mailHtml(body, inlineIds = [], responseUrl = undefined) {
   const images = inlineIds.map(id => `<img src="cid:${esc(id)}" alt="" style="display:block;max-width:600px;width:100%;height:auto;margin:12px 0">`).join('');
   const lines = String(body || '').split('\n');
-  let placed = false;
+  let placed = false, buttons = false;
   const html = lines.map(line => {
+    if (RESPONSE_LINE.test(line)) { if (responseUrl === null) return ''; buttons = true; return responseButtons(responseUrl); }
     if (IMAGE_LINE.test(line)) { const out = placed ? '' : images; placed = true; return out; }
     const safe = esc(line);
     return /^\s*\[[^\]]+\]\s*$/.test(line) ? `<b>${safe}</b><br>` : `${safe}<br>`;
   }).join('\n');
-  return `<div style="font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;line-height:1.7;color:#222">${html}${placed ? '' : images}</div>`;
+  // 응답 링크가 있는데 문안에 {{응답버튼}} 자리가 없으면 맨 끝에 넣는다.
+  const tail = responseUrl && !buttons ? responseButtons(responseUrl) : '';
+  return `<div style="font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;line-height:1.7;color:#222">${html}${placed ? '' : images}${tail}</div>`;
 }
-export function mailText(body) {
-  return String(body || '').split('\n').filter(line => !IMAGE_LINE.test(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+export function mailText(body, responseUrl = null) {
+  const links = responseUrl ? `[바로 응답하기]\n참석 가능: ${responseUrl}?a=yes\n참석 어려움: ${responseUrl}?a=no` : '';
+  let used = false;
+  const text = String(body || '').split('\n').filter(line => !IMAGE_LINE.test(line)).map(line => (RESPONSE_LINE.test(line) ? ((used = true), links) : line)).join('\n');
+  return ((used || !links ? text : text + '\n\n' + links)).replace(/\n{3,}/g, '\n\n').trim();
 }
 
 const emailOk = value => /^[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[^\s@<>(),;:]+$/.test(String(value || '').trim());
@@ -427,6 +447,8 @@ export function campaignPayload(body) {
     if ('signature' in body.settings) s.signature = String(body.settings.signature ?? '').slice(0, 1000);
     if ('reply_by' in body.settings) s.reply_by = /^\d{4}-\d{2}-\d{2}$/.test(body.settings.reply_by) ? body.settings.reply_by : '';
     if ('quota' in body.settings) s.quota = Math.max(1, Math.min(100, Number(body.settings.quota) || 10));
+    if ('auto_steps' in body.settings) s.auto_steps = (Array.isArray(body.settings.auto_steps) ? body.settings.auto_steps : []).filter(id => AUTO_STEPS.includes(id));
+    if ('auto_confirm' in body.settings) s.auto_confirm = body.settings.auto_confirm === 'on' || body.settings.auto_confirm === true ? 'on' : 'off';
     out.settings = s;
   }
   if (body.templates && typeof body.templates === 'object') {
@@ -527,4 +549,53 @@ export function outreachAlarms(items, { now = new Date(), time = SITE_DEFAULTS.n
     if (recruit.full && confirm) out.push({ eventId: ctx.event.id, step: confirm.step.id, kind: 'outreach_full', key: `outreach:${ctx.event.id}:full:${recruit.confirmed}`, title: `${round} AC/VC 확정 ${recruit.confirmed}명, 정원이 찼어요`, body: `확정 메일을 보내 주세요 (${confirm.pending}명).` });
   }
   return out;
+}
+
+// ───── 모집 메일 자동 발송 ─────
+// 자동 발송을 켠 모집 단계가 보낼 날(지났어도 행사 전이면)이고, 알림 시각이 지났으면 그때의 추천 대상에게 보낸다.
+// 문안에 빈칸이 있거나(예: 보내는 사람) 받는 사람이 없으면 보내지 않고 problems로 알려 준다.
+export function autoSendPlan(items, { now = new Date(), time = SITE_DEFAULTS.notify_time } = {}) {
+  const today = koreaDate(now), hm = koreaTime(now), at = validTime(time) ? time : SITE_DEFAULTS.notify_time;
+  const out = [];
+  for (const ctx of items || []) {
+    const steps = ctx.campaign?.settings?.auto_steps || [];
+    if (!steps.length) continue;
+    const settings = campaignSettings(ctx.campaign, ctx.event);
+    for (const id of steps) {
+      const step = stepById(id);
+      if (!step || !AUTO_STEPS.includes(id)) continue;
+      const state = stepState(step, ctx, today);
+      if (!['today', 'overdue'].includes(state.status)) continue;
+      if (state.status === 'today' && hm < at) continue;
+      const recipients = recipientsFor(step, ctx).filter(item => item.selected);
+      const template = stepTemplate(ctx.campaign, step);
+      const sample = recipients[0] || { greeting: '담당자님', name: '', org: '' };
+      const missing = missingTokens(template.subject + '\n' + template.body, templateVars({ event: ctx.event, settings, recipient: sample, senderName: '' }));
+      out.push({ ctx, step, state, settings, template, recipients, problems: missing.length ? [`빈칸: ${missing.map(key => '{{' + key + '}}').join(' ')}`] : [] });
+    }
+  }
+  return out;
+}
+
+// ───── 응답 버튼 → 회신 상태(가상 화면용. 실제는 DB 함수 outreach_respond가 같은 규칙으로 처리) ─────
+// 자동 확정이 켜져 있으면: 운용사당 1명·정원까지 먼저 누른 분을 확정. 애매하면(같은 운용사, 정원 참, 운용사 없음, 불참→가능) 확인 필요.
+export function decideResponse({ answer, contact, current = '', contacts = [], participants = [], quota = 10, auto = false }) {
+  if (answer === 'no') {
+    if (current === 'declined') return { status: 'declined', changed: false };
+    return current === 'confirmed' ? { status: 'declined', changed: true, review: true, reason: '확정됐던 분이 참석 어려움으로 바꿨어요', source: 'button' } : { status: 'declined', changed: true, review: false, reason: null, source: 'button' };
+  }
+  if (current === 'confirmed' || current === 'applied') return { status: current, changed: false };
+  const byId = new Map(contacts.map(item => [item.id, item]));
+  const org = normOrg(contact?.org);
+  const others = participants.filter(item => item.contact_id !== contact?.id && ['confirmed', 'applied'].includes(item.status));
+  const taken = org && others.map(item => ({ item, other: byId.get(item.contact_id) })).filter(({ other }) => other && normOrg(other.org) === org).sort((a, b) => Number(b.item.status === 'confirmed') - Number(a.item.status === 'confirmed'))[0];
+  const confirmed = participants.filter(item => item.status === 'confirmed').length;
+  const limit = Math.max(1, Number(quota) || 10);
+  const wait = reason => ({ status: 'applied', changed: true, review: true, reason, source: 'button' });
+  if (!auto) return { status: 'applied', changed: true, review: false, reason: null, source: 'button' };
+  if (!org) return wait('운용사 정보가 없어 자동 확정하지 않았어요');
+  if (taken) return wait(`같은 운용사에서 ${taken.other.name}님이 먼저 응답했어요`);
+  if (confirmed >= limit) return wait(`정원(${limit}명)이 이미 찼어요`);
+  if (current === 'declined') return wait('불참이라고 했다가 참석 가능으로 바꿨어요');
+  return { status: 'confirmed', changed: true, review: false, reason: null, source: 'auto' };
 }
