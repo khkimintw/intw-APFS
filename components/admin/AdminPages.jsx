@@ -175,21 +175,38 @@ export function DeliveryPage() {
   </AdminShell>;
 }
 
-// 모든 안내 메일(경영체·AC/VC·컨설턴트)의 회신 주소. 바꾸면 다음 메일부터 바로 적용된다.
+// 사이트 전체 설정: 회신 주소, 안내 메일 알림 시각(기본 오전 10시)·전날 알림. '기본값으로 되돌리기'로 한 번에 초기화.
 function ReplyToCard({ session }) {
-  const setting = useLoad(() => apiRequest(session, '/settings/mail'), [session]);
-  const [value, setValue] = useState(null), [busy, setBusy] = useState(false), [note, setNote] = useState(null);
-  const current = setting.data?.reply_to || '';
-  const shown = value ?? current;
+  const setting = useLoad(() => apiRequest(session, '/settings/site'), [session]);
+  const [form, setForm] = useState(null), [busy, setBusy] = useState(false), [note, setNote] = useState(null);
+  const current = setting.data || null, defaults = current?.defaults || { reply_to: 'sasurae@intw.co.kr', notify_time: '10:00', notify_day_before: 'on' };
+  const shown = { reply_to: '', notify_time: '10:00', notify_day_before: 'on', ...(current || {}), ...(form || {}) };
+  const changed = !!current && ['reply_to', 'notify_time', 'notify_day_before'].some(key => shown[key] !== current[key]);
+  const isDefault = !!current && ['reply_to', 'notify_time', 'notify_day_before'].every(key => current[key] === defaults[key]);
+  const set = (key, value) => setForm(prev => ({ ...(prev || {}), [key]: value }));
   async function save(event) {
     event.preventDefault(); setBusy(true); setNote(null);
-    try { const out = await apiRequest(session, '/settings/mail', { method: 'PUT', body: { reply_to: shown } }); setValue(null); await setting.reload(); setNote({ tone: 'ok', text: `이제 모든 안내 메일의 회신이 ${out.reply_to}(으)로 와요.` }); }
+    try { await apiRequest(session, '/settings/site', { method: 'PUT', body: { reply_to: shown.reply_to, notify_time: shown.notify_time, notify_day_before: shown.notify_day_before } }); setForm(null); await setting.reload(); setNote({ tone: 'ok', text: `저장했어요. 회신은 ${shown.reply_to}, 알림은 보낼 날${shown.notify_day_before === 'on' ? ' 전날·당일' : ' 당일'} ${shown.notify_time}에 떠요.` }); }
+    catch (problem) { setNote({ tone: 'error', text: problem.message }); } finally { setBusy(false); }
+  }
+  async function reset() {
+    if (!window.confirm(`전체 설정을 기본값으로 되돌릴까요?\n· 회신 받을 이메일: ${defaults.reply_to}\n· 안내 메일 알림: 보낼 날 전날·당일 ${defaults.notify_time}`)) return;
+    setBusy(true); setNote(null);
+    try { await apiRequest(session, '/settings/site/reset', { method: 'POST', body: {} }); setForm(null); await setting.reload(); setNote({ tone: 'ok', text: '전체 설정을 기본값으로 되돌렸어요.' }); }
     catch (problem) { setNote({ tone: 'error', text: problem.message }); } finally { setBusy(false); }
   }
   return <form className="tile reply-to-card" onSubmit={save}>
-    <div className="tile-head"><div><h2>회신 받을 이메일</h2><p className="sub">경영체 안내·AC/VC 모집·확정·컨설턴트 안내 메일에 받는 분이 '답장'을 누르면 이 주소로 와요. 바꾸면 다음 메일부터 바로 적용돼요.{setting.data?.updated_at ? ` (마지막 변경 ${formatDateTime(setting.data.updated_at)})` : ''}</p></div></div>
-    <div className="reply-to-row"><input type="email" required value={shown} onChange={event => setValue(event.target.value)} aria-label="회신 받을 이메일" placeholder="sasurae@intw.co.kr" />
-      <button className="primary" disabled={busy || !shown || shown === current}>{busy ? '저장 중…' : '저장'}</button></div>
+    <div className="tile-head"><div><h2>메일·알림 설정</h2><p className="sub">사이트 전체에 적용돼요. 바꾸면 다음 메일·알림부터 바로 반영돼요.</p></div>
+      <button type="button" className="ghost-button" disabled={busy || !current || isDefault} onClick={reset} title={isDefault ? '지금이 기본값이에요' : ''}>전체 기본값으로 되돌리기</button></div>
+    <label className="site-setting">회신 받을 이메일<small>경영체 안내·AC/VC 모집·확정·컨설턴트 안내 메일에서 '답장'을 누르면 이 주소로 와요. (기본 {defaults.reply_to})</small>
+      <input type="email" required value={shown.reply_to} onChange={event => set('reply_to', event.target.value)} placeholder={defaults.reply_to} /></label>
+    <div className="site-setting-row">
+      <label className="site-setting">안내 메일 알림 시각<small>AC/VC 1·2·3·4차 모집, 경영체 안내를 보낼 날 이 시각에 관리자·인트윈 전원에게 알림이 가요. (기본 {defaults.notify_time})</small>
+        <input type="time" required step="60" value={shown.notify_time} onChange={event => set('notify_time', event.target.value)} /></label>
+      <label className="site-setting check"><input type="checkbox" checked={shown.notify_day_before === 'on'} onChange={event => set('notify_day_before', event.target.checked ? 'on' : 'off')} />전날 같은 시각에도 미리 알림</label>
+    </div>
+    <div className="reply-to-row"><span className="fine-print">알림은 관리자 중 누구든 사이트를 열어 두면 그 시각에 만들어져 모두에게 가요. 아무도 안 열었다면 다음에 열 때 바로 떠요.</span>
+      <button className="primary" disabled={busy || !changed || !shown.reply_to}>{busy ? '저장 중…' : '저장'}</button></div>
     {setting.error && <p className="alert error">{setting.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
     <p className="fine-print">AC/VC 안내 메일은 '안내 메일 &gt; 행사 정보'에서 회차별 회신 주소를 따로 적으면 그 회차만 그 주소를 써요.</p>
   </form>;

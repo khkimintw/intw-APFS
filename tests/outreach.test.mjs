@@ -42,8 +42,8 @@ test('recruit waves expand and skip people already invited or answered', () => {
   assert.equal(a.greeting, '김가나 심사역님');
 });
 
-test('confirmation mails go to applicants once', () => {
-  const ctx = { event, contacts, companies, participants: [{ contact_id: 'a', status: 'applied' }, { contact_id: 'b', status: 'confirmed' }, { contact_id: 'c', status: 'declined' }], messages: [sent('acvc_c1', { contact_id: 'b' })] };
+test('confirmation mails go to confirmed people once (replied-only people wait for 확정)', () => {
+  const ctx = { event, contacts, companies, participants: [{ contact_id: 'a', status: 'confirmed' }, { contact_id: 'b', status: 'confirmed' }, { contact_id: 'c', status: 'applied' }], messages: [sent('acvc_c1', { contact_id: 'b' })] };
   assert.deepEqual(sel(recipientsFor(stepById('acvc_c2'), ctx)), ['a']);
 });
 
@@ -65,7 +65,7 @@ test('states and reminders: dated, event-driven, done, ended', () => {
   assert.equal(stepState(stepById('acvc_r1'), ctx, '2026-11-07').status, 'overdue');
   assert.equal(stepState(stepById('acvc_r1'), { ...ctx, campaign: { done: { acvc_r1: { at: 'x' } } } }, '2026-11-07').status, 'done');
   assert.equal(stepState(stepById('acvc_c1'), ctx, '2026-11-10').status, 'waiting');
-  const replied = { ...ctx, messages: [sent('acvc_r2', { contact_id: 'b' })], participants: [{ contact_id: 'b', status: 'applied' }] };
+  const replied = { ...ctx, messages: [sent('acvc_r2', { contact_id: 'b' })], participants: [{ contact_id: 'b', status: 'confirmed' }] };
   assert.equal(stepState(stepById('acvc_c1'), replied, '2026-11-10').status, 'action');
   const third = { ...replied, messages: [...replied.messages, sent('acvc_r3', { contact_id: 'c' })] };
   assert.equal(stepState(stepById('acvc_c1'), third, '2026-11-12').status, 'closed');
@@ -134,7 +134,7 @@ test('campaign payload keeps known fields only', () => {
 });
 
 test('steps marked done outside the system still open the next step', () => {
-  const ctx = { event, campaign: { done: { acvc_r2: { at: 'x' } } }, contacts, companies, participants: [{ contact_id: 'b', status: 'applied' }], messages: [] };
+  const ctx = { event, campaign: { done: { acvc_r2: { at: 'x' } } }, contacts, companies, participants: [{ contact_id: 'b', status: 'confirmed' }], messages: [] };
   assert.equal(stepState(stepById('acvc_c1'), ctx, '2026-11-10').status, 'action');
   const later = { ...ctx, campaign: { done: { acvc_r2: { at: 'x' }, acvc_r3: { at: 'y' } } } };
   assert.equal(stepState(stepById('acvc_c1'), later, '2026-11-12').status, 'closed');
@@ -159,4 +159,27 @@ test('parseContactSheet reads the VC 모집 명단 layout (sections, repeated he
   const lee = out.rows.find(row => row.email === 'lee@example.com');
   assert.deepEqual([lee.name, lee.title, lee.phone, lee.last_year], ['이나래', '부사장(대펀)', '010-0000-0000', 2022]);
   assert.equal(out.skipped, 1);
+});
+
+test('outreachAlarms: 전날·당일 10시, 시간 설정, 지난 날, 정원 참', async () => {
+  const { outreachAlarms, recipientsFor, stepById: byId } = await import('../modules/outreach.js');
+  const ev = { id: 'e1', kind: 'presentation', round_number: 10, starts_at: '2026-11-26T04:30:00Z' }; // 11/26, 1차 모집 D-21 = 11/05
+  const ctx = { event: ev, campaign: { settings: { quota: 2 }, done: {} }, contacts: [], participants: [], messages: [], companies: [] };
+  const at = iso => new Date(iso);
+  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-04T00:59:00Z') }).map(a => a.key), []); // 11/04 09:59 KST
+  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-04T01:00:00Z') }).map(a => a.key), ['outreach:e1:acvc_r1:2026-11-05:eve', 'outreach:e1:co_c1:2026-11-05:eve']);
+  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-04T01:00:00Z'), dayBefore: false }), []);
+  assert.equal(outreachAlarms([ctx], { now: at('2026-11-05T05:35:00Z'), time: '14:36' }).length, 0); // 14:35 < 14:36
+  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-05T05:36:00Z'), time: '14:36' }).map(a => a.key.split(':').slice(2).join(':')), ['acvc_r1:2026-11-05:day', 'co_c1:2026-11-05:day']);
+  // 정원 2명이 확정되면: 남은 모집 알림은 멈추고 확정 메일 알림
+  const full = { ...ctx, contacts: [{ id: 'a', org: '가', email: 'a@x.kr', name: 'A' }, { id: 'b', org: '나', email: 'b@x.kr', name: 'B' }, { id: 'c', org: '가', email: 'c@x.kr', name: 'C', last_year: 2026 }],
+    participants: [{ contact_id: 'a', status: 'confirmed' }, { contact_id: 'b', status: 'confirmed' }] };
+  const alarms = outreachAlarms([full], { now: at('2026-11-08T01:00:00Z') });
+  assert.ok(alarms.some(a => a.kind === 'outreach_full'));
+  assert.ok(!alarms.some(a => a.step === 'acvc_r2'));
+  // 같은 운용사가 확정된 C는 모집 추천에서 빠진다
+  const partial = { ...full, participants: [{ contact_id: 'a', status: 'confirmed' }] };
+  const r2 = recipientsFor(byId('acvc_r2'), partial).find(item => item.id === 'c');
+  assert.equal(r2.selected, false);
+  assert.ok(r2.badges.includes('같은 운용사 선정됨'));
 });

@@ -5,6 +5,7 @@ import Icon from './Icons';
 import { formatDateTime } from '../modules/format';
 
 const POLL_MS = 60000;
+export const NOTIFY_CHANGED = 'apfs-notifications-changed';
 
 export default function NotificationBell({ session, disabled = false, refreshKey = 0 }) {
   const [open, setOpen] = useState(false);
@@ -15,7 +16,7 @@ export default function NotificationBell({ session, disabled = false, refreshKey
   const rootRef = useRef(null);
 
   const load = useCallback(async () => {
-    if (disabled || !session?.access_token) { setItems([]); setUnread(0); return; }
+    if (disabled || !(session?.access_token || session?.pseudoMode)) { setItems([]); setUnread(0); return; }
     setLoading(true);
     try {
       const data = await apiRequest(session, '/notifications');
@@ -28,7 +29,10 @@ export default function NotificationBell({ session, disabled = false, refreshKey
   useEffect(() => {
     if (disabled) return undefined;
     const timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, POLL_MS);
-    return () => clearInterval(timer);
+    // 안내 메일 알림이 새로 만들어지면(OutreachAlert가 1분마다 확인) 바로 다시 읽는다.
+    const refresh = () => load();
+    window.addEventListener(NOTIFY_CHANGED, refresh);
+    return () => { clearInterval(timer); window.removeEventListener(NOTIFY_CHANGED, refresh); };
   }, [load, disabled]);
   useEffect(() => {
     if (!open) return undefined;
@@ -53,7 +57,7 @@ export default function NotificationBell({ session, disabled = false, refreshKey
       {error && <p className="bell-error" role="alert">{error}</p>}
       {loading && !items.length ? <p className="bell-empty" role="status">알림을 불러오는 중…</p>
         : items.length ? <ul className="bell-list">{items.map(item => <li key={item.id} className={item.read_at ? '' : 'unread'}>
-          <button type="button" onClick={() => { if (!item.read_at) markRead({ ids: [item.id] }); if (String(item.kind).startsWith('weekly_upload')) { setOpen(false); window.location.assign('/?s=import'); } }}>
+          <button type="button" onClick={() => { if (!item.read_at) markRead({ ids: [item.id] }); if (String(item.kind).startsWith('weekly_upload')) { setOpen(false); window.location.assign('/?s=import'); } else if (String(item.kind).startsWith('outreach')) { setOpen(false); window.location.assign('/?s=outreach' + (item.event_id ? '&e=' + encodeURIComponent(item.event_id) : '') + (item.step ? '&st=' + encodeURIComponent(item.step) : '')); } }}>
             <b>{item.title}</b><span>{item.body}</span><time>{formatDateTime(item.created_at)}</time>
           </button></li>)}</ul>
         : !error && <p className="bell-empty">새 알림이 없습니다.</p>}

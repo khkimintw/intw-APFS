@@ -9,10 +9,11 @@ import {
   eventDate, upcomingPresentations, parseContacts, parseContactSheet, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
 } from '../modules/outreach';
 import { uploadOutreachFile } from '../modules/outreachFiles';
+import RecruitTab from './outreach/RecruitTab';
 
 const STATUS = {
   upcoming: ['예정', ''], today: ['오늘 보낼 날', 'amber'], overdue: ['지남 · 안 보냄', 'red'], done: ['보냄', 'green'], waiting: ['앞 단계 전', ''],
-  action: ['보낼 사람 있음', 'amber'], clear: ['지금은 없음', ''], closed: ['2차로 넘어감', ''], ended: ['행사 끝', ''],
+  action: ['보낼 사람 있음', 'amber'], clear: ['지금은 없음', ''], closed: ['2차로 넘어감', ''], ended: ['행사 끝', ''], full: ['정원 참 · 안 보내도 됨', ''],
 };
 const AUDIENCE = { investor: 'AC/VC', company: '경영체' };
 const size = bytes => (bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(bytes / 1024)) + 'KB');
@@ -74,10 +75,11 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
     {error && <div className="alert error" role="alert">{error}<button type="button" onClick={() => setError('')}>닫기</button></div>}
     {ctx && due.length > 0 && <div className="ob-due" role="status"><b>지금 할 일 {due.length}건</b>{due.map(state => <button type="button" key={state.step.id} onClick={() => { setTab('steps'); setOpenStep(state.step.id); }}>{state.step.label} · {STATUS[state.status][0]}{state.status === 'action' ? ` ${state.pending}명` : ''}</button>)}</div>}
     <div className="tabs" role="tablist" aria-label="안내 메일">
-      {[['steps', '발송 일정'], ['contacts', 'AC/VC 명단·회신'], ['companies', '경영체'], ['history', '보낸 메일'], ['settings', '행사 정보·서명']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+      {[['steps', '발송 일정'], ['recruit', '모집 현황'], ['contacts', 'AC/VC 명단·회신'], ['companies', '경영체'], ['history', '보낸 메일'], ['settings', '행사 정보·서명']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </div>
     {!ctx ? <section className="surface empty-state" role="status">{loading || !events ? '불러오는 중…' : '회차를 골라 주세요.'}</section>
       : tab === 'steps' ? <StepList ctx={ctx} states={states} onOpen={setOpenStep} onMark={(id, on) => saveCampaign(on ? { done: { [id]: { at: new Date().toISOString(), note: '직접 완료 표시' } } } : { undone: [id] }, on ? '완료로 표시했어요.' : '완료 표시를 지웠어요.')} />
+      : tab === 'recruit' ? <RecruitTab session={session} ctx={ctx} settings={settings} states={states} eventId={eventId} onChanged={() => load(true)} onError={setError} onOpenStep={setOpenStep} />
       : tab === 'contacts' ? <ContactsTab session={session} ctx={ctx} settings={settings} eventId={eventId} onChanged={() => load(true)} onError={setError} onToast={onToast} />
       : tab === 'companies' ? <CompaniesTab ctx={ctx} />
       : tab === 'history' ? <HistoryTab ctx={ctx} session={session} eventId={eventId} />
@@ -105,7 +107,7 @@ function StepList({ ctx, states, onOpen, onMark }) {
       </li>;
     })}</ol>
   </section>)}
-  <p className="fine-print">D-21·18·15·7은 행사일({koreanDay(eventDate(ctx.event))}) 기준이에요. 확정 안내는 모집 메일을 보낸 뒤 '참여 회신'으로 표시된 분이 생기면 바로 알림이 떠요.</p></div>;
+  <p className="fine-print">D-21·18·15·7은 행사일({koreanDay(eventDate(ctx.event))}) 기준이에요. 확정 안내는 '모집 현황'에서 확정으로 표시한 분께 보내요. 확정이 정원(기본 10명)에 차면 남은 모집은 멈추고 확정 메일 알림이 바로 떠요.</p></div>;
 }
 
 function Composer({ session, ctx, step, settings, senderName, eventId, onClose, onSent, onSaveTemplate, onToast }) {
@@ -270,7 +272,7 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
   return <section className="surface">
     <div className="section-head"><div><h2>AC/VC 명단 · 이번 회차 회신</h2><p>참여 회신 {counts.applied} · 확정 {counts.confirmed}/{settings.quota || 10} · 불참 {counts.declined} · 명단 {ctx.contacts.length}명</p></div>
       <div className="ob-row"><button type="button" className="ghost-button" onClick={() => setEditing({})}>＋ 한 명 추가</button><button type="button" className="primary" onClick={() => setPaste(true)}>엑셀에서 붙여넣기</button></div></div>
-    <p className="fine-print ob-tight">회신 메일이 오면 '이번 회차 회신'을 <b>참여 회신</b>으로 바꿔 주세요. 그러면 확정 안내 알림이 뜨고, 확정 메일을 보내면 자동으로 <b>확정</b>이 돼요. '최근 참여'는 1차 모집(최근 참여 인력) 대상이에요.</p>
+    <p className="fine-print ob-tight">회신 메일이 오면 '이번 회차 회신'을 바꿔 주세요. 검토 중이면 <b>참여 회신</b>, 모시기로 하면 <b>확정</b>. 확정된 분의 운용사는 다음 차수 모집에서 빠지고, 확정된 분께 확정 메일 알림이 떠요(정원이 차면 바로). '최근 참여'는 1차 모집(최근 참여 인력) 대상이에요.</p>
     <div className="ob-row ob-filters"><input className="ob-search" placeholder="기관·이름·이메일 검색" value={query} onChange={event => setQuery(event.target.value)} />
       <div className="tabs" role="tablist" aria-label="회신 상태">{[['all', '전체'], ['applied', '참여 회신'], ['confirmed', '확정'], ['declined', '불참'], ['none', '회신 없음']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div></div>
     {ctx.contacts.length ? <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>최근 참여</th><th>참여 연도</th><th>이번 회차 회신</th><th aria-label="관리" /></tr></thead>

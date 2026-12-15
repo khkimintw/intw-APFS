@@ -7,10 +7,12 @@ import { handlePseudoConsultants, applyAssignment } from './pseudoConsultants.js
 import { simulateConsultantNotice } from './consultantNotice.js';
 import { maskCompanyContacts, dropMaskedContacts } from './contactReveal.js';
 import { handlePseudoOutreach } from './pseudoOutreach.js';
+import { SITE_DEFAULTS, validTime } from './outreach.js';
 import { weeklyUploadStatus } from './weeklyUpload.js';
 import { handlePseudoTeam, withPseudoAssignments } from './pseudoTeam.js';
 const makeSeed=makePseudoSeed;
 function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
+function pseudoSite(d){return {reply_to:d.mailReplyTo||SITE_DEFAULTS.reply_to,notify_time:validTime(d.notifyTime)?d.notifyTime:SITE_DEFAULTS.notify_time,notify_day_before:d.notifyDayBefore==='off'?'off':'on',defaults:SITE_DEFAULTS,updated_at:null};}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
 export function pseudoRequest(session,path,options={}){
  if(typeof window==='undefined')throw Error('시뮬레이션은 브라우저에서만 사용할 수 있습니다.');
@@ -53,6 +55,11 @@ export function pseudoRequest(session,path,options={}){
  else if(path==='/delivery-history'&&method==='GET')out=admin?[...d.emails].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))):[];
  else if(path==='/pseudo-ai-runs'&&method==='GET'){let changed=false;for(const run of d.aiRuns||[]){if(run.simulated&&['queued','running'].includes(run.status)&&Date.now()>=Date.parse(run.started_at)+run.simulate_ms){run.status='completed';run.finished_at=new Date(Date.parse(run.started_at)+run.simulate_ms).toISOString();changed=true;}else if(run.simulated&&run.status==='queued'&&Date.now()>=Date.parse(run.started_at)+2500){run.status='running';changed=true;}}if(changed)localStorage.setItem(KEY,JSON.stringify(d));out=(d.aiRuns||[]).filter(run=>admin||own(d.companies.find(c=>c.id===run.company_id)));}
  else if(path==='/pseudo-ai-runs'&&method==='POST'){d.aiRuns=[body,...(d.aiRuns||[]).filter(run=>run.id!==body.id)].sort((a,b)=>b.started_at.localeCompare(a.started_at));localStorage.setItem(KEY,JSON.stringify(d));out=body;}
+ else if(path==='/settings/site'&&method==='GET')out=pseudoSite(d);
+ else if(path==='/settings/site'&&method==='PUT'){if(!admin)throw Error('관리자만 바꿀 수 있습니다.');if(body?.reply_to!==undefined){const v=String(body.reply_to||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error('회신 받을 이메일 주소를 확인해 주세요.');d.mailReplyTo=v;}if(body?.notify_time!==undefined){if(!validTime(body.notify_time))throw Error('알림 시각을 00:00~23:59로 적어 주세요.');d.notifyTime=body.notify_time;}if(body?.notify_day_before!==undefined)d.notifyDayBefore=body.notify_day_before==='off'?'off':'on';localStorage.setItem(KEY,JSON.stringify(d));out=pseudoSite(d);}
+ else if(path==='/settings/site/reset'&&method==='POST'){if(!admin)throw Error('관리자만 바꿀 수 있습니다.');delete d.mailReplyTo;delete d.notifyTime;delete d.notifyDayBefore;localStorage.setItem(KEY,JSON.stringify(d));out=pseudoSite(d);}
+ else if(path==='/notifications'&&method==='GET'){const items=admin?[...(d.notifications||[])].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,30):[];out={items,unread:admin?(d.notifications||[]).filter(n=>!n.read_at).length:0};}
+ else if(path==='/notifications/read'&&method==='POST'){const at=new Date().toISOString();for(const n of d.notifications||[])if(!n.read_at&&(body?.all||(body?.ids||[]).includes(n.id)))n.read_at=at;localStorage.setItem(KEY,JSON.stringify(d));out={ok:true};}
  else if(path==='/settings/mail'&&method==='GET')out={reply_to:d.mailReplyTo||'sasurae@intw.co.kr',updated_at:null};
  else if(path==='/settings/mail'&&method==='PUT'){if(!admin)throw Error('관리자만 바꿀 수 있습니다.');const v=String(body?.reply_to||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error('회신 받을 이메일 주소를 확인해 주세요.');d.mailReplyTo=v;localStorage.setItem(KEY,JSON.stringify(d));out={reply_to:v};}
  else if(path==='/profiles'&&method==='GET')out=admin?d.profiles:[];

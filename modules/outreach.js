@@ -18,8 +18,8 @@ export const STEPS = [
   { id: 'acvc_r2', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 2차 모집', offset: -18, target: 'AC/VC 리스트 중 최근년도' },
   { id: 'acvc_r3', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 3차 모집', offset: -15, target: 'AC/VC 리스트 전체' },
   { id: 'acvc_r4', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 4차 모집', offset: -7, target: 'AC/VC 리스트 전체 (미회신)' },
-  { id: 'acvc_c1', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 1차 확정 안내', after: ['acvc_r2'], until: ['acvc_r3', 'acvc_r4'], target: '2차 모집 후 참여 회신한 분 먼저' },
-  { id: 'acvc_c2', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 2차 확정 안내', after: ['acvc_r3', 'acvc_r4'], target: '3·4차 모집 후 회신 오면 바로' },
+  { id: 'acvc_c1', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 1차 확정 안내', after: ['acvc_r2'], until: ['acvc_r3', 'acvc_r4'], target: '2차 모집까지 확정한 분 먼저' },
+  { id: 'acvc_c2', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 2차 확정 안내', after: ['acvc_r3', 'acvc_r4'], target: '3·4차 모집 뒤 확정한 분 · 정원 차면 바로' },
   { id: 'co_c1', audience: 'company', kind: 'confirm', template: 'co_confirm', label: '경영체 1차 확정 메일', offset: -21, target: '모집된 경영체' },
   { id: 'co_each', audience: 'company', kind: 'confirm', template: 'co_confirm', label: '추가 경영체 확정 메일', after: ['co_c1'], target: '이후 모집된 경영체 (개별)' },
   { id: 'co_all', audience: 'company', kind: 'notice', template: 'co_notice', label: '행사 1주 전 전체 안내', offset: -7, target: '회차 경영체 전체' },
@@ -278,24 +278,45 @@ const stepSent = (messages, ids) => (messages || []).some(message => message.sta
 const stepPassed = (ctx, ids) => stepSent(ctx.messages, ids) || ids.some(id => ctx.campaign?.done?.[id]);
 
 // 이 단계의 받는 사람 후보(전체)와 기본 선택. 담당자가 체크를 바꿀 수 있다.
-export function recipientsFor(step, { event, contacts = [], participants = [], messages = [], companies = [] }) {
+export const normOrg = value => String(value || '').replace(/\(주\)|㈜|주식회사|유한회사|\s+/g, '').toLowerCase();
+// 이번 회차 모집 상태: 확정 인원, 정원(기본 10), 확정·회신이 나온 운용사.
+export function recruitState({ contacts = [], participants = [], quota = 10 }) {
+  const byId = new Map((contacts || []).map(item => [item.id, item]));
+  const confirmedOrgs = new Set(), repliedOrgs = new Set();
+  let confirmed = 0, applied = 0;
+  for (const item of participants || []) {
+    const org = normOrg(byId.get(item.contact_id)?.org);
+    if (item.status === 'confirmed') { confirmed++; if (org) confirmedOrgs.add(org); }
+    if (item.status === 'applied') { applied++; if (org) repliedOrgs.add(org); }
+  }
+  const limit = Math.max(1, Number(quota) || 10);
+  return { confirmed, applied, quota: limit, full: confirmed >= limit, confirmedOrgs, repliedOrgs };
+}
+export function recipientsFor(step, { event, campaign, contacts = [], participants = [], messages = [], companies = [] }) {
+  const quota = campaign?.settings?.quota || 10;
   const sent = sentBy(messages);
   const status = new Map((participants || []).map(item => [item.contact_id, item.status]));
   const year = Number(eventDate(event).slice(0, 4)) || new Date().getFullYear();
   if (step.audience === 'investor') {
+    // 운용사별 1인: 이미 확정(또는 참여 회신)된 분이 있는 운용사는 다음 차수 모집에서 뺀다. 정원이 차면 모집은 멈춘다.
+    const { confirmedOrgs, repliedOrgs, full } = recruitState({ contacts, participants, quota });
     return (contacts || []).filter(contact => contact.active !== false).map(contact => {
       const key = 'contact:' + contact.id, got = sent.get(key) || new Set(), state = status.get(contact.id) || '';
       const invited = RECRUIT.some(id => got.has(id)), confirmMailed = INVESTOR_CONFIRM.some(id => got.has(id));
       let rule = false;
+      const orgKey = normOrg(contact.org);
+      const orgTaken = !state && orgKey && (confirmedOrgs.has(orgKey) || repliedOrgs.has(orgKey));
       if (step.id === 'acvc_r1') rule = !!contact.recent_participant && !invited && !state;
       else if (step.id === 'acvc_r2') rule = Number(contact.last_year) >= year - 1 && !invited && !state;
       else if (step.id === 'acvc_r3') rule = !invited && !state;
       else if (step.id === 'acvc_r4') rule = !state;
-      else if (step.kind === 'confirm') rule = (state === 'applied' || state === 'confirmed') && !confirmMailed;
+      else if (step.kind === 'confirm') rule = state === 'confirmed' && !confirmMailed;
+      if (step.kind === 'recruit' && (orgTaken || full)) rule = false;
       const email = String(contact.email || '').trim();
       const badges = [
         ...RECRUIT.filter(id => got.has(id)).map(id => stepById(id).label.replace('AC/VC ', '') + ' 받음'),
         ...(state ? [PARTICIPANT_STATUS[state]] : []),
+        ...(orgTaken ? [confirmedOrgs.has(orgKey) ? '같은 운용사 선정됨' : '같은 운용사 회신 있음'] : []),
         ...(confirmMailed ? ['확정 메일 보냄'] : []),
         ...(!emailOk(email) ? ['이메일 없음'] : []),
       ];
@@ -323,6 +344,10 @@ export function stepState(step, ctx, today = koreaDate()) {
   const pending = recipientsFor(step, ctx).filter(item => item.selected).length;
   const base = { step, sentCount, pending, marked, date: stepDate(step, event) };
   if (date && today > date) return { ...base, status: sentCount || marked ? 'done' : 'ended' };
+  const recruit = step.audience === 'investor' ? recruitState({ contacts: ctx.contacts, participants: ctx.participants, quota: campaign?.settings?.quota }) : null;
+  // 정원이 다 차면: 남은 모집은 '정원 참'으로 멈추고, 확정 메일은 보낼 사람이 있으면 바로 할 일로 띄운다.
+  if (recruit?.full && step.kind === 'recruit' && !sentCount && !marked) return { ...base, status: 'full' };
+  if (recruit?.full && step.kind === 'confirm' && pending) return { ...base, status: 'action', full: true };
   if (step.offset != null) {
     if (sentCount || marked) return { ...base, status: 'done' };
     if (!base.date) return { ...base, status: 'upcoming' };
@@ -463,4 +488,43 @@ export function parseContactSheet(table) {
     if (!prev || (item.last_year || 0) > (prev.last_year || 0)) byEmail.set(email, item);
   }
   return { rows: [...byEmail.values()], skipped };
+}
+
+// ───── 안내 메일 알림(관리자 전원) ─────
+// 사이트 전체 설정의 기본값. 관리자 > 메일·알림 설정에서 바꾸고 '기본값으로 되돌리기'로 이 값으로 돌아간다.
+export const SITE_DEFAULTS = { reply_to: 'sasurae@intw.co.kr', notify_time: '10:00', notify_day_before: 'on' };
+export const koreaTime = (value = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(value);
+export const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ''));
+// 보낼 날 전날·당일의 알림 시각(기본 오전 10시)이 지났으면 알림을 만든다. 같은 알림은 dedupe 키로 한 번만.
+//  - 전날: '내일 AC/VC 2차 모집 보내는 날이에요'
+//  - 당일: '오늘 AC/VC 2차 모집 보내는 날이에요'
+//  - 당일 알림을 놓치고(사이트를 아무도 안 열어) 날이 지났으면 '지났는데 안 보냄' 한 번
+//  - 확정 인원이 정원에 차면 '확정 메일을 보내 주세요' 한 번
+export function outreachAlarms(items, { now = new Date(), time = SITE_DEFAULTS.notify_time, dayBefore = true } = {}) {
+  const today = koreaDate(now), hm = koreaTime(now), at = validTime(time) ? time : SITE_DEFAULTS.notify_time;
+  const out = [];
+  for (const ctx of items || []) {
+    const date = eventDate(ctx.event);
+    if (!date || date < today) continue;
+    const round = ctx.event.round_number ? ctx.event.round_number + '회차' : 'IR';
+    for (const step of STEPS) {
+      if (step.offset == null) continue;
+      const state = stepState(step, ctx, today);
+      if (['done', 'full', 'ended'].includes(state.status)) continue;
+      const send = stepDate(step, ctx.event);
+      const label = `${round} ${step.label}`;
+      const base = { eventId: ctx.event.id, step: step.id, kind: 'outreach_due' };
+      const people = state.pending ? ` · 추천 ${state.pending}명` : '';
+      if (dayBefore && today === addDays(send, -1) && hm >= at)
+        out.push({ ...base, key: `outreach:${ctx.event.id}:${step.id}:${send}:eve`, title: `내일 ${label} 보내는 날이에요`, body: `${send.slice(5).replace('-', '/')} ${at}에 다시 알려드려요. 받는 사람·첨부를 미리 확인해 두세요.${people}` });
+      if (today === send && hm >= at)
+        out.push({ ...base, key: `outreach:${ctx.event.id}:${step.id}:${send}:day`, title: `오늘 ${label} 보내는 날이에요`, body: `안내 메일에서 받는 사람·첨부를 확인하고 보내 주세요.${people}` });
+      if (today > send)
+        out.push({ ...base, key: `outreach:${ctx.event.id}:${step.id}:${send}:late`, title: `${label} 보낼 날이 지났어요`, body: `${send.slice(5).replace('-', '/')}에 보낼 메일을 아직 안 보냈어요.${people}` });
+    }
+    const recruit = recruitState({ contacts: ctx.contacts, participants: ctx.participants, quota: ctx.campaign?.settings?.quota });
+    const confirm = ['acvc_c1', 'acvc_c2'].map(id => stepState(stepById(id), ctx, today)).find(state => state.status === 'action');
+    if (recruit.full && confirm) out.push({ eventId: ctx.event.id, step: confirm.step.id, kind: 'outreach_full', key: `outreach:${ctx.event.id}:full:${recruit.confirmed}`, title: `${round} AC/VC 확정 ${recruit.confirmed}명, 정원이 찼어요`, body: `확정 메일을 보내 주세요 (${confirm.pending}명).` });
+  }
+  return out;
 }

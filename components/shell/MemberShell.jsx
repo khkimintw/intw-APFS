@@ -79,7 +79,7 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
               const query = '/?s=outreach' + (eventId ? '&e=' + encodeURIComponent(eventId) : '') + (step ? '&st=' + encodeURIComponent(step) : '');
               if (onNavigate) window.dispatchEvent(new CustomEvent(OUTREACH_OPEN, { detail: { eventId, step } })); else router.push(query);
             }} />}
-            <NotificationBell session={session} disabled={!!pseudoMode} refreshKey={notifyKey} />
+            <NotificationBell session={pseudoMode ? serviceSession : session} disabled={!!pseudoMode && !admin} refreshKey={notifyKey} />
             <Link className="util-link" href="/settings/profile"><Icon name="user" size={16} /><span className="hide-narrow">내 프로필</span></Link>
             {canSeeAdminSite(profile) && <Link className="util-link strong" href={adminHref}><Icon name="shield" size={16} /><span className="hide-narrow">관리자 페이지</span><Icon name="chevron" size={13} className="hide-narrow" /></Link>}
             <button type="button" className="util-link" onClick={onSignOut}><Icon name="logout" size={16} /><span className="hide-narrow">로그아웃</span></button>

@@ -1057,3 +1057,26 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .reply-to-row{display:flex;gap:8px;align-items:center}
 .reply-to-row input{flex:1;max-width:360px}
 .ob-actor{color:var(--ctl-sub,#667);font-size:12px}
+.ob-recruit{display:grid;gap:14px}
+.ob-quota{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 14px;border:1px solid var(--line,#e3e9e7);border-radius:12px;background:#f7f9f8}
+.ob-quota.full{background:#eef8f4;border-color:#b7e1cf}
+.ob-quota-bar{flex-basis:100%;height:8px;border-radius:99px;background:#e3e9e7;overflow:hidden}
+.ob-quota-bar span{display:block;height:100%;background:var(--brand,#0a7a5a);border-radius:99px}
+.ob-quota span{color:var(--ctl-sub,#667);font-size:13px}
+.ob-quota-done{color:#0a7a5a}
+.ob-rounds{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.ob-rounds li{border:1px solid var(--line,#e3e9e7);border-radius:12px;padding:12px;display:grid;gap:6px;background:#fff}
+.ob-rounds li.is-today,.ob-rounds li.is-overdue{border-color:#f5c26b;background:#fffaf0}
+.ob-round-head{display:flex;justify-content:space-between;align-items:baseline}
+.ob-round-head small,.ob-round-target{color:var(--ctl-sub,#667);font-size:12px}
+.ob-rounds dl{display:grid;grid-template-columns:repeat(4,1fr);margin:4px 0;text-align:center}
+.ob-rounds dt{font-size:11px;color:var(--ctl-sub,#667)}.ob-rounds dd{margin:0;font-weight:700;font-size:16px}
+.ob-sent-cell{text-align:center;color:#0a7a5a;white-space:nowrap}
+.ob-table tr.ob-confirmed td{background:#f2faf6}
+.reply-to-card .tile-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.site-setting{display:grid;gap:4px;font-weight:600;margin-top:10px}
+.site-setting small{font-weight:400;color:var(--ctl-sub,#667)}
+.site-setting-row{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-end}
+.site-setting input[type=time]{max-width:140px}
+.site-setting.check{display:flex;align-items:center;gap:6px;font-weight:500}
+.reply-to-card .reply-to-row{justify-content:space-between;align-items:center;margin-top:10px}

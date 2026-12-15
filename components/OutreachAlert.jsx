@@ -4,7 +4,8 @@ import { apiRequest } from '../modules/api';
 import { koreaDate } from '../modules/operationsDashboard';
 import Icon from './Icons';
 
-const POLL_MS = 5 * 60000;
+// 1분마다: 이때 서버가 '보낼 날 전날·당일 알림 시각'이 지났는지 보고 관리자 전원에게 알림을 만든다.
+const POLL_MS = 60000;
 export const OUTREACH_OPEN = 'apfs-outreach-open';
 
 // 관리자 상단 알림: 오늘 보낼 안내 메일(AC/VC 모집·확정, 경영체 안내). 자동 발송은 없고, 눌러서 들어가 직접 보낸다.
@@ -18,6 +19,7 @@ export default function OutreachAlert({ session, onOpen }) {
       const list = await apiRequest(session, '/outreach/reminders');
       const rows = Array.isArray(list) ? list : [];
       setItems(rows);
+      window.dispatchEvent(new Event('apfs-notifications-changed'));
       const key = 'apfs-outreach-popup-' + koreaDate() + (session.pseudoMode ? '-pseudo' : '');
       if (rows.length) { try { if (!localStorage.getItem(key)) { localStorage.setItem(key, '1'); setPopup(true); } } catch { /* 저장소를 못 써도 알림 버튼은 보인다 */ } }
     } catch { setItems([]); }

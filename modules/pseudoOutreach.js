@@ -1,5 +1,5 @@
 // 가상 미리보기용 안내 메일: 실제로 보내지 않고 이 브라우저(localStorage)에만 기록한다.
-import { stepById, contactPayload, campaignPayload, cleanAttachments, outreachReminders, upcomingPresentations, eventDate, companyEmail, addDays } from './outreach.js';
+import { stepById, contactPayload, campaignPayload, cleanAttachments, outreachReminders, outreachAlarms, upcomingPresentations, eventDate, companyEmail, addDays } from './outreach.js';
 import { koreaDate, dayGap } from './operationsDashboard.js';
 
 const uid = key => 'p-' + key + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
@@ -92,7 +92,16 @@ export function handlePseudoOutreach(d, session, path, method, body) {
   if (path === '/outreach/reminders' && method === 'GET') {
     const today = koreaDate();
     const events = upcomingPresentations(d.irEvents || [], today).filter(event => dayGap(eventDate(event), today) <= 30);
-    return done(outreachReminders(events.map(event => context(d, event, false)), today));
+    const items = events.map(event => context(d, event, false));
+    // 실제 서버와 같은 규칙으로 알림을 만든다(가상 관리자 한 명에게).
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(d.notifyTime || '') ? d.notifyTime : '10:00';
+    d.notifications = d.notifications || [];
+    for (const alarm of outreachAlarms(items, { time, dayBefore: d.notifyDayBefore !== 'off' })) {
+      if (d.notifications.some(item => item.dedupe_key === alarm.key)) continue;
+      d.notifications.push({ id: 'p-nt-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind: alarm.kind, title: alarm.title, body: alarm.body, dedupe_key: alarm.key, event_id: alarm.eventId, step: alarm.step, read_at: null, created_at: new Date().toISOString() });
+      changed = true;
+    }
+    return done(outreachReminders(items, today));
   }
   const match = path.match(/^\/outreach\/([^/?]+)(?:\/(participants|send|file))?/);
   if (!match) return null;
