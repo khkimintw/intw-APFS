@@ -88,11 +88,18 @@ test('template fills every token for the example mail', () => {
   assert.match(mail.body, /일시 : 2026\. 11\. 26\.\(목\)/);
   assert.match(mail.body, /\(주\)인트윈 최가은 매니저\nwww\.intw\.co\.kr/);
   assert.match(mail.body, /\{\{이미지\}\}/);
+  assert.equal(mail.subject, '[인트윈] 농금원_11/26 (목)_2026년 정기 10차 사업설명회(IR) 심사(AC/VC) 참석 가능여부 요청의 건 (회신요청, ~11/18(수) 까지)');
   assert.deepEqual(missingTokens(stepTemplate({}, stepById('acvc_r1')).body, vars), []);
+  const confirm = renderMail(stepTemplate({}, stepById('acvc_c1')), vars);
+  assert.equal(confirm.subject, '[인트윈] 11.26 (목) 농업정책보험금융원 2026년 정기 10차 사업설명회(IR) 개최 행사 AC/VC 확정 안내의 건');
+  assert.match(confirm.body, /행사명 : 농림수산식품경영체 정기 10차 사업설명회\(IR\)\n일시 : 2026\.11\.26 \(목\)/);
+  assert.match(confirm.body, /수당 : 20만원 \(8\.8% 포함/);
+  assert.match(confirm.body, /최가은 드림\./);
+  assert.deepEqual(missingTokens(stepTemplate({}, stepById('acvc_c1')).body, vars), []);
   assert.deepEqual(missingTokens('{{없는칸}} {{보내는사람}}', { 보내는사람: '' }), ['없는칸', '보내는사람']);
   const custom = stepTemplate({ templates: { acvc_r1: { subject: '바꾼 제목', body: '', attachments: [{ path: 'x/y.png' }] } } }, stepById('acvc_r1'));
   assert.equal(custom.subject, '바꾼 제목');
-  assert.match(custom.body, /심사로 참여/);
+  assert.match(custom.body, /심사로 가능하신 분들은/);
   assert.equal(custom.attachments.length, 1);
 });
 
@@ -132,4 +139,24 @@ test('steps marked done outside the system still open the next step', () => {
   const later = { ...ctx, campaign: { done: { acvc_r2: { at: 'x' }, acvc_r3: { at: 'y' } } } };
   assert.equal(stepState(stepById('acvc_c1'), later, '2026-11-12').status, 'closed');
   assert.equal(stepState(stepById('acvc_c2'), later, '2026-11-12').status, 'action');
+});
+
+test('parseContactSheet reads the VC 모집 명단 layout (sections, repeated headers, name+title)', async () => {
+  const { parseContactSheet } = await import('../modules/outreach.js');
+  const out = parseContactSheet([
+    [], ['심사역(VC) 모집'], ['□ 2022년 신규선정 운용사'],
+    ['운용사', '조합상태', '관련인력', '전 화', '휴대폰', 'e-mail'],
+    ['가온벤처스', '운용중', '김가온 대표', '02-000-0000', '', 'kim@example.com'],
+    ['가온벤처스', '운용중', '이나래 부사장(대펀)', '02-000-0000', '010-0000-0000', 'Lee@Example.com / lee2@example.com'],
+    ['□ 2024년 신규선정 운용사'],
+    ['운용사', '조합상태', '관련인력', '전 화', '휴대폰', 'e-mail'],
+    ['나래투자', '운용중', '김가온 이사', '', '', 'kim@example.com'],
+    ['나래투자', '운용중', '박빈칸', '', '', ''],
+  ]);
+  assert.equal(out.rows.length, 2);
+  const kim = out.rows.find(row => row.email === 'kim@example.com');
+  assert.deepEqual([kim.org, kim.name, kim.title, kim.last_year], ['나래투자', '김가온', '이사', 2024]);
+  const lee = out.rows.find(row => row.email === 'lee@example.com');
+  assert.deepEqual([lee.name, lee.title, lee.phone, lee.last_year], ['이나래', '부사장(대펀)', '010-0000-0000', 2022]);
+  assert.equal(out.skipped, 1);
 });

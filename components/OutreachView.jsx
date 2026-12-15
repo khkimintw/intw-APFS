@@ -6,7 +6,7 @@ import { koreaDate } from '../modules/operationsDashboard';
 import { koreanDay } from '../modules/irCalendar';
 import {
   STEPS, stepById, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
-  eventDate, upcomingPresentations, parseContacts, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
+  eventDate, upcomingPresentations, parseContacts, parseContactSheet, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
 } from '../modules/outreach';
 import { uploadOutreachFile } from '../modules/outreachFiles';
 
@@ -292,13 +292,27 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
 }
 
 function ContactPaste({ onClose, onImport }) {
-  const [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const parsed = useMemo(() => parseContacts(text), [text]);
+  const [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [sheet, setSheet] = useState(null);
+  const parsed = useMemo(() => sheet || parseContacts(text), [text, sheet]);
+  async function readFile(file) {
+    if (!file) return;
+    setError('');
+    try {
+      const XLSX = await import('xlsx');
+      const wb = XLSX.read(await file.arrayBuffer());
+      const table = wb.SheetNames.flatMap(name => XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }));
+      const out = parseContactSheet(table);
+      if (!out.rows.length) { setError('파일에서 이메일이 있는 분을 찾지 못했어요. 머리글(운용사·관련인력·e-mail)이 있는지 확인해 주세요.'); return; }
+      setSheet({ ...out, file: file.name }); setText('');
+    } catch { setError('엑셀 파일을 읽지 못했어요. .xlsx 파일인지 확인해 주세요.'); }
+  }
   return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <div className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="ob-paste-title">
       <h2 id="ob-paste-title">AC/VC 명단 붙여넣기</h2>
       <p className="muted">엑셀에서 표를 복사해 붙여 넣으세요. 첫 줄이 머리글이면 머리글(기관·이름·직책·이메일·연락처·최근 참여·참여년도·메모)을 보고 읽고, 없으면 이 순서대로 읽어요. 이메일이 같은 분은 새로 만들지 않고 빈 칸이 아닌 값만 고쳐요.</p>
-      <textarea rows={8} value={text} onChange={event => setText(event.target.value)} autoFocus aria-label="붙여 넣을 명단" placeholder={'기관\t이름\t직책\t이메일\t연락처\t최근 참여\t참여년도\n가온벤처스\t김가온\t심사역\tkim@example.com\t\tO\t2026'} />
+      <label className="ob-upload">📄 엑셀 파일 그대로 올리기 (심사역 모집 명단 등)<input type="file" accept=".xlsx,.xls" hidden onChange={event => { readFile(event.target.files?.[0]); event.target.value = ''; }} /></label>
+      {sheet && <p role="status" className="fine-print">{sheet.file}: '□ 2024년 …' 구역을 보고 연도를 넣었어요. 이메일이 같은 분은 한 번만(가장 최근 연도). <button type="button" className="text-button" onClick={() => setSheet(null)}>파일 취소</button></p>}
+      <textarea rows={sheet ? 3 : 8} disabled={!!sheet} value={text} onChange={event => setText(event.target.value)} autoFocus aria-label="붙여 넣을 명단" placeholder={'기관\t이름\t직책\t이메일\t연락처\t최근 참여\t참여년도\n가온벤처스\t김가온\t심사역\tkim@example.com\t\tO\t2026'} />
       {text.trim() && <p role="status"><b>{parsed.rows.length}명 읽음</b>{parsed.skipped > 0 && <span className="danger"> · 이메일이 없어 건너뛴 줄 {parsed.skipped}개</span>}</p>}
       {parsed.rows.length > 0 && <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>최근 참여</th><th>연도</th></tr></thead>
         <tbody>{parsed.rows.slice(0, 6).map(row => <tr key={row.email}><td>{row.org || '—'}</td><td>{row.name}</td><td>{row.email}</td><td>{row.recent_participant ? '예' : ''}</td><td>{row.last_year || ''}</td></tr>)}</tbody></table>{parsed.rows.length > 6 && <p className="muted">외 {parsed.rows.length - 6}명</p>}</div>}
@@ -349,8 +363,8 @@ function HistoryTab({ ctx }) {
     <div className="section-head"><div><h2>보낸 메일</h2><p>이 회차에서 보낸 메일 {ctx.messages.filter(item => item.status === 'sent').length}통 · 실패 {ctx.messages.filter(item => item.status === 'failed').length}통</p></div></div>
     {ctx.messages.length ? <ul className="ob-history">{ctx.messages.map(message => <li key={message.id}><details>
       <summary><span className={'pill ' + (message.status === 'sent' ? 'green' : message.status === 'failed' ? 'red' : 'amber')}>{message.status === 'sent' ? '보냄' : message.status === 'failed' ? '실패' : '보내는 중'}</span>
-        <b>{stepById(message.step)?.label || message.step}</b><span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time></summary>
-      <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
+        <b>{stepById(message.step)?.label || message.step}</b><span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
+      <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}{message.actor_name ? ` · 보낸 사람: ${message.actor_name}` : ''} · {message.status === 'sent' ? '보낸 시각' : '시도한 시각'}: {formatDateTime(message.sent_at || message.created_at)}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
         {(message.attachments || []).length > 0 && <p className="ob-mail-files">첨부 {message.attachments.map(file => file.name + (file.inline ? '(본문)' : '')).join(', ')}</p>}
         {message.error_message && <p className="field-error">{message.error_message}</p>}</div>
     </details></li>)}</ul> : <p className="empty-state">아직 보낸 메일이 없어요.</p>}
@@ -366,12 +380,14 @@ function SettingsTab({ settings, senderName, onSave }) {
       {field('title', '행사명 {{행사명}}', { wide: true })}
       {field('time', '시간 {{시간}}', { placeholder: '13:30~17:00' })}
       <label>회신 기한 {'{{회신기한}}'}<input type="date" value={form.reply_by || ''} onChange={event => setForm({ ...form, reply_by: event.target.value })} /></label>
-      {field('place', '장소 {{장소}}', { wide: true })}
+      {field('official_title', '공식 행사명 {{공식행사명}} (확정 메일)', { wide: true })}
+      {field('place', '장소 {{장소}} (모집 메일)', { wide: true })}
+      {field('venue', '행사장 {{행사장}} (확정 메일)')}{field('address', '행사장 주소 {{행사장주소}}')}
       {field('content', '내용 {{내용}}')}{field('field', '분야 {{분야}}')}
-      {field('fee', '수당 {{수당}}')}
+      {field('fee', '수당 {{수당}} (모집 메일)')}{field('fee_amount', '수당 금액 {{수당금액}} (확정 메일)', { placeholder: '20만원' })}
       <label>선정 인원 {'{{선정인원}}'}<input type="number" min={1} max={100} value={form.quota ?? 10} onChange={event => setForm({ ...form, quota: event.target.value })} /></label>
       {field('sender', '보내는 사람 {{보내는사람}}', { placeholder: senderName ? senderName + ' 매니저' : '홍길동 매니저' })}
-      {field('reply_to', '회신 받을 주소', { type: 'email', placeholder: '비우면 로그인한 계정 이메일' })}
+      {field('reply_to', '회신 받을 주소', { type: 'email', placeholder: '비우면 사이트 공통 회신 주소 (관리자 > 발송 이력)' })}
       <label className="span-two">서명 {'{{서명}}'}<textarea rows={4} value={form.signature ?? DEFAULT_SIGNATURE} onChange={event => setForm({ ...form, signature: event.target.value })} /></label>
     </div>
     <p className="fine-print">문안은 회차마다 저장되고, 새 회차를 처음 열면 직전 회차에서 고친 문안·서명을 이어받아요(첨부는 회차마다 새로 올려요).</p>

@@ -24,7 +24,7 @@ function ensure(d) {
     d.outreachCampaigns.push(campaign);
     const date = eventDate(event);
     const at = offset => addDays(date, offset) + 'T01:00:00.000Z';
-    const log = (step, contact, offset) => d.outreachMessages.push({ id: uid('om'), campaign_id: campaign.id, step, contact_id: contact.id, company_id: null, recipient: contact.email, subject: '(예시 기록) ' + stepById(step).label, body: '예시 기록 · 실제 발송 아님', attachments: [], actor_id: 'p-admin', status: 'sent', sent_at: at(offset), created_at: at(offset), pseudo_seed: true });
+    const log = (step, contact, offset) => d.outreachMessages.push({ id: uid('om'), campaign_id: campaign.id, step, contact_id: contact.id, company_id: null, recipient: contact.email, subject: '(예시 기록) ' + stepById(step).label, body: '예시 기록 · 실제 발송 아님', attachments: [], actor_id: 'p-admin', actor_name: '가상 관리자', status: 'sent', sent_at: at(offset), created_at: at(offset), pseudo_seed: true });
     const today = koreaDate();
     if (addDays(date, -21) <= today) d.investorContacts.filter(item => item.recent_participant).forEach(item => log('acvc_r1', item, -21));
     if (addDays(date, -18) <= today) d.investorContacts.filter(item => !item.recent_participant && item.last_year >= Number(date.slice(0, 4)) - 1).forEach(item => log('acvc_r2', item, -18));
@@ -38,7 +38,7 @@ function campaignFor(d, event, create) {
   if (!campaign && create) {
     const prev = d.outreachCampaigns[d.outreachCampaigns.length - 1];
     campaign = { id: uid('camp'), ir_event_id: event.id, settings: prev ? { ...prev.settings, title: undefined, reply_by: undefined } : {}, templates: Object.fromEntries(Object.entries(prev?.templates || {}).map(([key, value]) => [key, { ...value, attachments: [] }])), done: {}, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-    for (const key of ['title', 'reply_by']) delete campaign.settings[key];
+    for (const key of ['title', 'official_title', 'reply_by']) delete campaign.settings[key];
     d.outreachCampaigns.push(campaign);
   }
   return campaign || null;
@@ -49,7 +49,7 @@ function context(d, event, create) {
   return {
     event, campaign, contacts: [...d.investorContacts].sort((a, b) => String(a.org || '').localeCompare(String(b.org || ''), 'ko')), companies,
     participants: campaign ? d.outreachParticipants.filter(item => item.campaign_id === campaign.id) : [],
-    messages: campaign ? d.outreachMessages.filter(item => item.campaign_id === campaign.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) : [],
+    messages: campaign ? d.outreachMessages.filter(item => item.campaign_id === campaign.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(item => ({ ...item, actor_name: item.actor_name || '가상 관리자' })) : [],
   };
 }
 
@@ -131,7 +131,7 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     if (/\{\{[^}]+\}\}/.test(String(body.subject) + String(body.body).replace(/\{\{\s*이미지\s*\}\}/g, ''))) fail('채워지지 않은 {{ }} 칸이 있습니다. 행사 정보를 확인해 주세요.');
     if (body.again !== true && d.outreachMessages.some(item => item.campaign_id === campaign.id && item.step === step.id && item.status === 'sent' && (contactId ? item.contact_id === contactId : item.company_id === companyId))) fail('이 단계 메일을 이미 보냈습니다. 다시 보내려면 다시 보내기를 선택해 주세요.');
     const at = new Date().toISOString();
-    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', status: 'sent', sent_at: at, created_at: at, pseudo_test: true };
+    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', actor_name: '가상 관리자', status: 'sent', sent_at: at, created_at: at, pseudo_test: true };
     d.outreachMessages.unshift(out);
     if (contactId && step.kind === 'confirm') {
       d.outreachParticipants = d.outreachParticipants.filter(item => !(item.campaign_id === campaign.id && item.contact_id === contactId));

@@ -31,23 +31,29 @@ const COMPANY_CONFIRM = ['co_c1', 'co_each'];
 
 export const PARTICIPANT_STATUS = { applied: '참여 회신', confirmed: '확정', declined: '불참' };
 
-export const TOKENS = ['받는분', '기관', '경영체명', '회차', '행사명', '일시', '날짜', '시간', '장소', '회신기한', '내용', '분야', '수당', '선정인원', '보내는사람', '서명', '이미지'];
+export const TOKENS = ['받는분', '기관', '경영체명', '회차', '사업연도', '행사명', '공식행사명', '일시', '날짜', '행사일', '월일', '월일점', '시간', '장소', '행사장', '행사장주소', '회신기한', '내용', '분야', '수당', '수당금액', '선정인원', '보내는사람', '보내는사람이름', '서명', '이미지'];
 
 export const DEFAULT_SIGNATURE = '(주)인트윈 {{보내는사람}}\nwww.intw.co.kr\n서울시 영등포구 당산로41길 11 E동 1002호 | T. 02-6954-5988';
 
 export const DEFAULT_TEMPLATES = {
+  // 인트윈이 실제로 보내던 문안(2026 정기 10차 기준)을 그대로 옮기고, 회차마다 바뀌는 곳만 {{칸}}으로 비웠다.
   acvc_recruit: {
-    subject: '[인트윈] {{행사명}} 심사 참여 요청 ({{회신기한}}까지 회신)',
-    body: `안녕하세요, {{받는분}}.
-(주)인트윈 {{보내는사람}}입니다.
+    subject: '[인트윈] 농금원_{{월일}}_{{행사명}} 심사(AC/VC) 참석 가능여부 요청의 건 (회신요청, ~{{회신기한}} 까지)',
+    body: `안녕하세요,
+(주)인트윈의 {{보내는사람}}입니다.
 
 농업정책보험금융원 주관으로 {{일시}} <{{행사명}} 개최> 예정에 있습니다.
-심사로 참여 가능하신 분들은 {{회신기한}}까지 회신 부탁드리며, 참여 확정된 {{선정인원}}인에게는 확정 메일을 따로 보내드릴 예정이오니 참고 부탁드립니다.
 
-* 참여 운용사의 중복을 피하기 위해, 특별한 미승인 사항이 없을 경우 각 운용사별 1인만 선정하는 점 양해 부탁드립니다.
-* 또한, 참여가 어려우신 경우 주변 선·후배 심사역님 참석도 가능하오니 많은 관심 부탁드립니다.
+심사로 가능하신 분들은 {{회신기한}}까지 회신 부탁드리며, 참여 확정된 {{선정인원}}인에게는 확정 메일을 따로 보내드릴 예정이오니 참고 부탁드립니다.
+
+* 참여 운용사의 중복을 피하기 위해, 특별한 이슈가 없을 경우 각 운용사별 1인만 선정되는 점 양해 부탁드립니다.
+
+* 또한, 참여가 어려우셔도 주변 선·후임 심사역님 참석도 가능하오니 많은 관심부탁드립니다.
+
+_________________________________________
 
 [{{행사명}} 개요]
+
 - 일시 : {{날짜}}
 - 시간 : {{시간}} (예정, 변경 시 사전 안내)
 - 장소 : {{장소}}
@@ -55,34 +61,48 @@ export const DEFAULT_TEMPLATES = {
 - 분야 : {{분야}}
 - 수당 : {{수당}}
 
+_________________________________________
+
 {{이미지}}
 
 참여 가능하신 분들은 회신 부탁드리며,
-그 외 궁금하신 사항은 편하게 연락주세요!
+그 외 궁금한 사항은 편하게 문의주세요!
 
 감사합니다.
 
 {{서명}}`,
   },
   acvc_confirm: {
-    subject: '[인트윈] {{행사명}} 심사 참여 확정 안내',
-    body: `안녕하세요, {{받는분}}.
-(주)인트윈 {{보내는사람}}입니다.
+    subject: '[인트윈] {{월일점}} 농업정책보험금융원 {{행사명}} 개최 행사 AC/VC 확정 안내의 건',
+    body: `안녕하세요.
+농업정책보험금융원(이하 농금원) {{사업연도}} 투자 전 지원사업 수행 운영사
+(주)인트윈의 {{보내는사람}}입니다.
 
-{{행사명}}에 심사위원으로 참여해 주셔서 감사합니다. 참여가 확정되어 안내드립니다.
-
-[행사 안내]
-- 일시 : {{날짜}} {{시간}}
-- 장소 : {{장소}}
-- 내용 : {{내용}}
-- 수당 : {{수당}}
-
-발표 기업 자료와 검토의견서 양식은 첨부 파일을 확인해 주세요.
-당일 일정이나 장소가 바뀌면 바로 안내드리겠습니다.
+농금원에서 주최하는 {{사업연도}} 투자 전 지원사업_정기 {{회차}}차 사업설명회(IR) 행사
+AC·VC 참석 확정 안내 메일 공유드리며 참석에 응해주셔서 진심으로 감사드립니다.
 
 {{이미지}}
 
+[IR 참여 투자사(AC·VC) 참석 확정 안내 메일]
+행사명 : {{공식행사명}}
+일시 : {{행사일}}
+시간 : {{시간}}
+장소 : {{행사장}}
+         {{행사장주소}}
+테마 : {{분야}}
+내용 : 사업설명회(IR) 행사 참여, 검토의견서 작성, 네트워킹 진행
+수당 : {{수당금액}} (8.8% 포함, 기타소득 공제 후 지급)
+         - 참여 수당(지불조서) 전자결재 서명으로 전달 예정
+         - 수당 지급은 익월 10일에 지급  (*변동시 사전 안내)
+
+첨부자료 : (농식품 투자정보 플랫폼) ASSIST 플랫폼 IR 검토의견서 작성 매뉴얼 (숙지 必)
+*원활한 행사 진행을 위해 IR 검토의견서 작성 숙지 부탁드립니다.
+
+PS. 추후, IR자료도 미리 받아보실 수 있도록 전달 드리겠습니다. 추가로 연락처도 남겨주시면 감사하겠습니다!
+
 감사합니다.
+
+{{보내는사람이름}} 드림.
 
 {{서명}}`,
   },
@@ -137,8 +157,12 @@ export function defaultSettings(event) {
   const round = event?.round_number;
   return {
     title: `${year ? year + '년 ' : ''}정기 ${round ? round + '차 ' : ''}사업설명회(IR)`,
+    official_title: `농림수산식품경영체 정기 ${round ? round + '차 ' : ''}사업설명회(IR)`,
     time: '13:30~17:00',
-    place: '농업정책보험금융원 1층 대회의실 (가온누리 인베지움 서울센터)',
+    place: '농업정책보험금융원 1층 대회의실 (여의공원로 101 CCMM 빌딩 1층 가온누리 인베지움)',
+    venue: '가온누리 인베지움 서울센터',
+    address: '서울시 영등포구 여의공원로 101, 1층 (가온누리 인베지움, CCMM 빌딩)',
+    fee_amount: '20만원',
     content: 'IR 행사 참여, 검토의견서 작성, 네트워킹 등',
     field: '농식품 일반',
     fee: '20만원 (8.8% 기타소득 공제 후 익월 10일 지급)',
@@ -180,6 +204,16 @@ export function templateVars({ event, settings, recipient, senderName }) {
     수당: s.fee || '',
     선정인원: s.quota ? String(s.quota) : '',
     보내는사람: sender,
+    // '최가은 매니저' → '최가은' (확정 메일 끝 '최가은 드림.')
+    보내는사람이름: sender.split(/\s+/).length > 1 ? sender.split(/\s+/).slice(0, -1).join(' ') : sender,
+    사업연도: date ? date.slice(0, 4) : '',
+    공식행사명: s.official_title || '',
+    행사일: date ? `${date.slice(0, 4)}.${date.slice(5, 7)}.${date.slice(8, 10)} (${weekday(date)})` : '',
+    월일: date ? `${monthDay(date)} (${weekday(date)})` : '',
+    월일점: date ? `${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))} (${weekday(date)})` : '',
+    행사장: s.venue || '',
+    행사장주소: s.address || '',
+    수당금액: s.fee_amount || '',
     받는분: recipient?.greeting || '',
     기관: recipient?.org || '',
     경영체명: recipient?.kind === 'company' ? recipient.name || '' : '',
@@ -364,7 +398,7 @@ export function campaignPayload(body) {
   const out = {};
   if (body.settings && typeof body.settings === 'object') {
     const s = {};
-    for (const key of ['title', 'time', 'place', 'content', 'field', 'fee', 'sender', 'reply_to']) if (key in body.settings) s[key] = String(body.settings[key] ?? '').slice(0, 300);
+    for (const key of ['title', 'official_title', 'time', 'place', 'venue', 'address', 'content', 'field', 'fee', 'fee_amount', 'sender', 'reply_to']) if (key in body.settings) s[key] = String(body.settings[key] ?? '').slice(0, 300);
     if ('signature' in body.settings) s.signature = String(body.settings.signature ?? '').slice(0, 1000);
     if ('reply_by' in body.settings) s.reply_by = /^\d{4}-\d{2}-\d{2}$/.test(body.settings.reply_by) ? body.settings.reply_by : '';
     if ('quota' in body.settings) s.quota = Math.max(1, Math.min(100, Number(body.settings.quota) || 10));
@@ -394,3 +428,39 @@ export function cleanAttachments(list) {
 }
 export const attachmentsTotal = list => (list || []).reduce((sum, item) => sum + (Number(item.size) || 0), 0);
 export const safeFileName = name => String(name || 'file').normalize('NFKC').replace(/[^a-zA-Z0-9가-힣._-]/g, '_').slice(-120) || 'file';
+
+// 엑셀 파일(시트를 2차원 배열로 읽은 것)에서 명단 읽기. 인트윈이 쓰던 '심사역(VC) 모집 명단' 모양을 그대로 받는다:
+//  '□ 2022년 신규선정 운용사' 같은 구역 줄 → 그 아래 분들의 연도, 머리글(운용사·관련인력·휴대폰·e-mail)은 구역마다 다시 나와도 된다.
+//  '송진호 부사장(대펀)' → 이름 송진호 · 직책 부사장(대펀). 이메일이 같은 분은 한 번만(가장 최근 연도).
+const SHEET_HEAD = { org: /운용사|기관|회사|소속|투자사/, name: /관련\s*인력|이름|성명|담당자|심사역|인력/, title: /직책|직급|직위/, email: /메일|email|e-mail/i, mobile: /휴대|핸드폰|모바일/, phone: /연락처|전\s*화|phone|tel/i, recent: /최근\s*참여|참여\s*여부|가은/, last_year: /참여\s*연도|참여\s*년도|year/i, note: /메모|비고|note/i };
+const firstEmail = value => String(value || '').split(/[\s,;/]+/).map(item => item.replace(/^mailto:/i, '').trim()).find(emailOk) || '';
+export function parseContactSheet(table) {
+  const rows = (table || []).map(row => (row || []).map(cell => String(cell ?? '').replace(/\s+/g, ' ').trim()));
+  let cols = null, year = null, skipped = 0;
+  const byEmail = new Map();
+  for (const row of rows) {
+    if (!row.some(Boolean)) continue;
+    const filled = row.filter(Boolean);
+    const hasEmail = row.some(cell => firstEmail(cell));
+    const section = !hasEmail && filled.length <= 3 ? filled.join(' ').match(/(20\d\d)\s*년/) : null;
+    if (section) { year = Number(section[1]); continue; }
+    if (!hasEmail && row.some(cell => SHEET_HEAD.email.test(cell))) {
+      const used = new Set(); cols = {};
+      for (const key of Object.keys(SHEET_HEAD)) { const index = row.findIndex((cell, i) => !used.has(i) && SHEET_HEAD[key].test(cell)); cols[key] = index; if (index >= 0 && key !== 'title') used.add(index); }
+      continue;
+    }
+    if (!cols) continue;
+    const pick = key => (cols[key] >= 0 ? row[cols[key]] || '' : '');
+    const email = firstEmail(pick('email')).toLowerCase();
+    if (!email) { if (pick('name') || pick('org')) skipped++; continue; }
+    const person = pick('name') || email.split('@')[0];
+    const match = person.match(/^([가-힣A-Za-z]{2,10})\s*(.*)$/);
+    const name = (match ? match[1] : person).slice(0, 100), title = (pick('title') || (match ? match[2] : '')).slice(0, 100) || null;
+    const rowYear = Number(String(pick('last_year')).match(/20\d\d/)?.[0]) || year;
+    const item = { org: pick('org').slice(0, 200) || null, name, title, email: email.slice(0, 240), phone: (pick('mobile') || pick('phone')).slice(0, 40) || null,
+      recent_participant: /^(y|yes|o|○|●|v|✓|1|true|예|최근|참여)/i.test(pick('recent')), last_year: rowYear || null, note: pick('note').slice(0, 1000) || null };
+    const prev = byEmail.get(email);
+    if (!prev || (item.last_year || 0) > (prev.last_year || 0)) byEmail.set(email, item);
+  }
+  return { rows: [...byEmail.values()], skipped };
+}

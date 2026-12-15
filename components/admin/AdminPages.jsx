@@ -170,8 +170,29 @@ export function DeliveryPage() {
   const mails = useLoad(() => apiRequest(serviceSession, '/delivery-history'), [serviceSession]);
   const companies = useLoad(() => apiRequest(serviceSession, '/companies'), [serviceSession]);
   return <AdminShell title="발송 이력" subtitle="경영체에 보낸 안내 메일의 처리 결과를 확인해요.">
+    <ReplyToCard session={serviceSession} />
     <DeliveryHistory messages={mails.data || []} companies={companies.data || []} error={mails.error} onRefresh={mails.reload} onOpen={company => router.push('/?c=' + company.id + '&t=history')} />
   </AdminShell>;
+}
+
+// 모든 안내 메일(경영체·AC/VC·컨설턴트)의 회신 주소. 바꾸면 다음 메일부터 바로 적용된다.
+function ReplyToCard({ session }) {
+  const setting = useLoad(() => apiRequest(session, '/settings/mail'), [session]);
+  const [value, setValue] = useState(null), [busy, setBusy] = useState(false), [note, setNote] = useState(null);
+  const current = setting.data?.reply_to || '';
+  const shown = value ?? current;
+  async function save(event) {
+    event.preventDefault(); setBusy(true); setNote(null);
+    try { const out = await apiRequest(session, '/settings/mail', { method: 'PUT', body: { reply_to: shown } }); setValue(null); await setting.reload(); setNote({ tone: 'ok', text: `이제 모든 안내 메일의 회신이 ${out.reply_to}(으)로 와요.` }); }
+    catch (problem) { setNote({ tone: 'error', text: problem.message }); } finally { setBusy(false); }
+  }
+  return <form className="tile reply-to-card" onSubmit={save}>
+    <div className="tile-head"><div><h2>회신 받을 이메일</h2><p className="sub">경영체 안내·AC/VC 모집·확정·컨설턴트 안내 메일에 받는 분이 '답장'을 누르면 이 주소로 와요. 바꾸면 다음 메일부터 바로 적용돼요.{setting.data?.updated_at ? ` (마지막 변경 ${formatDateTime(setting.data.updated_at)})` : ''}</p></div></div>
+    <div className="reply-to-row"><input type="email" required value={shown} onChange={event => setValue(event.target.value)} aria-label="회신 받을 이메일" placeholder="sasurae@intw.co.kr" />
+      <button className="primary" disabled={busy || !shown || shown === current}>{busy ? '저장 중…' : '저장'}</button></div>
+    {setting.error && <p className="alert error">{setting.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
+    <p className="fine-print">AC/VC 안내 메일은 '안내 메일 &gt; 행사 정보'에서 회차별 회신 주소를 따로 적으면 그 회차만 그 주소를 써요.</p>
+  </form>;
 }
 
 /* ───────── 데이터 관리 ───────── */

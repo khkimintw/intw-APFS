@@ -1053,3 +1053,7 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .team-kinds{border:0;padding:0;margin:8px 0 0;display:flex;gap:14px;align-items:center}
 .team-kinds legend{font-size:13px;margin-bottom:4px}
 .consultant-company-badge{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;background:#fff1e6;color:#9a3412;border:1px solid #fed7aa;vertical-align:middle}
+.reply-to-card{margin-bottom:14px}
+.reply-to-row{display:flex;gap:8px;align-items:center}
+.reply-to-row input{flex:1;max-width:360px}
+.ob-actor{color:var(--ctl-sub,#667);font-size:12px}
