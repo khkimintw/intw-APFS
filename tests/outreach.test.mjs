@@ -248,3 +248,62 @@ test('경영체 확정 메일: 실제 문안, 회차 값 칸, 비어 있으면 �
   assert.match(html, /<a href="https:\/\/zoom\.us\/j\/1">/);
   assert.ok(html.indexOf('cid:a') > html.indexOf('식순') && html.indexOf('cid:b') < html.indexOf('5. [행사 당일'));
 });
+
+test('응답 화면: 대리 참석·차수별 명단·확정 메일은 응답 주소로', async () => {
+  const { decideResponse, parseContactBook, recipientsFor, stepById: byId, mailText, mailHtml } = await import('../modules/outreach.js');
+  const contacts = [{ id: 'a', org: '(주)가나투자', name: '가A' }, { id: 'b', org: '다라벤처스', name: '다B' }];
+  // 같은 운용사 대리 → 자동 확정, 다른 운용사 대리 → 확인 필요
+  let out = decideResponse({ answer: 'proxy', detail: { name: '홍길동', org: '다라벤처스' }, contact: contacts[1], contacts, participants: [], quota: 3, auto: true });
+  assert.equal(out.status, 'confirmed'); assert.match(out.reason, /대리 참석: 홍길동/);
+  out = decideResponse({ answer: 'proxy', detail: { name: '김대리', org: '마바투자' }, contact: contacts[1], contacts, participants: [], quota: 3, auto: true });
+  assert.equal(out.status, 'applied'); assert.equal(out.review, true); assert.match(out.reason, /다른 운용사/);
+  // 확정된 분이 대리로 바꾸면 상태는 그대로, 확인 필요
+  out = decideResponse({ answer: 'proxy', detail: { name: '홍', org: '가나투자' }, contact: contacts[0], current: 'confirmed', currentResponse: { answer: 'yes' }, contacts, participants: [], auto: true });
+  assert.equal(out.status, 'confirmed'); assert.equal(out.review, true); assert.equal(out.keep, true);
+  // 버튼 세 개
+  assert.match(mailText('본문\n{{응답버튼}}', 'https://x/r/t'), /대리 참석: https:\/\/x\/r\/t\?a=proxy/);
+  assert.match(mailHtml('{{응답버튼}}', [], 'https://x/r/t'), /a=proxy/);
+  // 시트 이름으로 차수, 여러 시트면 앞 차수
+  const head = ['운용사', '조합명', '관련인력', '휴대폰', 'e-mail'];
+  const book = parseContactBook([
+    { name: '1차 안내메일', table: [head, ['가나투자', '펀드1', '김가나 이사(대펀)', '010-1', 'k@a.kr']] },
+    { name: '3차 안내메일', table: [head, ['다라벤처스', '펀드2', '이다라 팀장', '', 'l@b.kr'], ['가나투자', '펀드1', '김가나 이사', '', 'K@a.kr'], ['무소속투자', '', '박무', '', '']] },
+  ]);
+  assert.equal(book.rows.length, 2); assert.equal(book.skipped, 1);
+  assert.deepEqual(book.rows.map(row => [row.email, row.tier, row.title]), [['k@a.kr', 1, '이사(대펀)'], ['l@b.kr', 3, '팀장']]);
+  // 차수 규칙: 1차는 tier 1만, 3차는 3차까지
+  const event = { id: 'e', kind: 'presentation', starts_at: '2026-12-23T04:30:00Z' };
+  const people = [{ id: 'p1', org: 'A', name: '일', email: 'a@a.kr', tier: 1 }, { id: 'p3', org: 'B', name: '삼', email: 'b@b.kr', tier: 3 }, { id: 'p0', org: 'C', name: '영', email: 'c@c.kr', recent_participant: true }];
+  const pick = id => recipientsFor(byId(id), { event, campaign: {}, contacts: people, participants: [], messages: [] }).filter(item => item.selected).map(item => item.id).sort();
+  assert.deepEqual(pick('acvc_r1'), ['p0', 'p1']);
+  assert.deepEqual(pick('acvc_r2'), ['p1']); // 차수 없는 분은 기존처럼 참여 연도로
+  assert.deepEqual(pick('acvc_r3'), ['p0', 'p1', 'p3']);
+  // 대리 참석 확정 → 확정 메일은 대리인 주소·이름으로
+  const confirm = recipientsFor(byId('acvc_c1'), { event, campaign: {}, contacts: people, participants: [{ contact_id: 'p1', status: 'confirmed', response: { answer: 'proxy', name: '홍길동', title: '심사역', org: 'A', email: 'hong@a.kr' } }], messages: [] }).find(item => item.id === 'p1');
+  assert.equal(confirm.email, 'hong@a.kr'); assert.equal(confirm.greeting, '홍길동 심사역님'); assert.equal(confirm.selected, true);
+});
+
+test('응답 화면 입력 확인', async () => {
+  const { readResponseForm, checkResponse } = await import('../modules/outreachResponse.js');
+  const form = entries => ({ get: key => entries[key] ?? null });
+  const info = { name: '김가나', org: '가나투자', email: 'k@a.kr', phone_tail: '1234' };
+  assert.equal(checkResponse(readResponseForm(form({ answer: 'no' })), info), '');
+  assert.match(checkResponse(readResponseForm(form({ answer: 'yes' })), info), /동의/);
+  assert.equal(checkResponse(readResponseForm(form({ answer: 'yes', consent: 'yes' })), info), '');
+  assert.match(checkResponse(readResponseForm(form({ answer: 'yes', consent: 'yes' })), { ...info, phone_tail: null }), /연락처/);
+  assert.match(checkResponse(readResponseForm(form({ answer: 'proxy', consent: 'yes', px_name: '홍', px_org: '가나', px_email: 'h@a.kr' })), info), /연락처/);
+  const proxy = readResponseForm(form({ answer: 'proxy', consent: 'yes', px_name: '홍', px_org: '가나', px_phone: '010-1111-2222', px_email: 'h@a.kr', me_name: '무시' }));
+  assert.equal(checkResponse(proxy, info), ''); assert.equal(proxy.detail.name, '홍');
+});
+
+test('명단 정리: 이름에 붙은 직급, 같은 운용사 다른 표기', async () => {
+  const { parseContactSheet, normOrg } = await import('../modules/outreach.js');
+  const out = parseContactSheet([['운용사', '관련인력', 'e-mail'], ['농협은행', '박민욱차장(대펀)', 'a@a.kr'], ['나이스', '이슬기부문장 (관리인력)', 'b@b.kr'], ['소풍', '소담', 'c@c.kr'], ['x', '최고', 'd@d.kr']]);
+  assert.deepEqual(out.rows.map(row => [row.name, row.title]), [['박민욱', '차장(대펀)'], ['이슬기', '부문장(관리인력)'], ['소담', null], ['최고', null]]);
+  assert.equal(normOrg('BNK(비엔케이)벤처투자'), normOrg('비엔케이벤처투자'));
+  assert.equal(normOrg('로이투자파트너스(구.㈜세종벤처파트너스)'), normOrg('로이투자파트너스'));
+  assert.equal(normOrg('이크럭스벤처파트너스(유) (공동업무집행조합원)'), normOrg('이크럭스벤처파트너스'));
+  assert.equal(normOrg('케이프투자증권㈜'), normOrg('케이프투자증권'));
+  assert.equal(normOrg('아이엠투자파트너스(iM, 구.하이투자파트너스)'), normOrg('아이엠투자파트너스'));
+  assert.notEqual(normOrg('비하이인베스트먼트'), normOrg('비엔케이벤처투자'));
+});

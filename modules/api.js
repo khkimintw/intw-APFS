@@ -32,6 +32,11 @@ export async function sendPseudoTestEmail(session, body) {
   return liveRequest(session, '/pseudo-emails', { method: 'POST', body });
 }
 
+// 가상 화면 안내 메일을 허용된 테스트 주소로 실제 발송(모집 메일이면 가상 응답 버튼 포함)
+export function sendPseudoOutreachEmail(session, body) {
+  return liveRequest(session, '/pseudo-outreach-email', { method: 'POST', body: { ...body, mode: 'pseudo' } });
+}
+
 export function requestPseudoAnalysis(session, body) {
   return liveRequest(session, '/pseudo-ai-analysis', { method: 'POST', body });
 }

@@ -28,7 +28,7 @@ export default function RecruitTab({ session, ctx, settings, states, eventId, on
     saveAuto({ auto_steps: on ? [...new Set([...autoSteps, step.id])] : autoSteps.filter(id => id !== step.id) }, on ? `${step.label} 자동 발송을 켰어요.` : `${step.label} 자동 발송을 껐어요.`);
   }
   async function simulate(contact, answer) {
-    try { await apiRequest(session, `/outreach/${eventId}/simulate-response`, { method: 'POST', body: { contact_id: contact.id, answer } }); onChanged(); }
+    try { await apiRequest(session, `/outreach/${eventId}/simulate-response`, { method: 'POST', body: { contact_id: contact.id, answer, detail: answer === 'no' ? {} : answer === 'proxy' ? { name: '대리인', org: contact.org || '', title: '심사역', phone: '010-0000-0000', email: 'proxy@example.com', consent: true } : { name: contact.name, org: contact.org || '', title: contact.title || '', phone: '', email: contact.email, consent: true } } }); onChanged(); }
     catch (problem) { onError(problem.message); }
   }
   const recruit = recruitState({ contacts: ctx.contacts, participants: ctx.participants, quota: settings.quota });
@@ -100,10 +100,11 @@ export default function RecruitTab({ session, ctx, settings, states, eventId, on
           <td>{contact.org || '—'}</td><td><b>{contact.name}</b>{contact.title && <small>{contact.title}</small>}</td>
           {RECRUIT_STEPS.map(step => <td key={step.id} className="ob-sent-cell">{sent[step.id] ? <span title={formatDateTime(sent[step.id])}>✓ <small>{formatDateTime(sent[step.id]).slice(5, 10)}</small></span> : ''}</td>)}
           <td className="ob-answer">{part?.responded_at ? <><span className={'pill ' + (part.source === 'auto' ? 'green' : '')}>{part.source === 'auto' ? '버튼 · 자동 확정' : part.source === 'button' ? '버튼 응답' : '직접 표시'}</span><small>{formatDateTime(part.responded_at).slice(5)}</small></> : part ? <small>직접 표시</small> : ''}
+            {part?.response && part.response.answer !== 'no' && <small className="ob-detail">{part.response.answer === 'proxy' ? <b>대리 · {part.response.name}{part.response.title ? ' ' + part.response.title : ''} ({part.response.org})</b> : '본인 참석'}{part.response.phone ? ' · ' + part.response.phone : ''}{part.response.email && part.response.email !== String(contact.email || '').toLowerCase() ? ' · ' + part.response.email : ''}{part.response.consent_at ? ' · 개인정보 동의' : ''}</small>}
             {part?.needs_review && <small className="ob-review-note">확인 필요 · {part.note || '담당자가 확인해 주세요'}</small>}</td>
           <td><select aria-label={contact.name + ' 회신 상태'} value={state} onChange={event => setStatus(contact, event.target.value)}><option value="">회신 없음</option>{Object.entries(PARTICIPANT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></td>
           <td>{mailed ? <small>{formatDateTime(mailed)}</small> : state === 'confirmed' ? <span className="pill amber">보낼 차례</span> : ''}</td>
-          {session?.pseudoMode && <td className="ob-sim"><button type="button" className="text-button" onClick={() => simulate(contact, 'yes')}>가능</button><button type="button" className="text-button" onClick={() => simulate(contact, 'no')}>어려움</button></td>}
+          {session?.pseudoMode && <td className="ob-sim"><button type="button" className="text-button" onClick={() => simulate(contact, 'yes')}>가능</button><button type="button" className="text-button" onClick={() => simulate(contact, 'proxy')}>대리</button><button type="button" className="text-button" onClick={() => simulate(contact, 'no')}>어려움</button></td>}
         </tr>; })}</tbody></table></div>
       : <p className="empty-state">{ctx.messages.some(message => stepById(message.step)?.kind === 'recruit') ? '조건에 맞는 분이 없어요.' : `아직 보낸 모집 메일이 없어요.${eventDate(ctx.event) ? ' 1차 모집부터 보내 주세요.' : ''}`}</p>}
   </section>;

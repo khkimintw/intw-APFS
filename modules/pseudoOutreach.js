@@ -147,16 +147,21 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     const contact = d.investorContacts.find(item => item.id === body.contact_id);
     if (!contact) fail('명단에서 찾지 못했습니다.');
     const participants = d.outreachParticipants.filter(item => item.campaign_id === campaign.id);
-    const current = participants.find(item => item.contact_id === contact.id)?.status || '';
-    const out = decideResponse({ answer: body.answer === 'yes' ? 'yes' : 'no', contact, current, contacts: d.investorContacts, participants, quota: campaign.settings?.quota || 10, auto: campaign.settings?.auto_confirm === 'on' });
-    if (!out.changed) return done(out);
+    const prevRow = participants.find(item => item.contact_id === contact.id);
+    const current = prevRow?.status || '';
+    const answer = ['yes', 'proxy', 'no'].includes(body.answer) ? body.answer : 'no';
+    const detail = body.detail && typeof body.detail === 'object' ? body.detail : {};
+    if (answer !== 'no' && !detail.consent) fail('개인정보 수집·이용에 동의해 주세요.');
+    const response = answer === 'no' ? { answer, at: new Date().toISOString() } : { answer, name: String(detail.name || contact.name).slice(0, 50), org: String(detail.org || contact.org || '').slice(0, 100), title: String(detail.title || '').slice(0, 50), phone: String(detail.phone || '').slice(0, 40), email: String(detail.email || contact.email).toLowerCase().slice(0, 240), consent_at: new Date().toISOString(), at: new Date().toISOString() };
+    const out = decideResponse({ answer, detail: response, currentResponse: prevRow?.response, contact, current, contacts: d.investorContacts, participants, quota: campaign.settings?.quota || 10, auto: campaign.settings?.auto_confirm === 'on' });
+    if (!out.changed) { if (prevRow && answer !== 'no') prevRow.response = response; return done(out); }
     const at = new Date().toISOString();
     d.outreachParticipants = d.outreachParticipants.filter(item => !(item.campaign_id === campaign.id && item.contact_id === contact.id));
-    d.outreachParticipants.push({ campaign_id: campaign.id, contact_id: contact.id, status: out.status, note: out.reason, updated_at: at, source: out.source, responded_at: at, needs_review: out.review });
+    d.outreachParticipants.push({ campaign_id: campaign.id, contact_id: contact.id, status: out.status, note: out.reason, updated_at: at, source: out.keep ? prevRow.source : out.source, responded_at: at, needs_review: out.review || (out.keep && prevRow.needs_review), response });
     const confirmed = d.outreachParticipants.filter(item => item.campaign_id === campaign.id && item.status === 'confirmed').length, quota = campaign.settings?.quota || 10;
     const round = event.round_number ? event.round_number + '회차' : 'IR';
     const push = (kind, title, text, key) => { d.notifications = d.notifications || []; if (!d.notifications.some(item => item.dedupe_key === key)) d.notifications.push({ id: uid('nt'), kind, title, body: text, dedupe_key: key, event_id: event.id, read_at: null, created_at: at }); };
-    push('outreach_reply', `${round} ${contact.name}${contact.org ? '(' + contact.org + ')' : ''} ${body.answer === 'no' ? '참석 어려움' : out.status === 'confirmed' ? '참석 가능 → 자동 확정' : out.review ? '참석 가능 · 확인 필요' : '참석 가능'}`, `${out.reason ? out.reason + ' · ' : ''}확정 ${confirmed}/${quota}명`, `outreach:reply:${campaign.id}:${contact.id}:${Date.now()}`);
+    push('outreach_reply', `${round} ${contact.name}${contact.org ? '(' + contact.org + ')' : ''} ${answer === 'no' ? '참석 어려움' : answer === 'proxy' ? '대리 참석' + (out.status === 'confirmed' && !out.keep ? ' → 자동 확정' : out.review ? ' · 확인 필요' : '') : out.status === 'confirmed' ? '참석 가능 → 자동 확정' : out.review ? '참석 가능 · 확인 필요' : '참석 가능'}`, `${out.reason ? out.reason + ' · ' : ''}확정 ${confirmed}/${quota}명`, `outreach:reply:${campaign.id}:${contact.id}:${Date.now()}`);
     if (out.status === 'confirmed' && confirmed >= quota) push('outreach_full', `${round} AC/VC 확정 ${confirmed}명, 정원이 찼어요`, '확정 메일을 보내 주세요.', `outreach:${event.id}:full:${confirmed}`);
     return done(out);
   }

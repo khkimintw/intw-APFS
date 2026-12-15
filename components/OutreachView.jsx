@@ -1,12 +1,12 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiRequest } from '../modules/api';
+import { apiRequest, sendPseudoOutreachEmail } from '../modules/api';
 import { formatDateTime } from '../modules/format';
 import { koreaDate } from '../modules/operationsDashboard';
 import { koreanDay } from '../modules/irCalendar';
 import {
   STEPS, stepById, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
-  eventDate, upcomingPresentations, parseContacts, parseContactSheet, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
+  eventDate, upcomingPresentations, parseContacts, parseContactBook, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
 } from '../modules/outreach';
 import { uploadOutreachFile } from '../modules/outreachFiles';
 import RecruitTab from './outreach/RecruitTab';
@@ -19,7 +19,7 @@ const AUDIENCE = { investor: 'AC/VC', company: '경영체' };
 const size = bytes => (bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(bytes / 1024)) + 'KB');
 const roundName = event => (event?.round_number ? `${event.round_number}회차` : 'IR') + ' · ' + (eventDate(event) ? koreanDay(eventDate(event)) : '');
 
-export default function OutreachView({ session, senderName = '', initialEvent = '', initialStep = '', onToast }) {
+export default function OutreachView({ session, senderName = '', initialEvent = '', initialStep = '', initialResponse = '', onToast }) {
   const [events, setEvents] = useState(null), [eventId, setEventId] = useState(initialEvent);
   const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('');
   const [tab, setTab] = useState('steps'), [openStep, setOpenStep] = useState(initialStep);
@@ -45,6 +45,19 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
     finally { setLoading(false); }
   }, [eventId, userId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setData(current => (current?.event?.id === eventId ? current : null)); load(); }, [load, eventId]);
+  // 가상 테스트 메일의 응답 화면에서 '가상 화면에 이 응답 넣어 보기'로 들어온 경우(가상 화면에서만)
+  const appliedResponse = useRef(false);
+  useEffect(() => {
+    if (!initialResponse || appliedResponse.current || !session?.pseudoMode || !eventId || !data) return;
+    appliedResponse.current = true;
+    let pr = null;
+    try { pr = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(initialResponse.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0)))); } catch { /* 잘못된 링크 */ }
+    if (typeof window !== 'undefined') { const url = new URL(window.location.href); url.searchParams.delete('pr'); window.history.replaceState(null, '', url.pathname + url.search); }
+    if (!pr?.c || !['yes', 'proxy', 'no'].includes(pr.a)) return;
+    apiRequest(session, `/outreach/${eventId}/simulate-response`, { method: 'POST', body: { contact_id: pr.c, answer: pr.a, detail: { ...(pr.d || {}), consent: pr.a !== 'no' } } })
+      .then(() => { setTab('recruit'); onToast?.('가상 테스트 메일에서 보낸 응답을 모집 현황에 넣었어요.'); load(true); })
+      .catch(problem => setError(problem.message));
+  }, [initialResponse, eventId, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctx = data && data.event?.id === eventId ? data : null;
   const settings = ctx ? { ...campaignSettings(ctx.campaign, ctx.event), site_reply_to: ctx.site_reply_to || '' } : null;
@@ -119,6 +132,7 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
   const [personal, setPersonal] = useState({});
   const [previewKey, setPreviewKey] = useState(() => candidates.find(item => item.selected)?.key || candidates[0]?.key || '');
   const [busy, setBusy] = useState(''), [problem, setProblem] = useState(''), [confirm, setConfirm] = useState(false), [progress, setProgress] = useState(null), [query, setQuery] = useState('');
+  const [testTo, setTestTo] = useState('khkim.intw@gmail.com'), [testNote, setTestNote] = useState('');
   const bodyRef = useRef(null);
   const dirty = subject !== base.subject || body !== base.body || JSON.stringify(common) !== JSON.stringify(base.attachments);
   const chosen = candidates.filter(item => picked.has(item.key));
@@ -129,7 +143,7 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
   const missing = preview ? missingTokens(subject + '\n' + body, varsFor(preview)) : [];
   const oversize = chosen.filter(item => attachmentsTotal(filesFor(item)) > MAX_ATTACH_BYTES || filesFor(item).length > MAX_ATTACH_COUNT);
   // 모집 메일: 응답 버튼 자리(받는 분마다 전용 링크). 문안에 {{응답버튼}}이 없으면 맨 아래에 들어간다.
-  const BUTTONS_MARK = '▶ [참석 가능]  [참석 어려움]  ← 받는 분 전용 응답 버튼';
+  const BUTTONS_MARK = '▶ [참석 가능]  [대리 참석]  [참석 어려움]  ← 받는 분 전용 응답 버튼';
   const withButtons = text => (step.kind !== 'recruit' ? text.replace(BUTTONS_MARK, '').trim() : text.includes(BUTTONS_MARK) ? text : text + '\n\n' + BUTTONS_MARK);
   const visible = candidates.filter(item => !query || (item.name + item.org + item.email).toLowerCase().includes(query.toLowerCase()));
 
@@ -181,6 +195,19 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
   }
 
   const previewMail = preview ? mailFor(preview) : null;
+  // 가상 화면: 미리보기 중인 분께 갈 메일을 테스트 주소로 실제로 받아 보기(모집 메일이면 응답 버튼까지)
+  async function sendTest() {
+    if (!preview || !previewMail) return;
+    setBusy('test'); setProblem(''); setTestNote('');
+    try {
+      const contact = ctx.contacts.find(item => item.id === preview.id) || {};
+      const out = await sendPseudoOutreachEmail(session, { recipient: testTo, subject: previewMail.subject, body: previewMail.body, recruit: step.kind === 'recruit' && preview.kind === 'investor',
+        contact: { id: preview.id, name: contact.name || preview.name, org: contact.org || preview.org, title: contact.title || '', email: preview.email, phone: contact.phone || '' },
+        event: { id: ctx.event.id, round_number: ctx.event.round_number, starts_at: ctx.event.starts_at }, settings });
+      setTestNote(`${out.recipient}로 보냈어요${out.buttons ? ' (응답 버튼 포함 · 눌러도 실제 기록은 안 돼요)' : ''}. 첨부·본문 그림은 테스트 메일에서 빠져요.`);
+    } catch (error) { setProblem(error.message); }
+    finally { setBusy(''); }
+  }
   return <div className="modal-backdrop ob-composer-back" role="presentation">
     <div className="ob-composer" role="dialog" aria-modal="true" aria-labelledby="ob-composer-title">
       <div className="ob-composer-head">
@@ -227,6 +254,9 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
             {filesFor(preview).filter(file => !file.inline).length > 0 && <p className="ob-mail-files">첨부 {filesFor(preview).filter(file => !file.inline).map(file => file.name).join(', ')}</p>}
           </div> : <p className="empty-state">받는 사람을 고르면 실제로 갈 메일이 보여요.</p>}
           {missing.length > 0 && <p className="field-error" role="alert">비어 있는 칸: {missing.join(', ')} — '행사 정보·서명' 탭에서 채워 주세요.</p>}
+          {session?.pseudoMode && previewMail && <div className="ob-testmail"><b>테스트 메일로 받아 보기</b><p className="fine-print">미리보기 중인 {preview.name}님께 갈 메일을 아래 테스트 주소로 실제로 보내요(허용된 주소만).</p>
+            <div className="ob-row"><input type="email" aria-label="테스트 받는 주소" value={testTo} onChange={event => setTestTo(event.target.value)} /><button type="button" className="ghost-button" disabled={!!busy || missing.length > 0} onClick={sendTest}>{busy === 'test' ? '보내는 중…' : '테스트 발송'}</button></div>
+            {testNote && <p className="fine-print" role="status">{testNote}</p>}</div>}
         </section>
       </div>
       {problem && <p className="field-error ob-problem" role="alert">{problem}</p>}
@@ -275,12 +305,13 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
   return <section className="surface">
     <div className="section-head"><div><h2>AC/VC 명단 · 이번 회차 회신</h2><p>참여 회신 {counts.applied} · 확정 {counts.confirmed}/{settings.quota || 10} · 불참 {counts.declined} · 명단 {ctx.contacts.length}명</p></div>
       <div className="ob-row"><button type="button" className="ghost-button" onClick={() => setEditing({})}>＋ 한 명 추가</button><button type="button" className="primary" onClick={() => setPaste(true)}>엑셀에서 붙여넣기</button></div></div>
-    <p className="fine-print ob-tight">회신 메일이 오면 '이번 회차 회신'을 바꿔 주세요. 검토 중이면 <b>참여 회신</b>, 모시기로 하면 <b>확정</b>. 확정된 분의 운용사는 다음 차수 모집에서 빠지고, 확정된 분께 확정 메일 알림이 떠요(정원이 차면 바로). '최근 참여'는 1차 모집(최근 참여 인력) 대상이에요.</p>
+    <p className="fine-print ob-tight">회신 메일이 오면 '이번 회차 회신'을 바꿔 주세요. 검토 중이면 <b>참여 회신</b>, 모시기로 하면 <b>확정</b>. 확정된 분의 운용사는 다음 차수 모집에서 빠지고, 확정된 분께 확정 메일 알림이 떠요(정원이 차면 바로). '안내 차수'가 있으면 그 차수 모집부터 받아요(1차 대상은 1차부터, 3차 대상은 3차부터). 차수가 비어 있으면 '최근 참여'는 1차, 최근 1년 참여는 2차부터예요.</p>
     <div className="ob-row ob-filters"><input className="ob-search" placeholder="기관·이름·이메일 검색" value={query} onChange={event => setQuery(event.target.value)} />
       <div className="tabs" role="tablist" aria-label="회신 상태">{[['all', '전체'], ['applied', '참여 회신'], ['confirmed', '확정'], ['declined', '불참'], ['none', '회신 없음']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div></div>
-    {ctx.contacts.length ? <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>최근 참여</th><th>참여 연도</th><th>이번 회차 회신</th><th aria-label="관리" /></tr></thead>
+    {ctx.contacts.length ? <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>안내 차수</th><th>최근 참여</th><th>참여 연도</th><th>이번 회차 회신</th><th aria-label="관리" /></tr></thead>
       <tbody>{rows.map(contact => <tr key={contact.id} className={contact.active === false ? 'off' : ''}>
         <td>{contact.org || '—'}</td><td><b>{contact.name}</b>{contact.title && <small>{contact.title}</small>}</td><td>{contact.email}</td>
+        <td><select aria-label={contact.name + ' 안내 차수'} value={contact.tier || ''} onChange={event => patch(contact, { tier: event.target.value ? Number(event.target.value) : null })}><option value="">—</option>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}차</option>)}</select></td>
         <td><input type="checkbox" aria-label={contact.name + ' 최근 참여'} checked={!!contact.recent_participant} onChange={event => patch(contact, { recent_participant: event.target.checked })} /></td>
         <td>{contact.last_year || '—'}</td>
         <td><select aria-label={contact.name + ' 회신 상태'} value={status.get(contact.id) || ''} onChange={event => setStatus(contact.id, event.target.value)}><option value="">회신 없음</option>{Object.entries(PARTICIPANT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></td>
@@ -305,8 +336,7 @@ function ContactPaste({ onClose, onImport }) {
     try {
       const XLSX = await import('xlsx');
       const wb = XLSX.read(await file.arrayBuffer());
-      const table = wb.SheetNames.flatMap(name => XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }));
-      const out = parseContactSheet(table);
+      const out = parseContactBook(wb.SheetNames.map(name => ({ name, table: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }) })));
       if (!out.rows.length) { setError('파일에서 이메일이 있는 분을 찾지 못했어요. 머리글(운용사·관련인력·e-mail)이 있는지 확인해 주세요.'); return; }
       setSheet({ ...out, file: file.name }); setText('');
     } catch { setError('엑셀 파일을 읽지 못했어요. .xlsx 파일인지 확인해 주세요.'); }
@@ -316,11 +346,11 @@ function ContactPaste({ onClose, onImport }) {
       <h2 id="ob-paste-title">AC/VC 명단 붙여넣기</h2>
       <p className="muted">엑셀에서 표를 복사해 붙여 넣으세요. 첫 줄이 머리글이면 머리글(기관·이름·직책·이메일·연락처·최근 참여·참여년도·메모)을 보고 읽고, 없으면 이 순서대로 읽어요. 이메일이 같은 분은 새로 만들지 않고 빈 칸이 아닌 값만 고쳐요.</p>
       <label className="ob-upload">📄 엑셀 파일 그대로 올리기 (심사역 모집 명단 등)<input type="file" accept=".xlsx,.xls" hidden onChange={event => { readFile(event.target.files?.[0]); event.target.value = ''; }} /></label>
-      {sheet && <p role="status" className="fine-print">{sheet.file}: '□ 2024년 …' 구역을 보고 연도를 넣었어요. 이메일이 같은 분은 한 번만(가장 최근 연도). <button type="button" className="text-button" onClick={() => setSheet(null)}>파일 취소</button></p>}
+      {sheet && <p role="status" className="fine-print">{sheet.file}: {sheet.rows.some(row => row.tier) ? `시트 이름(1차·2차…)을 보고 몇 차 안내 대상인지 넣었어요(${[1, 2, 3, 4].map(n => `${n}차 ${sheet.rows.filter(row => row.tier === n).length}명`).join(' · ')}). 여러 시트에 나오는 분은 앞 차수로.` : "'□ 2024년 …' 구역을 보고 연도를 넣었어요."} 이메일이 같은 분은 한 번만{sheet.skipped ? ` · 이메일이 없어 건너뛴 분 ${sheet.skipped}명` : ''}. <button type="button" className="text-button" onClick={() => setSheet(null)}>파일 취소</button></p>}
       <textarea rows={sheet ? 3 : 8} disabled={!!sheet} value={text} onChange={event => setText(event.target.value)} autoFocus aria-label="붙여 넣을 명단" placeholder={'기관\t이름\t직책\t이메일\t연락처\t최근 참여\t참여년도\n가온벤처스\t김가온\t심사역\tkim@example.com\t\tO\t2026'} />
       {text.trim() && <p role="status"><b>{parsed.rows.length}명 읽음</b>{parsed.skipped > 0 && <span className="danger"> · 이메일이 없어 건너뛴 줄 {parsed.skipped}개</span>}</p>}
-      {parsed.rows.length > 0 && <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>최근 참여</th><th>연도</th></tr></thead>
-        <tbody>{parsed.rows.slice(0, 6).map(row => <tr key={row.email}><td>{row.org || '—'}</td><td>{row.name}</td><td>{row.email}</td><td>{row.recent_participant ? '예' : ''}</td><td>{row.last_year || ''}</td></tr>)}</tbody></table>{parsed.rows.length > 6 && <p className="muted">외 {parsed.rows.length - 6}명</p>}</div>}
+      {parsed.rows.length > 0 && <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>{parsed.rows.some(row => row.tier) ? '안내 차수' : '최근 참여'}</th><th>연도</th></tr></thead>
+        <tbody>{parsed.rows.slice(0, 6).map(row => <tr key={row.email}><td>{row.org || '—'}</td><td>{row.name}</td><td>{row.email}</td><td>{row.tier ? row.tier + '차' : row.recent_participant ? '예' : ''}</td><td>{row.last_year || ''}</td></tr>)}</tbody></table>{parsed.rows.length > 6 && <p className="muted">외 {parsed.rows.length - 6}명</p>}</div>}
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="modal-actions"><button type="button" onClick={onClose} disabled={busy}>취소</button><button type="button" className="primary" disabled={!parsed.rows.length || busy} onClick={async () => { setBusy(true); setError(''); try { await onImport(parsed.rows); onClose(); } catch (problem) { setError(problem.message); setBusy(false); } }}>{busy ? '올리는 중…' : `${parsed.rows.length}명 올리기`}</button></div>
     </div>
@@ -328,7 +358,7 @@ function ContactPaste({ onClose, onImport }) {
 }
 
 function ContactForm({ contact, onClose, onSave, onDelete }) {
-  const [form, setForm] = useState({ org: contact.org || '', name: contact.name || '', title: contact.title || '', email: contact.email || '', phone: contact.phone || '', recent_participant: !!contact.recent_participant, last_year: contact.last_year || '', note: contact.note || '', active: contact.active !== false });
+  const [form, setForm] = useState({ org: contact.org || '', name: contact.name || '', title: contact.title || '', email: contact.email || '', phone: contact.phone || '', recent_participant: !!contact.recent_participant, tier: contact.tier || '', last_year: contact.last_year || '', note: contact.note || '', active: contact.active !== false });
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sure, setSure] = useState(false);
   const field = (key, label, props = {}) => <label>{label}<input value={form[key]} onChange={event => setForm({ ...form, [key]: event.target.value })} {...props} /></label>;
   return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
@@ -337,6 +367,7 @@ function ContactForm({ contact, onClose, onSave, onDelete }) {
       <div className="form-grid">
         {field('org', '기관')}{field('name', '이름 *', { required: true, maxLength: 100 })}{field('title', '직책')}{field('email', '이메일 *', { required: true, type: 'email' })}{field('phone', '연락처')}{field('last_year', '최근 참여 연도', { inputMode: 'numeric', placeholder: '2026' })}
         <label className="span-two">메모<input value={form.note} onChange={event => setForm({ ...form, note: event.target.value })} /></label>
+        <label>안내 차수<select value={form.tier} onChange={event => setForm({ ...form, tier: event.target.value })}><option value="">— (최근 참여·연도로)</option>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}차부터</option>)}</select></label>
         <label className="ob-check"><input type="checkbox" checked={form.recent_participant} onChange={event => setForm({ ...form, recent_participant: event.target.checked })} />최근 참여 인력 (1차 모집 대상)</label>
         <label className="ob-check"><input type="checkbox" checked={!form.active} onChange={event => setForm({ ...form, active: !event.target.checked })} />보내지 않음 (명단에서 제외)</label>
       </div>

@@ -14,9 +14,9 @@ export const MAX_BODY_CHARS = 12000;
 
 // 단계: offset이 있으면 행사일 기준 날짜(D-n), after가 있으면 앞 단계를 보낸 뒤 회신이 오는 대로.
 export const STEPS = [
-  { id: 'acvc_r1', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 1차 모집', offset: -21, target: '최근 참여 인력' },
-  { id: 'acvc_r2', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 2차 모집', offset: -18, target: 'AC/VC 리스트 중 최근년도' },
-  { id: 'acvc_r3', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 3차 모집', offset: -15, target: 'AC/VC 리스트 전체' },
+  { id: 'acvc_r1', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 1차 모집', offset: -21, target: '1차 대상 (최근 참여 인력)' },
+  { id: 'acvc_r2', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 2차 모집', offset: -18, target: '2차 대상까지 (최근년도)' },
+  { id: 'acvc_r3', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 3차 모집', offset: -15, target: '3차 대상까지' },
   { id: 'acvc_r4', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 4차 모집', offset: -7, target: 'AC/VC 리스트 전체 (미회신)' },
   { id: 'acvc_c1', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 1차 확정 안내', after: ['acvc_r2'], until: ['acvc_r3', 'acvc_r4'], target: '2차 모집까지 확정한 분 먼저' },
   { id: 'acvc_c2', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 2차 확정 안내', after: ['acvc_r3', 'acvc_r4'], target: '3·4차 모집 뒤 확정한 분 · 정원 차면 바로' },
@@ -332,7 +332,7 @@ export const RESPONSE_TOKEN = /\{\{\s*응답버튼\s*\}\}/g;
 export function responseButtons(url) {
   const href = answer => (url ? esc(url + '?a=' + answer) : '#');
   const button = (answer, label, bg) => `<a href="${href(answer)}" style="display:inline-block;padding:11px 22px;margin:0 8px 8px 0;border-radius:8px;background:${bg};color:#fff;text-decoration:none;font-weight:700">${label}</a>`;
-  return `<div style="margin:16px 0;padding:14px 16px;border:1px solid #d7e3dd;border-radius:10px;background:#f6faf8"><div style="margin-bottom:10px;font-weight:700">아래 버튼으로 바로 응답해 주세요</div>${button('yes', '참석 가능', '#0a7a5a')}${button('no', '참석 어려움', '#7a8580')}<div style="font-size:12px;color:#667">버튼을 누르면 응답 확인 화면이 열려요. 메일로 회신하셔도 됩니다.</div></div>`;
+  return `<div style="margin:16px 0;padding:14px 16px;border:1px solid #d7e3dd;border-radius:10px;background:#f6faf8"><div style="margin-bottom:10px;font-weight:700">아래 버튼으로 바로 응답해 주세요</div>${button('yes', '참석 가능', '#0a7a5a')}${button('proxy', '대리 참석', '#2f6f8f')}${button('no', '참석 어려움', '#7a8580')}<div style="font-size:12px;color:#667">버튼을 누르면 응답 화면이 열려요(1분이면 끝나요). 대리 참석은 다른 심사역님을 대신 보내실 때 눌러 주세요.</div></div>`;
 }
 
 // 메일 본문(텍스트) → HTML. {{이미지}} 줄에 본문 이미지(cid)를 넣는다. 자리가 없으면 맨 끝에 넣는다.
@@ -353,7 +353,7 @@ export function mailHtml(body, inlineIds = [], responseUrl = undefined) {
   return `<div style="font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;font-size:14px;line-height:1.7;color:#222">${html}${placed ? '' : images}${tail}</div>`;
 }
 export function mailText(body, responseUrl = null) {
-  const links = responseUrl ? `[바로 응답하기]\n참석 가능: ${responseUrl}?a=yes\n참석 어려움: ${responseUrl}?a=no` : '';
+  const links = responseUrl ? `[바로 응답하기]\n참석 가능: ${responseUrl}?a=yes\n대리 참석: ${responseUrl}?a=proxy\n참석 어려움: ${responseUrl}?a=no` : '';
   let used = false;
   const text = String(body || '').split('\n').filter(line => !IMAGE_LINE.test(line)).map(line => (RESPONSE_LINE.test(line) ? ((used = true), links) : line)).join('\n');
   return ((used || !links ? text : text + '\n\n' + links)).replace(/\n{3,}/g, '\n\n').trim();
@@ -379,7 +379,9 @@ const stepSent = (messages, ids) => (messages || []).some(message => message.sta
 const stepPassed = (ctx, ids) => stepSent(ctx.messages, ids) || ids.some(id => ctx.campaign?.done?.[id]);
 
 // 이 단계의 받는 사람 후보(전체)와 기본 선택. 담당자가 체크를 바꿀 수 있다.
-export const normOrg = value => String(value || '').replace(/\(주\)|㈜|주식회사|유한회사|\s+/g, '').toLowerCase();
+// 같은 운용사 비교용: 'BNK(비엔케이)벤처투자' → 비엔케이벤처투자, '로이투자파트너스(구.㈜세종벤처파트너스)' → 로이투자파트너스,
+// '(주)·㈜·주식회사·유한회사·(유)·(공동업무집행조합원)' 같은 괄호 설명과 띄어쓰기는 뺀다. DB의 private.norm_org와 같은 규칙.
+export const normOrg = value => String(value || '').replace(/[A-Za-z]+\(([가-힣]+)\)/g, '$1').replace(/\([^)]*\)|㈜|주식회사|유한회사|\s+/g, '').toLowerCase();
 // 이번 회차 모집 상태: 확정 인원, 정원(기본 10), 확정·회신이 나온 운용사.
 export function recruitState({ contacts = [], participants = [], quota = 10 }) {
   const byId = new Map((contacts || []).map(item => [item.id, item]));
@@ -397,6 +399,7 @@ export function recipientsFor(step, { event, campaign, contacts = [], participan
   const quota = campaign?.settings?.quota || 10;
   const sent = sentBy(messages);
   const status = new Map((participants || []).map(item => [item.contact_id, item.status]));
+  const answers = new Map((participants || []).map(item => [item.contact_id, item.response]));
   const year = Number(eventDate(event).slice(0, 4)) || new Date().getFullYear();
   if (step.audience === 'investor') {
     // 운용사별 1인: 이미 확정(또는 참여 회신)된 분이 있는 운용사는 다음 차수 모집에서 뺀다. 정원이 차면 모집은 멈춘다.
@@ -407,22 +410,29 @@ export function recipientsFor(step, { event, campaign, contacts = [], participan
       let rule = false;
       const orgKey = normOrg(contact.org);
       const orgTaken = !state && orgKey && (confirmedOrgs.has(orgKey) || repliedOrgs.has(orgKey));
-      if (step.id === 'acvc_r1') rule = !!contact.recent_participant && !invited && !state;
-      else if (step.id === 'acvc_r2') rule = Number(contact.last_year) >= year - 1 && !invited && !state;
-      else if (step.id === 'acvc_r3') rule = !invited && !state;
+      // 명단에 '몇 차 안내 대상'(tier)이 있으면 그대로 따른다. 없으면 최근 참여·참여 연도로 고른다.
+      const tier = Number(contact.tier) || 0;
+      if (step.id === 'acvc_r1') rule = (tier ? tier === 1 : !!contact.recent_participant) && !invited && !state;
+      else if (step.id === 'acvc_r2') rule = (tier ? tier <= 2 : Number(contact.last_year) >= year - 1) && !invited && !state;
+      else if (step.id === 'acvc_r3') rule = (tier ? tier <= 3 : true) && !invited && !state;
       else if (step.id === 'acvc_r4') rule = !state;
       else if (step.kind === 'confirm') rule = state === 'confirmed' && !confirmMailed;
       if (step.kind === 'recruit' && (orgTaken || full)) rule = false;
-      const email = String(contact.email || '').trim();
+      // 확정 메일은 응답 화면에 적은 주소로(대리 참석이면 대리인께)
+      const answer = answers.get(contact.id);
+      const proxy = step.kind === 'confirm' && answer?.answer === 'proxy' && answer.name;
+      const email = String((step.kind === 'confirm' && answer?.email) || contact.email || '').trim();
       const badges = [
+        ...(tier ? [tier + '차 대상'] : []),
+        ...(answer?.answer === 'proxy' ? ['대리 참석: ' + (answer.name || '')] : []),
         ...RECRUIT.filter(id => got.has(id)).map(id => stepById(id).label.replace('AC/VC ', '') + ' 받음'),
         ...(state ? [PARTICIPANT_STATUS[state]] : []),
         ...(orgTaken ? [confirmedOrgs.has(orgKey) ? '같은 운용사 선정됨' : '같은 운용사 회신 있음'] : []),
         ...(confirmMailed ? ['확정 메일 보냄'] : []),
         ...(!emailOk(email) ? ['이메일 없음'] : []),
       ];
-      const greeting = `${contact.name || ''}${contact.title ? ' ' + contact.title : ''}님`.trim();
-      return { key, kind: 'investor', id: contact.id, name: contact.name || '', org: contact.org || '', email, greeting, state, badges, selected: rule && emailOk(email), sentThisStep: got.has(step.id) };
+      const greeting = proxy ? `${answer.name}${answer.title ? ' ' + answer.title : ''}님` : `${contact.name || ''}${contact.title ? ' ' + contact.title : ''}님`.trim();
+      return { key, kind: 'investor', id: contact.id, name: proxy ? `${answer.name} (${contact.name} 대리)` : contact.name || '', org: (proxy && answer.org) || contact.org || '', email, greeting, state, badges, selected: rule && emailOk(email), sentThisStep: got.has(step.id) };
     }).sort((a, b) => Number(b.selected) - Number(a.selected) || (a.org || '').localeCompare(b.org || '', 'ko') || a.name.localeCompare(b.name, 'ko'));
   }
   return roundCompanies(companies, event).map(company => {
@@ -512,6 +522,7 @@ export function contactPayload(body, { create = false } = {}) {
   text('org', 200); text('name', 100); text('title', 100); text('phone', 40); text('note', 1000);
   if ('email' in body) { const email = String(body.email || '').trim().toLowerCase(); if (!emailOk(email) || email.length > 240) throw new Error('이메일 주소를 확인해 주세요.'); out.email = email; }
   if ('recent_participant' in body) out.recent_participant = body.recent_participant === true;
+  if ('tier' in body) { const tier = body.tier === '' || body.tier == null ? null : Number(body.tier); if (tier !== null && !(Number.isInteger(tier) && tier >= 1 && tier <= 4)) throw new Error('안내 차수는 1~4차예요.'); out.tier = tier; }
   if ('active' in body) out.active = body.active !== false;
   if ('last_year' in body) { const year = body.last_year === '' || body.last_year == null ? null : Number(body.last_year); if (year !== null && !(Number.isInteger(year) && year >= 2000 && year <= 2100)) throw new Error('참여 연도를 확인해 주세요.'); out.last_year = year; }
   if (create && (!out.name || !out.email)) throw new Error('이름과 이메일을 입력해 주세요.');
@@ -583,12 +594,39 @@ export function parseContactSheet(table) {
     if (!email) { if (pick('name') || pick('org')) skipped++; continue; }
     const person = pick('name') || email.split('@')[0];
     const match = person.match(/^([가-힣A-Za-z]{2,10})\s*(.*)$/);
-    const name = (match ? match[1] : person).slice(0, 100), title = (pick('title') || (match ? match[2] : '')).slice(0, 100) || null;
+    let name = (match ? match[1] : person), rest = match ? match[2] : '';
+    // '박민욱차장 (대펀)'처럼 이름에 직급이 붙은 경우 나눈다
+    const glued = name.match(/^([가-힣]{2,4}?)(대표이사|대표|부사장|사장|부문장|전무|상무|이사|부장|차장|과장|팀장|실장|대리|주임|사원|매니저|수석|책임|선임|심사역|파트너)$/);
+    if (glued) { name = glued[1]; rest = glued[2] + rest.replace(/^\s+/, ''); }
+    name = name.slice(0, 100);
+    const title = (pick('title') || rest).slice(0, 100) || null;
     const rowYear = Number(String(pick('last_year')).match(/20\d\d/)?.[0]) || year;
     const item = { org: pick('org').slice(0, 200) || null, name, title, email: email.slice(0, 240), phone: (pick('mobile') || pick('phone')).slice(0, 40) || null,
       recent_participant: /^(y|yes|o|○|●|v|✓|1|true|예|최근|참여)/i.test(pick('recent')), last_year: rowYear || null, note: pick('note').slice(0, 1000) || null };
     const prev = byEmail.get(email);
     if (!prev || (item.last_year || 0) > (prev.last_year || 0)) byEmail.set(email, item);
+  }
+  return { rows: [...byEmail.values()], skipped };
+}
+
+// 시트가 여러 개인 명단 파일: 시트 이름이 '1차 안내메일'처럼 차수를 가리키면 그 분들은 그 차수 안내 대상(tier).
+// 여러 시트에 나오는 분은 가장 앞 차수로. 차수가 없는 시트는 기존처럼 최근 참여·연도로 고른다.
+export function parseContactBook(sheets) {
+  const byEmail = new Map();
+  let skipped = 0;
+  for (const { name, table } of sheets || []) {
+    const tier = Number(String(name || '').match(/([1-4])\s*차/)?.[1]) || null;
+    const out = parseContactSheet(table);
+    skipped += out.skipped;
+    for (const row of out.rows) {
+      const item = tier ? { ...row, tier } : row;
+      const prev = byEmail.get(row.email);
+      if (!prev) { byEmail.set(row.email, item); continue; }
+      const keep = { ...prev };
+      if (item.tier && (!prev.tier || item.tier < prev.tier)) keep.tier = item.tier;
+      for (const key of ['org', 'title', 'phone']) if (!keep[key] && item[key]) keep[key] = item[key];
+      byEmail.set(row.email, keep);
+    }
   }
   return { rows: [...byEmail.values()], skipped };
 }
@@ -660,23 +698,30 @@ export function autoSendPlan(items, { now = new Date(), time = SITE_DEFAULTS.not
 
 // ───── 응답 버튼 → 회신 상태(가상 화면용. 실제는 DB 함수 outreach_respond가 같은 규칙으로 처리) ─────
 // 자동 확정이 켜져 있으면: 운용사당 1명·정원까지 먼저 누른 분을 확정. 애매하면(같은 운용사, 정원 참, 운용사 없음, 불참→가능) 확인 필요.
-export function decideResponse({ answer, contact, current = '', contacts = [], participants = [], quota = 10, auto = false }) {
+export function decideResponse({ answer, contact, current = '', currentResponse = null, detail = {}, contacts = [], participants = [], quota = 10, auto = false }) {
+  const proxy = answer === 'proxy';
   if (answer === 'no') {
     if (current === 'declined') return { status: 'declined', changed: false };
     return current === 'confirmed' ? { status: 'declined', changed: true, review: true, reason: '확정됐던 분이 참석 어려움으로 바꿨어요', source: 'button' } : { status: 'declined', changed: true, review: false, reason: null, source: 'button' };
   }
-  if (current === 'confirmed' || current === 'applied') return { status: current, changed: false };
+  if (current === 'confirmed' || current === 'applied') {
+    const wasProxy = (currentResponse?.answer || 'yes') === 'proxy';
+    if (wasProxy !== proxy) return { status: current, changed: true, review: true, reason: proxy ? `본인 참석에서 대리 참석(${detail.name || ''}, ${detail.org || ''})으로 바꿨어요` : '대리 참석에서 본인 참석으로 바꿨어요', source: 'button', keep: true };
+    return { status: current, changed: false };
+  }
   const byId = new Map(contacts.map(item => [item.id, item]));
-  const org = normOrg(contact?.org);
+  const org = normOrg(proxy ? detail.org : contact?.org || detail.org);
   const others = participants.filter(item => item.contact_id !== contact?.id && ['confirmed', 'applied'].includes(item.status));
-  const taken = org && others.map(item => ({ item, other: byId.get(item.contact_id) })).filter(({ other }) => other && normOrg(other.org) === org).sort((a, b) => Number(b.item.status === 'confirmed') - Number(a.item.status === 'confirmed'))[0];
+  const taken = org && others.map(item => ({ item, other: byId.get(item.contact_id) })).filter(({ item, other }) => other && (normOrg(other.org) === org || normOrg(item.response?.org) === org)).sort((a, b) => Number(b.item.status === 'confirmed') - Number(a.item.status === 'confirmed'))[0];
+  const proxyNote = proxy ? `대리 참석: ${detail.name || ''} (${detail.org || ''}${detail.title ? ' ' + detail.title : ''})` : null;
   const confirmed = participants.filter(item => item.status === 'confirmed').length;
   const limit = Math.max(1, Number(quota) || 10);
-  const wait = reason => ({ status: 'applied', changed: true, review: true, reason, source: 'button' });
-  if (!auto) return { status: 'applied', changed: true, review: false, reason: null, source: 'button' };
-  if (!org) return wait('운용사 정보가 없어 자동 확정하지 않았어요');
+  const wait = reason => ({ status: 'applied', changed: true, review: true, reason: proxyNote ? proxyNote + ' · ' + reason : reason, source: 'button' });
+  if (!auto) return { status: 'applied', changed: true, review: false, reason: proxyNote, source: 'button' };
+  if (!org) return { ...wait('운용사 정보가 없어 자동 확정하지 않았어요'), reason: '운용사 정보가 없어 자동 확정하지 않았어요' };
+  if (proxy && org !== normOrg(contact?.org)) return wait('다른 운용사 분이라 확인이 필요해요');
   if (taken) return wait(`같은 운용사에서 ${taken.other.name}님이 먼저 응답했어요`);
   if (confirmed >= limit) return wait(`정원(${limit}명)이 이미 찼어요`);
   if (current === 'declined') return wait('불참이라고 했다가 참석 가능으로 바꿨어요');
-  return { status: 'confirmed', changed: true, review: false, reason: null, source: 'auto' };
+  return { status: 'confirmed', changed: true, review: false, reason: proxyNote, source: 'auto' };
 }
