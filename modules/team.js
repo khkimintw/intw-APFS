@@ -3,14 +3,20 @@ export const KINDS = [['diagnosis', '기업진단'], ['custom', '맞춤형 컨�
 export const KIND_LABEL = Object.fromEntries(KINDS);
 export const KIND_SHORT = { diagnosis: '진단', custom: '맞춤' };
 
-// 헤드별 팀: [{ head, members: [헤드 본인 포함] }], 어느 팀에도 없는 사람은 '팀 미정'으로.
+export const isCompanyConsultant = item => item?.source === 'company';
+export const COMPANY_LABEL = '경영체 지정';
+// 헤드별 팀: [{ head, members: [헤드 본인 포함] }], 어느 팀에도 없는 사람은 '팀 미정'으로,
+// 경영체가 직접 지정한 단독 컨설턴트는 맨 끝 { solo: true } 묶음으로.
 export function groupTeams(consultants = []) {
-  const active = consultants.filter(item => item.active !== false);
+  const all = consultants.filter(item => item.active !== false);
+  const solo = all.filter(isCompanyConsultant).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const active = all.filter(item => !isCompanyConsultant(item));
   const heads = active.filter(item => item.is_head).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   const teams = heads.map(head => ({ head, members: [head, ...active.filter(item => item.head_id === head.id && item.id !== head.id).sort((a, b) => a.name.localeCompare(b.name, 'ko'))] }));
   const placed = new Set(teams.flatMap(team => team.members.map(item => item.id)));
   const loose = active.filter(item => !placed.has(item.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   if (loose.length) teams.push({ head: null, members: loose });
+  if (solo.length) teams.push({ head: null, solo: true, members: solo });
   return teams;
 }
 
@@ -66,7 +72,8 @@ export function consultantText(company, fallback = '') {
   const names = assignmentNames(company);
   if (!names) return fallback;
   if (!names.any) return fallback || '미배정';
-  const d = names.diagnosis.join('·'), c = names.custom.join('·');
+  const mark = item => item.company ? `${item.name}(${COMPANY_LABEL})` : item.name;
+  const d = company.assignments.diagnosis.map(mark).join('·'), c = company.assignments.custom.map(mark).join('·');
   if (d && d === c) return `${d} (진단·맞춤)`;
   return [d && `진단 ${d}`, c && `맞춤 ${c}`].filter(Boolean).join(' · ');
 }

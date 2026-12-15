@@ -39,3 +39,12 @@ test('consultantText: 진단·맞춤 이름 표시', () => {
   assert.equal(consultantText({ assignments: { diagnosis: [], custom: [] } }), '미배정');
   assert.equal(consultantText({}, '김종주'), '김종주');
 });
+
+test('경영체 지정 컨설턴트는 헤드 없는 단독 묶음, 이름 옆에 표시', async () => {
+  const { groupTeams, consultantText } = await import('../modules/team.js');
+  const teams = groupTeams([{ id: 'h', name: '이인호', is_head: true, active: true }, { id: 'p', name: '김준호', source: 'company', active: true }]);
+  assert.equal(teams.length, 2);
+  assert.equal(teams[1].solo, true);
+  assert.deepEqual(teams[1].members.map(m => m.name), ['김준호']);
+  assert.equal(consultantText({ assignments: { diagnosis: [], custom: [{ name: '김준호', company: true }] } }), '맞춤 김준호(경영체 지정)');
+});

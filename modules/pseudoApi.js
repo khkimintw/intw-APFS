@@ -8,7 +8,7 @@ import { simulateConsultantNotice } from './consultantNotice.js';
 import { maskCompanyContacts, dropMaskedContacts } from './contactReveal.js';
 import { handlePseudoOutreach } from './pseudoOutreach.js';
 import { weeklyUploadStatus } from './weeklyUpload.js';
-import { handlePseudoTeam } from './pseudoTeam.js';
+import { handlePseudoTeam, withPseudoAssignments } from './pseudoTeam.js';
 const makeSeed=makePseudoSeed;
 function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
@@ -20,7 +20,7 @@ export function pseudoRequest(session,path,options={}){
  const handled=handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
  const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;
  if(handled){out=handled.out;if(handled.changed)localStorage.setItem(KEY,JSON.stringify(d))}
- else if(path==='/companies'&&method==='GET')out=d.companies.filter(c=>admin||own(c)).map(maskCompanyContacts);
+ else if(path==='/companies'&&method==='GET')out=withPseudoAssignments(d,d.companies.filter(c=>admin||own(c)).map(maskCompanyContacts));
  else if(path==='/report-versions'&&method==='GET')out=d.reportVersions.filter(v=>admin||own(d.companies.find(c=>c.id===v.company_id))).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
  else if(/^\/companies\/[^/]+\/report-versions$/.test(path)){
   const cid=path.split('/')[2],company=d.companies.find(c=>c.id===cid);

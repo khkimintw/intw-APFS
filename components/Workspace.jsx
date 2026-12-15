@@ -775,7 +775,7 @@ export default function Workspace() {
           <div role="tabpanel" className="detail-tabpanel" id={'detail-pane-'+activeTab} aria-labelledby={'detail-tab-'+activeTab} tabIndex={0}>
             {activeTab==='overview'&&<CompanyDetailOverview key={key} company={selected} otherYears={otherYears.get(selected.id)||[]} onOpenRecord={company=>pick(company)} notes={companyNote(selected,'notes')}
               internalNotes={companyNote(selected,'intween_notes')} consultant={consultant} admin={admin} canMail={admin||!!pseudoMode} session={serviceSession} canReveal={admin||profile.user_kind==='consultant'}
-              busy={mutationBusy} materials={materials} emails={emailMessages} onAssign={()=>setBatchAction({kind:'assign',ids:[selected.id]})}
+              busy={mutationBusy} materials={materials} emails={emailMessages} onAssign={()=>setBatchAction({kind:'assign',ids:[selected.id]})} onDesignated={()=>refresh()}
               onEdit={()=>startEdit(selected)} onAbandon={()=>abandonCompany(selected)} onFiles={()=>selectDetailTab('documents')} onEditIR={()=>setIrEditingId(selected.id)} onMail={openEmailComposer}/>}
             {activeTab==='documents'&&<CompanyDocuments key={key} company={selected} session={serviceSession} profile={profile}/>}
             {activeTab==='analysis'&&<CompanyAIAnalysis runs={analysisRuns} key={key} company={selected} session={serviceSession} profile={profile} onOpenDocuments={()=>selectDetailTab('documents')}/>}

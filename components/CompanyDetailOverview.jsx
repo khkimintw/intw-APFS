@@ -6,6 +6,9 @@ import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
 import { companyRegion } from '../modules/operationsDashboard';
 import { formatDate, formatDateTime } from '../modules/format';
 import ContactReveal from './ContactReveal';
+import AddConsultantDialog from './team/AddConsultantDialog';
+import { apiRequest } from '../modules/api';
+import { COMPANY_LABEL } from '../modules/team';
 
 const categories=[
   ['ir_materials','IR 자료','IR 발표 자료 제출 요청'],
@@ -57,7 +60,9 @@ function Field({label,value,wide}){
   return <div className={wide?'overview-wide':''}><dt>{label}</dt><dd>{value||'—'}</dd></div>;
 }
 
-export default function CompanyDetailOverview({company,otherYears=[],onOpenRecord,notes,internalNotes,consultant,admin,canMail,session,canReveal=admin,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR}){
+export default function CompanyDetailOverview({company,otherYears=[],onOpenRecord,notes,internalNotes,consultant,admin,canMail,session,canReveal=admin,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR,onDesignated}){
+  const [designate,setDesignate]=useState(null); // 경영체 지정 컨설턴트 창: 이미 등록된 지정 컨설턴트 목록
+  const openDesignate=async()=>{let list=[];try{const team=await apiRequest(session,'/team');list=(team.consultants||[]).filter(item=>item.source==='company');}catch{/* 목록을 못 읽어도 새로 등록은 된다 */}setDesignate(list);};
   const [notice,setNotice]=useState(categories[0][0]);
   const request=categories.find(([id])=>id===notice)?.[2]||categories[0][2];
   const active=company.status==='포기'?-1:detailStage(company.status);
@@ -94,11 +99,12 @@ export default function CompanyDetailOverview({company,otherYears=[],onOpenRecor
       </section>}
     </div>
     <div className="overview-stack">
-      <section className="overview-card"><header><h2>담당 컨설턴트</h2>{admin&&<button type="button" disabled={busy||active<0} onClick={onAssign}>{company.consultant_id?'변경':'배정'}</button>}</header>
+      <section className="overview-card"><header><h2>담당 컨설턴트</h2>{admin&&<button type="button" disabled={busy||active<0} onClick={onAssign}>{company.consultant_id?'변경':'배정'}</button>}{admin&&<button type="button" disabled={busy} onClick={openDesignate} title="경영체가 직접 데려온 컨설턴트를 등록·배정">{COMPANY_LABEL}</button>}</header>
         {company.assignments&&(company.assignments.diagnosis.length||company.assignments.custom.length)
-          ?[['diagnosis','기업진단'],['custom','맞춤형 컨설팅']].map(([kind,label])=>{const names=company.assignments[kind].map(item=>item.name).join(', ');return <div key={kind} className="overview-consultant"><span aria-hidden="true">{names?.[0]||'–'}</span><div><b>{names||'아직 없음'}</b><small>{label}</small></div></div>;})
+          ?[['diagnosis','기업진단'],['custom','맞춤형 컨설팅']].map(([kind,label])=>{const list=company.assignments[kind],names=list.map(item=>item.name).join(', ');return <div key={kind} className="overview-consultant"><span aria-hidden="true">{names?.[0]||'–'}</span><div><b>{names||'아직 없음'}</b>{list.some(item=>item.company)&&<span className="consultant-company-badge">경영체에서 직접 지정한 컨설턴트</span>}<small>{label}</small></div></div>;})
           :<div className="overview-consultant"><span aria-hidden="true">{consultant?.[0]||'–'}</span><div><b>{consultant||'미배정'}</b></div></div>}
       </section>
+      {designate&&<AddConsultantDialog session={session} mode="company" company={company} existing={designate} onClose={()=>setDesignate(null)} onDone={onDesignated}/>}
       <IRDetailCard company={company} received={materials?.ir_materials?.received} admin={admin} onEdit={onEditIR} onFiles={onFiles}/>
       <section className="overview-card"><header><h2>받은 자료</h2><button type="button" className="text-button" onClick={onFiles}>탭 열기 ›</button></header>
         <ul className="overview-checklist">{categories.map(([id,label])=><li key={id}><span>{label}</span>
