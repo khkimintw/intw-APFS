@@ -48,16 +48,27 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
   // 가상 테스트 메일의 응답 화면에서 '가상 화면에 이 응답 넣어 보기'로 들어온 경우(가상 화면에서만)
   const appliedResponse = useRef(false);
   useEffect(() => {
-    if (!initialResponse || appliedResponse.current || !session?.pseudoMode || !eventId || !data) return;
+    // 메일에서 연 새 탭은 가상 화면이 꺼져 있다: 응답을 이 탭에 맡겨 두었다가 가상 화면을 켜면 넣는다.
+    const KEY = 'apfs-pending-pseudo-response';
+    let pending = initialResponse;
+    try { pending = pending || sessionStorage.getItem(KEY) || ''; } catch { /* storage blocked */ }
+    if (!pending || appliedResponse.current) return;
+    if (typeof window !== 'undefined' && initialResponse) { const url = new URL(window.location.href); url.searchParams.delete('pr'); window.history.replaceState(null, '', url.pathname + url.search); }
+    if (!session?.pseudoMode) {
+      try { sessionStorage.setItem(KEY, pending); } catch { /* storage blocked */ }
+      if (initialResponse) onToast?.('가상 테스트 응답이에요. 위쪽에서 가상 화면(관리자)을 켜면 모집 현황에 넣어 드려요.');
+      return;
+    }
+    if (!eventId || !data) return;
     appliedResponse.current = true;
+    try { sessionStorage.removeItem(KEY); } catch { /* storage blocked */ }
     let pr = null;
-    try { pr = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(initialResponse.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0)))); } catch { /* 잘못된 링크 */ }
-    if (typeof window !== 'undefined') { const url = new URL(window.location.href); url.searchParams.delete('pr'); window.history.replaceState(null, '', url.pathname + url.search); }
+    try { pr = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(pending.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0)))); } catch { /* 잘못된 링크 */ }
     if (!pr?.c || !['yes', 'proxy', 'no'].includes(pr.a)) return;
     apiRequest(session, `/outreach/${eventId}/simulate-response`, { method: 'POST', body: { contact_id: pr.c, answer: pr.a, detail: { ...(pr.d || {}), consent: pr.a !== 'no' } } })
       .then(() => { setTab('recruit'); onToast?.('가상 테스트 메일에서 보낸 응답을 모집 현황에 넣었어요.'); load(true); })
       .catch(problem => setError(problem.message));
-  }, [initialResponse, eventId, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initialResponse, eventId, data, session?.pseudoMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctx = data && data.event?.id === eventId ? data : null;
   const settings = ctx ? { ...campaignSettings(ctx.campaign, ctx.event), site_reply_to: ctx.site_reply_to || '' } : null;
