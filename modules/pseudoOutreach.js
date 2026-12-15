@@ -47,7 +47,7 @@ function context(d, event, create) {
   const campaign = campaignFor(d, event, create);
   const companies = event.round_number ? d.companies.filter(company => company.ir_round === event.round_number).map(company => ({ id: company.id, business_name: company.business_name, ir_round: company.ir_round, status: company.status, contact_name: company.contact_name || '', contact_email: company.contact_email || '', representative_name: company.representative_name || '', representative_email: company.representative_email || '' })) : [];
   return {
-    event, campaign, contacts: [...d.investorContacts].sort((a, b) => String(a.org || '').localeCompare(String(b.org || ''), 'ko')), companies,
+    event, campaign, site_reply_to: d.mailReplyTo || 'sasurae@intw.co.kr', contacts: [...d.investorContacts].sort((a, b) => String(a.org || '').localeCompare(String(b.org || ''), 'ko')), companies,
     participants: campaign ? d.outreachParticipants.filter(item => item.campaign_id === campaign.id) : [],
     messages: campaign ? d.outreachMessages.filter(item => item.campaign_id === campaign.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(item => ({ ...item, actor_name: item.actor_name || '가상 관리자' })) : [],
   };

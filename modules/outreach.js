@@ -33,7 +33,7 @@ const COMPANY_CONFIRM = ['co_c1', 'co_each'];
 
 export const PARTICIPANT_STATUS = { applied: '참여 회신', confirmed: '확정', declined: '불참' };
 
-export const TOKENS = ['받는분', '기관', '경영체명', '회차', '사업연도', '행사명', '공식행사명', '일시', '날짜', '행사일', '월일', '월일점', '시간', '장소', '행사장', '행사장주소', '회신기한', '내용', '분야', '수당', '수당금액', '선정인원', '보내는사람', '보내는사람이름', '서명', '이미지', '응답버튼'];
+export const TOKENS = ['받는분', '기관', '경영체명', '회차', '사업연도', '행사명', '공식행사명', '일시', '날짜', '행사일', '월일', '월일점', '시간', '장소', '행사장', '행사장주소', '회신기한', '내용', '분야', '수당', '수당금액', '선정인원', '보내는사람', '보내는사람이름', '서명', '행사월일', '자료기한', '발표시간', '교육일', '교육시간', '참여경영체수', '줌링크', '회의ID', '줌암호', '회신메일', '요일', '이미지', '응답버튼'];
 
 export const DEFAULT_SIGNATURE = '(주)인트윈 {{보내는사람}}\nwww.intw.co.kr\n서울시 영등포구 당산로41길 11 E동 1002호 | T. 02-6954-5988';
 
@@ -110,23 +110,81 @@ PS. 추후, IR자료도 미리 받아보실 수 있도록 전달 드리겠습니
 
 {{서명}}`,
   },
+  // 인트윈이 실제로 보내던 경영체 확정 메일(2026 정기 11차) 그대로. 회차마다 바뀌는 값은 {{ }} 칸('행사 정보·서명' 탭).
   co_confirm: {
-    subject: '[농금원] {{행사명}} 발표 확정 안내 ({{경영체명}})',
-    body: `안녕하세요, {{경영체명}} {{받는분}}.
-(주)인트윈 {{보내는사람}}입니다.
+    subject: '[인트윈] (농업정책보험금융원) {{사업연도}} 정기 {{회차}}차 사업설명회(IR) ({{행사월일}}) 참여 확정 안내의 건',
+    body: `안녕하세요, {{경영체명}} 대표님.
+농업정책보험금융원(이하 농금원) {{사업연도}} 투자 전 지원사업
+수행 운영 담당자 인트윈 {{보내는사람}}입니다.
 
-농업정책보험금융원 {{행사명}}에 {{경영체명}}의 IR 발표가 확정되어 안내드립니다.
+농금원에서 주관하는 <{{사업연도}} {{공식행사명}}> 안내드립니다.
 
-[행사 안내]
-- 일시 : {{날짜}} {{시간}}
-- 장소 : {{장소}}
+(첨부파일: 농업정책보험금융원_{{사업연도}} 투자 전 지원사업 (어시스트 가입 및 사업설명회) 가이드 파일 참고)
 
-발표 순서, 발표 자료 제출 방법과 기한은 첨부 파일을 확인해 주세요.
-궁금하신 점은 이 메일로 회신 주시면 안내드리겠습니다.
+★★ IR 최종 발표 자료는 {{자료기한}}까지 회신 必 부탁드립니다. ★★
+회신 메일 : {{회신메일}}
+
+
+1. [사업설명회(IR) 참여 경영체 안내]
+
+- 행사명 : {{사업연도}} {{공식행사명}}
+- 일시 : {{행사일}}
+- 시간 : {{시간}} (행사 당일)
+- 장소 : {{행사장}}
+          {{행사장주소}}
+- 발표시간 : {{발표시간}}
+  (약 20~25P 내외의 IR 자료를 준비해 주시면 됩니다. *페이지 수 제한은 없지만 빠르게 넘겨야 할 수도 있습니다!)
+
+PS. 검토의견서는 실제 AC/VC 분들께서 작성하는 양식으로, IR 발표 때 해당 내용(MARKET, PRODUCT, COMPANY) 중심으로 보시기 때문에 '가이드 자료 검토의견서(예시)' 부분을 참고해 주세요. (가이드 자료 31P)
+
+
+2. [사업설명회(IR) 참여 경영체 사전 안내 줌(ZOOM) 교육]
+
+- 행사명 : {{사업연도}} {{공식행사명}} 가이드 교육
+- 안내교육 : {{교육일}} ({{행사월일}} IR 본행사 전 사전교육)
+- 시간 : {{교육시간}} (약 1시간 이내)
+- 대상 : IR 참여 경영체 {{참여경영체수}}개 社
+- 내용 : 현장 IR 진행 관련 사항 및 안내 교육
+  사전 가이드 교육 참여가 어려우신 대표님은 행사 당일 같이 참석하시는 분이 대리 참석하셔도 됩니다.
+
+- 줌 링크 : {{줌링크}}
+- 회의 ID : {{회의ID}}
+- 암호 : {{줌암호}}
+
+
+3. [{{월일}} {{공식행사명}} 참석 인원] (회신 필수)
+
+3-1. 참석 인원 : ㅇㅇ명 (1명 or 2명)  **참석 인원은 최대 2명**
+3-2. 발표자 : 대표자 ㅇㅇㅇ (다른 분이 발표하시면 성함과 직함을 적어 주세요.)
+3-3. 참석자 성함 : 대표자 ㅇㅇㅇ, 이사 ㅇㅇㅇ 등
+3-4. 차량 여부 : O/X (차량번호: )
+  (*농금원에서 최대 6시간 주차 지원. 중복 등록이 어려워 CCMM 빌딩 내 다른 장소(카페, 식당 등)에서 1~2시간 등록하시면 추가 등록이 안 됩니다.)
+
+
+4. [{{행사월일}} ({{요일}})_{{사업연도}} {{공식행사명}} 식순 · 오시는 길]
 
 {{이미지}}
 
+
+5. [행사 당일 특이사항]
+
+5-1. 발표 경영체분들은 IR 발표 시작 최소 30분 전까지 여유 있게 도착하여 전시 공간을 세팅한 뒤, 발표자분은 대기실에서 대기해 주세요.
+  (대기실 공간이 협소하여, 동행하시는 일행은 전시 부스에서 상주)
+
+  EX) 1부 첫 번째 경영체는 1시까지 도착 → 세팅·대기 후 IR 발표
+      1부 마지막 경영체는 2시까지 도착 → 세팅·대기 후 IR 발표
+      (1부 마지막 경영체 발표 후 AC/VC 네트워킹 약 15~20분 → 1부 경영체 전체 종료 및 퇴장)
+      2부 첫 번째~두 번째 경영체는 1부 IR·네트워킹이 진행 중이라 대기실에서 대기 → IR 발표 먼저 → 발표 후 전시 세팅
+      2부 마지막 발표 후 AC/VC 네트워킹 → 폐회(내부 AC/VC) 후 2부 네트워킹
+
+5-2. AC/VC 네트워킹 전시에 필요한 제품, 홍보물, 팜플렛, 브로슈어 등을 세팅하실 수 있어요.
+  (단, 대형 X배너는 불가(공간 협소), 전시 테이블 위에 올릴 수 있는 정도까지 가능)
+
+*추가로 궁금하신 사항은 편하게 연락 주세요.
+
 감사합니다.
+
+{{보내는사람이름}} 드림.
 
 {{서명}}`,
   },
@@ -171,6 +229,15 @@ export function defaultSettings(event) {
     field: '농식품 일반',
     fee: '20만원 (8.8% 기타소득 공제 후 익월 10일 지급)',
     reply_by: date ? addDays(date, -8) : '',
+    // 경영체 확정 메일
+    deck_due: date ? addDays(date, -6) : '',
+    talk_time: '10분 발표 & 5분 질의응답',
+    edu_date: date ? addDays(date, -2) : '',
+    edu_time: '15:00 ~ 16:00',
+    company_count: '10',
+    zoom_link: '',
+    zoom_id: '',
+    zoom_pw: '',
     quota: 10,
     sender: '',
     reply_to: '',
@@ -221,6 +288,18 @@ export function templateVars({ event, settings, recipient, senderName }) {
     받는분: recipient?.greeting || '',
     기관: recipient?.org || '',
     경영체명: recipient?.kind === 'company' ? recipient.name || '' : '',
+    행사월일: date ? monthDay(date) : '',
+    요일: date ? weekday(date) : '',
+    자료기한: s.deck_due ? `${monthDay(s.deck_due)}일 (${weekday(s.deck_due)})` : '',
+    발표시간: s.talk_time || '',
+    교육일: s.edu_date ? `${s.edu_date.slice(0, 4)}.${s.edu_date.slice(5, 7)}.${s.edu_date.slice(8, 10)} (${weekday(s.edu_date)})` : '',
+    교육시간: s.edu_time || '',
+    참여경영체수: s.company_count ? String(s.company_count) : '',
+    줌링크: s.zoom_link || '',
+    회의ID: s.zoom_id || '',
+    줌암호: s.zoom_pw || '',
+    // 회차별 회신 주소 → 없으면 사이트 공통 회신 주소
+    회신메일: s.reply_to || s.site_reply_to || '',
   };
   vars.서명 = fillTokens(s.signature ?? DEFAULT_SIGNATURE, vars);
   // 응답 버튼은 보낼 때 서버가 받는 분마다 다른 링크로 바꾼다(미리보기에서는 모양만).
@@ -265,7 +344,9 @@ export function mailHtml(body, inlineIds = [], responseUrl = undefined) {
     if (RESPONSE_LINE.test(line)) { if (responseUrl === null) return ''; buttons = true; return responseButtons(responseUrl); }
     if (IMAGE_LINE.test(line)) { const out = placed ? '' : images; placed = true; return out; }
     const safe = esc(line);
-    return /^\s*\[[^\]]+\]\s*$/.test(line) ? `<b>${safe}</b><br>` : `${safe}<br>`;
+    const linked = safe.replace(/https?:\/\/[^\s<]+/g, url => `<a href="${url}">${url}</a>`);
+    // 머리글 줄('[행사 안내]', '1. [ … ]', '★★ … ★★')은 굵게, 주소는 누를 수 있게
+    return /^\s*(\d+\.\s*)?\[[^\]]+\]\s*(\([^)]*\))?\s*$|^\s*★/.test(line) ? `<b>${linked}</b><br>` : `${linked}<br>`;
   }).join('\n');
   // 응답 링크가 있는데 문안에 {{응답버튼}} 자리가 없으면 맨 끝에 넣는다.
   const tail = responseUrl && !buttons ? responseButtons(responseUrl) : '';
@@ -443,9 +524,9 @@ export function campaignPayload(body) {
   const out = {};
   if (body.settings && typeof body.settings === 'object') {
     const s = {};
-    for (const key of ['title', 'official_title', 'time', 'place', 'venue', 'address', 'content', 'field', 'fee', 'fee_amount', 'sender', 'reply_to']) if (key in body.settings) s[key] = String(body.settings[key] ?? '').slice(0, 300);
+    for (const key of ['title', 'official_title', 'time', 'place', 'venue', 'address', 'content', 'field', 'fee', 'fee_amount', 'sender', 'reply_to', 'talk_time', 'edu_time', 'company_count', 'zoom_link', 'zoom_id', 'zoom_pw']) if (key in body.settings) s[key] = String(body.settings[key] ?? '').slice(0, 300);
     if ('signature' in body.settings) s.signature = String(body.settings.signature ?? '').slice(0, 1000);
-    if ('reply_by' in body.settings) s.reply_by = /^\d{4}-\d{2}-\d{2}$/.test(body.settings.reply_by) ? body.settings.reply_by : '';
+    for (const key of ['reply_by', 'deck_due', 'edu_date']) if (key in body.settings) s[key] = /^\d{4}-\d{2}-\d{2}$/.test(body.settings[key]) ? body.settings[key] : '';
     if ('quota' in body.settings) s.quota = Math.max(1, Math.min(100, Number(body.settings.quota) || 10));
     if ('auto_steps' in body.settings) s.auto_steps = (Array.isArray(body.settings.auto_steps) ? body.settings.auto_steps : []).filter(id => AUTO_STEPS.includes(id));
     if ('auto_confirm' in body.settings) s.auto_confirm = body.settings.auto_confirm === 'on' || body.settings.auto_confirm === true ? 'on' : 'off';

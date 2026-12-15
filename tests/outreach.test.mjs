@@ -228,3 +228,23 @@ test('autoSendPlan: 켠 모집 단계만, 보낼 날 알림 시각 이후, 빈�
   const sent = { ...ctx(['acvc_r1']), messages: [{ step: 'acvc_r1', contact_id: 'a', status: 'sent' }] };
   assert.equal(autoSendPlan([sent], { now: at('2026-11-05T01:00:00Z') }).length, 0);
 });
+
+test('경영체 확정 메일: 실제 문안, 회차 값 칸, 비어 있으면 막음', async () => {
+  const { stepTemplate, stepById: byId, templateVars, renderMail, missingTokens, campaignSettings, mailHtml } = await import('../modules/outreach.js');
+  const ev = { id: 'e', kind: 'presentation', round_number: 11, starts_at: '2026-12-23T04:30:00Z' };
+  const tpl = stepTemplate({}, byId('co_c1'));
+  const settings = { ...campaignSettings({ settings: { sender: '최가은 매니저' } }, ev), site_reply_to: 'eun@intw.co.kr' };
+  const vars = templateVars({ event: ev, settings, recipient: { kind: 'company', name: '가나농장', greeting: '홍길동님' } });
+  assert.deepEqual(missingTokens(tpl.subject + tpl.body, vars).sort(), ['줌링크', '줌암호', '회의ID']);
+  const full = templateVars({ event: ev, settings: { ...settings, zoom_link: 'https://zoom.us/j/1', zoom_id: '1', zoom_pw: 'x' }, recipient: { kind: 'company', name: '가나농장' } });
+  const mail = renderMail(tpl, full);
+  assert.equal(mail.subject, '[인트윈] (농업정책보험금융원) 2026 정기 11차 사업설명회(IR) (12/23) 참여 확정 안내의 건');
+  assert.match(mail.body, /IR 최종 발표 자료는 12\/17일 \(목\)까지/);
+  assert.match(mail.body, /회신 메일 : eun@intw\.co\.kr/);
+  assert.match(mail.body, /안내교육 : 2026\.12\.21 \(월\)/);
+  assert.match(mail.body, /최가은 드림\./);
+  const html = mailHtml(mail.body, ['a', 'b']);
+  assert.match(html, /<b>1\. \[사업설명회\(IR\) 참여 경영체 안내\]<\/b>/);
+  assert.match(html, /<a href="https:\/\/zoom\.us\/j\/1">/);
+  assert.ok(html.indexOf('cid:a') > html.indexOf('식순') && html.indexOf('cid:b') < html.indexOf('5. [행사 당일'));
+});

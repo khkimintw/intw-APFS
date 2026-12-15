@@ -47,7 +47,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
   useEffect(() => { setData(current => (current?.event?.id === eventId ? current : null)); load(); }, [load, eventId]);
 
   const ctx = data && data.event?.id === eventId ? data : null;
-  const settings = ctx ? campaignSettings(ctx.campaign, ctx.event) : null;
+  const settings = ctx ? { ...campaignSettings(ctx.campaign, ctx.event), site_reply_to: ctx.site_reply_to || '' } : null;
   const states = useMemo(() => (ctx ? STEPS.map(step => stepState(step, ctx, today)) : []), [ctx, today]);
   const due = states.filter(state => ['today', 'overdue', 'action'].includes(state.status));
 
@@ -150,7 +150,7 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
       const out = [];
       for (const file of files) out.push(await uploadOutreachFile(session, ctx.campaign.id, file));
       if (key) setPersonal(current => ({ ...current, [key]: [...(current[key] || []), ...out] }));
-      else setCommon(current => [...current, ...out.map(item => ({ ...item, inline: /^image\//.test(item.type) && !current.some(file => file.inline) }))]);
+      else setCommon(current => [...current, ...out.map(item => ({ ...item, inline: /^image\//.test(item.type) }))]); // 그림은 올린 순서대로 본문 {{이미지}} 자리에(식순·지도 등 여러 장)
     } catch (error) { setProblem(error.message); }
     finally { setBusy(''); }
   }
@@ -393,6 +393,16 @@ function SettingsTab({ settings, senderName, onSave }) {
       <label>선정 인원 {'{{선정인원}}'}<input type="number" min={1} max={100} value={form.quota ?? 10} onChange={event => setForm({ ...form, quota: event.target.value })} /></label>
       {field('sender', '보내는 사람 {{보내는사람}}', { placeholder: senderName ? senderName + ' 매니저' : '홍길동 매니저' })}
       {field('reply_to', '회신 받을 주소', { type: 'email', placeholder: '비우면 사이트 공통 회신 주소 (관리자 > 발송 이력)' })}
+      <h3 className="span-two ob-form-head">경영체 확정 메일</h3>
+      <label>IR 최종 자료 회신 기한 {'{{자료기한}}'}<input type="date" value={form.deck_due || ''} onChange={event => setForm({ ...form, deck_due: event.target.value })} /></label>
+      {field('talk_time', '발표시간 {{발표시간}}', { placeholder: '10분 발표 & 5분 질의응답' })}
+      <label>사전 줌 교육 날짜 {'{{교육일}}'}<input type="date" value={form.edu_date || ''} onChange={event => setForm({ ...form, edu_date: event.target.value })} /></label>
+      {field('edu_time', '교육 시간 {{교육시간}}', { placeholder: '15:00 ~ 16:00' })}
+      {field('company_count', '참여 경영체 수 {{참여경영체수}}', { inputMode: 'numeric', placeholder: '10' })}
+      {field('zoom_link', '줌 링크 {{줌링크}}', { type: 'url', placeholder: 'https://zoom.us/j/…' })}
+      {field('zoom_id', '회의 ID {{회의ID}}', { placeholder: '000 000 0000' })}
+      {field('zoom_pw', '줌 암호 {{줌암호}}')}
+      <p className="span-two fine-print">회신 메일 {'{{회신메일}}'}은 위 '회신 받을 주소', 비어 있으면 사이트 공통 회신 주소({settings.site_reply_to || '관리자 > 발송 이력'})가 들어가요. 식순·오시는 길 그림은 메일 쓰기에서 이미지를 올리고 '본문에 넣기'를 켜면 4번 자리에 순서대로 들어가요.</p>
       <label className="span-two">서명 {'{{서명}}'}<textarea rows={4} value={form.signature ?? DEFAULT_SIGNATURE} onChange={event => setForm({ ...form, signature: event.target.value })} /></label>
     </div>
     <p className="fine-print">문안은 회차마다 저장되고, 새 회차를 처음 열면 직전 회차에서 고친 문안·서명을 이어받아요(첨부는 회차마다 새로 올려요).</p>
