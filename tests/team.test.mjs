@@ -24,9 +24,10 @@ test('needsAssignment: 진단·맞춤 어느 쪽이든 있으면 배정됨, 없�
 });
 
 test('suggestUsername / loginEmail', () => {
-  assert.equal(suggestUsername('이인호'), 'leeinho');
-  assert.equal(suggestUsername('박상일'), 'parksangil');
-  assert.equal(suggestUsername('구소미'), 'koosomi');
+  assert.equal(suggestUsername('홍길동'), 'gdhong');
+  assert.equal(suggestUsername('이인호'), 'ihlee');
+  assert.equal(suggestUsername('박상일'), 'sipark');
+  assert.equal(suggestUsername('구소미'), 'smkoo');
   assert.ok(USERNAME_RE.test(suggestUsername('이형제')));
   assert.equal(loginEmail('LeeInho '), 'leeinho@id.apfs.local');
   assert.equal(loginEmail('a@b.com'), 'a@b.com');

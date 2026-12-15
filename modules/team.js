@@ -33,7 +33,7 @@ export function needsAssignment(company, assigned) {
   return String(company.diagnosis_consultant || '').trim() !== '없음';
 }
 
-// 한글 이름 → 로그인 아이디 제안(국어의 로마자 표기 간단 규칙). 예: 이인호 → leeinho, 박상일 → parksangil
+// 한글 이름 → 로그인 아이디 제안(국어의 로마자 표기 간단 규칙). 예: 홍길동 → gdhong, 박상일 → sipark
 const INITIAL = ['g', 'kk', 'n', 'd', 'tt', 'r', 'm', 'b', 'pp', 's', 'ss', '', 'j', 'jj', 'ch', 'k', 't', 'p', 'h'];
 const MEDIAL = ['a', 'ae', 'ya', 'yae', 'eo', 'e', 'yeo', 'ye', 'o', 'wa', 'wae', 'oe', 'yo', 'u', 'wo', 'we', 'wi', 'yu', 'eu', 'ui', 'i'];
 const FINAL = ['', 'k', 'k', 'k', 'n', 'n', 'n', 't', 'l', 'k', 'm', 'l', 'l', 'l', 'p', 'l', 'm', 'p', 'p', 't', 't', 'ng', 't', 't', 'k', 't', 'p', 't'];
@@ -46,9 +46,10 @@ function syllable(ch) {
 export function suggestUsername(name = '') {
   const chars = [...String(name).replace(/\s+/g, '')];
   if (!chars.length) return '';
-  const first = SURNAME[chars[0]] || syllable(chars[0]);
-  const rest = chars.slice(1).map(syllable).join('');
-  return (first + rest).toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 30);
+  // 이름 글자 첫소리 + 성. 예: 홍길동 → gdhong, 이인호 → ihlee
+  const surname = SURNAME[chars[0]] || syllable(chars[0]);
+  const initials = chars.slice(1).map(ch => syllable(ch).slice(0, 1)).join('');
+  return (initials + surname).toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 30);
 }
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 // 로그인 칸: '@'가 없으면 아이디로 보고 내부 로그인 주소로 바꾼다.

@@ -29,7 +29,7 @@ export default function LoginSettings({ session, profile, pseudoMode, onProfile 
   });
   return <section className="tile login-settings"><div className="tile-head"><h2>로그인</h2></div>
     <form className="login-row" onSubmit={saveUsername}>
-      <label>아이디<input value={username} onChange={event => setUsername(event.target.value)} autoCapitalize="none" spellCheck={false} placeholder="예: leeinho" /></label>
+      <label>아이디<input value={username} onChange={event => setUsername(event.target.value)} autoCapitalize="none" spellCheck={false} placeholder="예: gdhong" /></label>
       <button disabled={busy === 'username' || username.trim().toLowerCase() === (profile.username || '')}>{busy === 'username' ? '저장 중…' : '아이디 저장'}</button>
     </form>
     <p className="fine-print">로그인 화면에서 아이디나 이메일 어느 쪽으로도 들어올 수 있어요.{profile.username ? '' : ' 아이디를 정하면 아이디로도 로그인할 수 있어요.'}</p>
