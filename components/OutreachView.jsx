@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiRequest, sendPseudoOutreachEmail } from '../modules/api';
+import { apiRequest, sendPseudoOutreachEmail, fetchPseudoOutreachInbox } from '../modules/api';
 import { formatDateTime } from '../modules/format';
 import { koreaDate } from '../modules/operationsDashboard';
 import { koreanDay } from '../modules/irCalendar';
@@ -69,6 +69,42 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
       .then(() => { setTab('recruit'); onToast?.('가상 테스트 메일에서 보낸 응답을 모집 현황에 넣었어요.'); load(true); })
       .catch(problem => setError(problem.message));
   }, [initialResponse, eventId, data, session?.pseudoMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 가상 테스트 메일을 받은 분이 다른 기기에서 누른 응답: 서버 수신함에서 받아 와 가상 모집 현황에 넣는다.
+  const pseudoOn = !!session?.pseudoMode;
+  useEffect(() => {
+    if (!pseudoOn || typeof window === 'undefined') return undefined;
+    const KEY = 'apfs-pseudo-inbox-applied';
+    let stop = false, running = false;
+    const names = answer => ({ yes: '참석 가능', proxy: '대리 참석', no: '참석 어려움' })[answer] || answer;
+    async function pull() {
+      if (stop || running || document.visibilityState === 'hidden') return;
+      running = true;
+      try {
+        const rows = await fetchPseudoOutreachInbox(sessionRef.current);
+        let seen = {};
+        try { seen = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* storage blocked */ }
+        let changed = false;
+        for (const row of rows || []) {
+          if (stop || seen[row.sig] === row.responded_at) continue;
+          try {
+            await apiRequest(sessionRef.current, `/outreach/${row.event_id}/simulate-response`, { method: 'POST', body: { contact_id: row.contact_id, answer: row.answer, detail: { ...(row.detail || {}), consent: row.answer !== 'no' } } });
+            const who = row.detail?.name ? `${row.detail.name}님` : '받는 분';
+            onToast?.(`가상 테스트 메일 응답이 들어왔어요: ${row.answer === 'proxy' ? who + ' 대리 참석' : names(row.answer)}`);
+            changed = true;
+          } catch { /* 이 가상 화면에 없는 사람·회차는 건너뜀 */ }
+          seen[row.sig] = row.responded_at;
+        }
+        try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch { /* storage blocked */ }
+        if (changed && !stop) { setTab('recruit'); load(true); }
+      } catch { /* 다음 차례에 다시 */ }
+      finally { running = false; }
+    }
+    pull();
+    const timer = window.setInterval(pull, 15000);
+    window.addEventListener('focus', pull);
+    return () => { stop = true; window.clearInterval(timer); window.removeEventListener('focus', pull); };
+  }, [pseudoOn, userId, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ctx = data && data.event?.id === eventId ? data : null;
   const settings = ctx ? { ...campaignSettings(ctx.campaign, ctx.event), site_reply_to: ctx.site_reply_to || '' } : null;
@@ -215,7 +251,7 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
       const out = await sendPseudoOutreachEmail(session, { recipient: testTo, subject: previewMail.subject, body: previewMail.body, recruit: step.kind === 'recruit' && preview.kind === 'investor',
         contact: { id: preview.id, name: contact.name || preview.name, org: contact.org || preview.org, title: contact.title || '', email: preview.email, phone: contact.phone || '' },
         event: { id: ctx.event.id, round_number: ctx.event.round_number, starts_at: ctx.event.starts_at }, settings });
-      setTestNote(`${out.recipient}로 보냈어요${out.buttons ? ' (응답 버튼 포함 · 눌러도 실제 기록은 안 돼요)' : ''}. 첨부·본문 그림은 테스트 메일에서 빠져요.`);
+      setTestNote(`${out.recipient}로 보냈어요${out.buttons ? (out.inbox ? ' (응답 버튼 포함 · 누르면 이 가상 화면 모집 현황에 들어와요)' : ' (응답 버튼 포함 · 눌러도 실제 기록은 안 돼요)') : ''}. 첨부·본문 그림은 테스트 메일에서 빠져요.`);
     } catch (error) { setProblem(error.message); }
     finally { setBusy(''); }
   }

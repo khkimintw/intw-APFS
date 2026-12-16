@@ -37,6 +37,11 @@ export function sendPseudoOutreachEmail(session, body) {
   return liveRequest(session, '/pseudo-outreach-email', { method: 'POST', body: { ...body, mode: 'pseudo' } });
 }
 
+// 가상 테스트 메일로 받은 분이 누른 응답(보낸 관리자 본인 것만)
+export function fetchPseudoOutreachInbox(session) {
+  return liveRequest(session, '/pseudo-outreach-inbox', { method: 'GET' });
+}
+
 export function requestPseudoAnalysis(session, body) {
   return liveRequest(session, '/pseudo-ai-analysis', { method: 'POST', body });
 }
