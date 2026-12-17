@@ -14,7 +14,7 @@ export const meRole = profile => (isHeadProfile(profile) && !['host', 'admin'].i
 export const ADMIN_NAV = [
   ['', [['home', 'home', '관리 홈', '/admin']]],
   ['구성원', [['accounts', 'shield', '계정 및 권한', '/admin/accounts'], ['people', 'users', '사람 관리', '/admin/people'], ['privacy', 'lock', '개인정보 공개 범위', '/admin/privacy']]],
-  ['운영', [['consultants', 'users', '컨설턴트 명단', '/admin/consultants'], ['kpi', 'check', 'KPI 목표·보정', '/admin/kpi'], ['rates', 'database', '단가 설정', '/admin/rates'], ['activity', 'history', '활동 기록', '/admin/activity'], ['delivery', 'mail', '발송 이력', '/admin/delivery'], ['data', 'database', '데이터 관리', '/admin/data'], ['feedback', 'chat', '받은 의견', '/admin/feedback'], ['keys', 'lock', '연동 키 (API Key)', '/admin/keys']]],
+  ['운영', [['consultants', 'users', '컨설턴트 명단', '/admin/consultants'], ['kpi', 'check', 'KPI 목표·보정', '/admin/kpi'], ['rates', 'database', '단가 설정', '/admin/rates'], ['templates', 'file', '양식 관리', '/admin/templates'], ['files', 'database', '자료·산출물 관리', '/admin/files'], ['activity', 'history', '활동 기록', '/admin/activity'], ['delivery', 'mail', '발송 이력', '/admin/delivery'], ['data', 'database', '데이터 관리', '/admin/data'], ['feedback', 'chat', '받은 의견', '/admin/feedback'], ['keys', 'lock', '연동 키 (API Key)', '/admin/keys']]],
 ];
 // 예전 화면 이름 → 새 주소
 export const LEGACY_REDIRECT = { users: '/admin/accounts', activity: '/admin/activity', delivery: '/admin/delivery', settings: '/settings/profile' };

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { decodeEntities, joinWrapped, parseEventMeta, parseAssistReview, sameCompanyName } from '../modules/reviewPdf.js';
 import { extractPdfText } from '../lib/server/pdfText.js';
-import { estimateTextLines, planSectionPages } from '../modules/investorReview.js';
+import { estimateTextLines, planSectionPages, sectionSizes } from '../modules/investorReview.js';
 
 test('HTML entities from the ASSIST screen are decoded', () => {
   assert.equal(decodeEntities('벌꿀&middot;프로폴리스'), '벌꿀·프로폴리스');
@@ -37,6 +37,28 @@ test('wrapped lines use the column edge when positions are known', () => {
   assert.equal(joinWrapped([{ text: '가나 다라마바사', x2: 98, size }, { text: '아자', x2: 40, size }], { right }), '가나 다라마바사 아자');
   // 끊긴 어절의 뒷부분 줄이 또 끊기면 띄어쓰기로 본다
   assert.equal(joinWrapped([{ text: '가나다라마바사아자', x2: 98, size }, { text: '&middot;영업', x2: 97, size }, { text: '인력', x2: 30, size }], { right }), '가나다라마바사아자·영업 인력');
+});
+
+test('keep-all opinion cells: every wrapped line break is a word boundary', () => {
+  const size = 10, right = 60;
+  // 칸보다 긴 어절이 옆 칸까지 넘쳐 그려져도(x2 > right) 다음 줄과는 띄어 쓴다
+  assert.equal(joinWrapped([{ text: '기능식품과', x2: 75, size }, { text: '경쟁하는', x2: 50, size }, { text: '시장.', x2: 30, size }], { right, keepAll: true }), '기능식품과 경쟁하는 시장.');
+  // 꽉 찬 한 어절 줄도 띄어쓰기 자리
+  assert.equal(joinWrapped([{ text: '가나다라마바', x2: 59, size }, { text: '사아', x2: 30, size }], { right, keepAll: true }), '가나다라마바 사아');
+  // 영문·숫자가 꽉 찬 줄에서 이어지면 붙인다(URL 등)
+  assert.equal(joinWrapped([{ text: 'abcdefgh', x2: 58, size }, { text: 'ij', x2: 20, size }], { right, keepAll: true }), 'abcdefghij');
+  // 가운뎃점·엔티티는 붙인다
+  assert.equal(joinWrapped([{ text: '매출', x2: 30, size }, { text: '&middot;', x2: 40, size }, { text: '손익', x2: 30, size }], { right, keepAll: true }), '매출·손익');
+});
+
+test('Korean list markers are only 가. 나. 다. — a sentence ending like "큼." is not a new item', () => {
+  assert.equal(joinWrapped(['리스크가', '큼. 신제품은', '확장보다']), '리스크가 큼. 신제품은 확장보다');
+  assert.equal(joinWrapped(['첫째 의견', '나. 둘째 의견']), '첫째 의견\n나. 둘째 의견');
+});
+
+test('dash bullet lists flattened onto one line are split back into lines', () => {
+  assert.equal(joinWrapped(['- 수요 확인 - 단, 규모가', '작음']), '- 수요 확인\n- 단, 규모가 작음');
+  assert.equal(joinWrapped(['범위 10 - 20 사이']), '범위 10 - 20 사이');
 });
 
 test('event name gives round and IR date', () => {
@@ -99,7 +121,8 @@ test('ASSIST table is read by column positions, rows merged across pages', () =>
   assert.equal(parsed.rows.length, 3);
   const [a, b, c] = parsed.rows;
   assert.deepEqual([a.investor, a.reviewer, a.email, a.interest, a.followup], ['알파벤처스', '김가상', 'alpha.kim@example.com', '4', '희망']);
-  assert.equal(a.market, '- 시장 규모가 크고 성장성이 있음.\n- 농식품유통플랫폼으로 확장 가능');
+  // ASSIST 의견 칸은 어절 단위 줄바꿈(keep-all) → 줄이 꽉 차도 줄바꿈 자리는 띄어쓰기
+  assert.equal(a.market, '- 시장 규모가 크고 성장성이 있음.\n- 농식품유통 플랫폼으로 확장 가능');
   assert.equal(a.product, '원료·공정 ‘차별’');
   assert.deepEqual([a.team, a.comment], ['팀 역량 우수', '후속 검토']);
   assert.deepEqual([b.investor, b.reviewer, b.email, b.interest, b.followup], ['베타파트너스', '이가상', 'beta@example.com', '2', '미희망']);
@@ -139,12 +162,18 @@ test('the bundled pseudo sample PDF (Chrome print of an ASSIST-like page) is rea
 
 test('PPT section pages: line estimate and page split', () => {
   assert.equal(estimateTextLines('', 100, 10), 1);
-  assert.equal(estimateTextLines('가'.repeat(10), 100, 10), 2); // 10em*1.04 > 10em
-  assert.equal(estimateTextLines('가'.repeat(9), 100, 10), 1);
+  assert.equal(estimateTextLines('가'.repeat(11), 100, 10), 2); // 11×0.92em×1.04 > 10em
+  assert.equal(estimateTextLines('가'.repeat(10), 100, 10), 1);
   assert.equal(estimateTextLines('첫 줄\n둘째 줄', 100, 10), 2);
   assert.deepEqual(planSectionPages([100, 100, 100], 250), [[0, 1], [2]]);
   // 9+1이 아니라 5+5처럼 고르게 나눈다
   assert.deepEqual(planSectionPages(Array(10).fill(50), 460).map(page => page.length), [5, 5]);
   assert.deepEqual(planSectionPages([300, 50], 250), [[0], [1]]);
   assert.deepEqual(planSectionPages([50, 50], 250), [[0, 1]]);
+});
+
+test('section font sizes grow into spare room and shrink at most 10% before splitting', () => {
+  assert.deepEqual(sectionSizes(18), [25, 23.5, 21.5, 20, 18, 17, 16]);
+  assert.equal(sectionSizes(10).at(-1), 10); // 원래 14pt보다 작은 양식은 더 줄이지 않는다
+  assert.ok(sectionSizes(16).every(size => size >= 14));
 });

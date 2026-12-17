@@ -10,7 +10,7 @@ import { sessionLabel } from '../modules/workflow';
 import { buildReportRows, roundLabel, statusText } from '../modules/reportVersions';
 import ReportUploadPanel from './consultant/ReportUploadPanel';
 import { sessionKind } from '../modules/settlementRates';
-import { downloadManagementLog, downloadSettlementClaim } from '../modules/reportDownloads';
+import { downloadManagementLog, downloadSettlementClaim, logReportNote } from '../modules/reportDownloads';
 import { SettlementPeriodList, SettlementTargets, useSettlement } from './settlement/SettlementSchedule';
 import { InternalCell, InternalExtras, useSettlementMoney } from './settlement/InternalAmounts';
 import SettlementMoney from './settlement/SettlementMoney';
@@ -366,15 +366,15 @@ function ManagementLogDownload({ session, disabled }) {
   const validDay=/^\d{4}-\d{2}-\d{2}$/.test(asOf);
   async function downloadLog(){
     if(busy||!validDay)return;setBusy(true);setMessage('');
-    try{const {counts}=await downloadManagementLog(session,asOf);
-      setMessage(counts?.length===4?`내려받았습니다. 경영체 ${counts[0]}곳 · 현장코칭 ${counts[1]}건 · 맞춤형 컨설팅 ${counts[2]}곳 · 사업설명회 ${counts[3]}곳`:'내려받았습니다.');}
+    try{const {report}=await downloadManagementLog(session,asOf);
+      setMessage(`미리보기 창에서 확인한 뒤 내려받으세요. ${logReportNote(report)}`);}
     catch(problem){setMessage(problem.message||'관리일지를 만들지 못했습니다.');}
     finally{setBusy(false);}
   }
   return <div className="report-downloads">
     <section className="surface report-download-card">
       <div><h3>농금원 관리일지 <small>주간 보고</small></h3>
-        <p>접수 경영체(Raw Data)·현장코칭·맞춤형 컨설팅·사업설명회 탭을 플랫폼 기록으로 채운 관리일지 양식입니다. 실적요약은 엑셀에서 자동 계산되고, 파일 암호는 <b>2026</b>입니다.</p></div>
+        <p>관리자 페이지 › 양식 관리에 올린 <b>기준 관리일지</b>(농금원에 낸 최신본)의 행을 그대로 두고, 그 뒤 플랫폼 기록(접수·현장코칭·맞춤형 컨설팅·사업설명회)만 이어 붙입니다. 실적요약은 엑셀 수식으로 계산되고, 파일 암호는 <b>2026</b>입니다. <a className="text-button" href="/admin/templates">양식 관리 ›</a></p></div>
       <label>기준일<input type="date" value={asOf} onChange={event=>setAsOf(event.target.value)}/></label>
       <button type="button" className="primary" disabled={disabled||busy||!validDay} onClick={downloadLog}>{busy?'파일 만드는 중…':'관리일지 XLSX 내려받기'}</button>
       <p className="fine-print" role="status">{message||'기준일까지 접수·진행된 기록이 들어갑니다. 투자상담 건수와 투자 후 지원사업 탭은 플랫폼에 기록이 없어 비워 둡니다.'}</p>
@@ -383,12 +383,12 @@ function ManagementLogDownload({ session, disabled }) {
 }
 
 // 분기 세부 청구내역 — 보고·정산 화면에 남긴다.
-function ReportDownloads({ quarter, sessions, companies, peopleById, rounds, disabled }) {
+function ReportDownloads({ quarter, sessions, companies, peopleById, rounds, session, disabled }) {
   const [onlyReported,setOnlyReported]=useState(false);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function downloadClaim(){
     if(busy)return;setBusy(true);setMessage('');
-    try{const out=await downloadSettlementClaim({companies,sessions,rounds,peopleById,quarter,onlyReported});
+    try{const out=await downloadSettlementClaim({companies,sessions,rounds,peopleById,quarter,onlyReported,session});
       setMessage(`내려받았습니다. 기업진단 ${out.diagnosis}건 · 컨설팅 ${out.consulting}곳 · 사업설명회 ${out.presentations}회`);}
     catch(problem){setMessage(problem.message||'청구내역을 만들지 못했습니다.');}
     finally{setBusy(false);}
@@ -396,7 +396,7 @@ function ReportDownloads({ quarter, sessions, companies, peopleById, rounds, dis
   return <div className="report-downloads">
     <section className="surface report-download-card">
       <div><h3>세부 청구내역 <small>{quarter.slice(0,4)}년 {quarter.slice(-1)}분기</small></h3>
-        <p>기업진단·맞춤형 컨설팅·사업설명회 청구내역 3개 탭에 위 분기의 회차를 채웁니다. 합계와 청구금액은 엑셀 수식으로 계산됩니다.</p></div>
+        <p>기업진단·맞춤형 컨설팅·사업설명회 청구내역 3개 탭에 위 분기의 회차를 채웁니다. 합계와 청구금액은 엑셀 수식으로 계산됩니다. <a className="text-button" href="/admin/templates">양식 바꾸기 ›</a></p></div>
       <label className="check-line"><input type="checkbox" checked={onlyReported} onChange={event=>setOnlyReported(event.target.checked)}/>보고서 제출 완료 회차만</label>
       <button type="button" className="primary" disabled={disabled||busy} onClick={downloadClaim}>{busy?'파일 만드는 중…':'청구내역 XLSX 내려받기'}</button>
       <p className="fine-print" role="status">{message||'IR-DECK(디자인)과 사업설명회 비고(참여 VC 수)는 직접 적어 주세요.'}</p>

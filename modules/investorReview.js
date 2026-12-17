@@ -77,7 +77,9 @@ export function reviewValues({ company, rows, meta = {}, consultant = '' }) {
   const values = {
     COMPANY: company.business_name, ROUND: roundLabel(meta.round || company.ir_round || ''),
     YEAR: (irLabel || koreaDate()).slice(0, 4), IR_DATE: irLabel || irDay, DATE: dotted(koreaDate()),
-    CONSULTANT: consultant || '인트윈', INVESTOR_COUNT: String(summary.count), AVG_SCORE: summary.mean === '-' ? summary.average : summary.mean,
+    CONSULTANT: consultant || '인트윈', INVESTOR_COUNT: String(summary.count),
+    // 평균은 소수 첫째 자리까지 늘 보인다(2 → 2.0): 최고·최저(정수)와 구분되게
+    AVG_SCORE: summary.mean === '-' ? summary.average : Number(summary.mean).toFixed(1),
     MAX_SCORE: summary.max, MIN_SCORE: summary.min, FOLLOWUP_YES: String(summary.followupYes),
   };
   rows.forEach((row, index) => {
@@ -191,7 +193,8 @@ export function estimateTextLines(text, widthPt, sizePt) {
   const perLine = Math.max(1, widthPt / sizePt);
   return String(text ?? '').split('\n').reduce((sum, line) => {
     let em = 0;
-    for (const ch of line) em += /[ᄀ-ᇿ　-鿿가-힣＀-￯]/.test(ch) ? 1 : ch === ' ' ? 0.3 : 0.55;
+    // 한글 글자 폭: Pretendard·Apple SD Gothic Neo 0.865em, Noto Sans KR·맑은 고딕 약 0.92em → 넓은 쪽(0.92)에 4% 여유
+    for (const ch of line) em += /[ᄀ-ᇿ　-鿿가-힣＀-￯]/.test(ch) ? 0.92 : ch === ' ' ? 0.3 : 0.55;
     return sum + Math.max(1, Math.ceil(em * 1.04 / perLine));
   }, 0);
 }
@@ -243,12 +246,23 @@ function extendTableRows(xml, count) {
   return extended;
 }
 
+/** 의견 표 글자 크기 후보(큰 것부터): 양식 크기 × 1.4 … 0.9, 0.5pt 단위. 14pt보다 작게는 줄이지 않는다(양식이 원래 작으면 그 크기까지). */
+export function sectionSizes(baseSize) {
+  const floor = Math.min(baseSize, 14);
+  return [...new Set([1.4, 1.3, 1.2, 1.1, 1, 0.95, 0.9].map(f => Math.max(floor, Math.round(baseSize * f * 2) / 2)))];
+}
+
 const cellWidths = table => elements(table, NS.a, 'gridCol').map(col => Number(col.getAttribute('w')) || 0);
 const runSize = node => { const sz = elements(node, NS.a, 'rPr').map(r => Number(r.getAttribute('sz'))).find(Boolean); return sz ? sz / 100 : 18; };
+// 의견 글자 크기: 행 안에서 {{..}} 칸이 든 run의 크기(번호 칸 글자 크기와 다를 수 있다 — 기본 양식은 번호 21pt, 의견 16pt).
+const tokenSize = row => {
+  const run = elements(row, NS.a, 'r').find(r => /\{\{/.test(r.textContent)) || elements(row, NS.a, 'p').find(p => /\{\{/.test(p.textContent));
+  return run ? runSize(run) : runSize(row);
+};
 
 /**
  * 투자자별 의견 표(MARKET·PRODUCT·COMPANY·종합의견)가 슬라이드를 넘치면
- * 먼저 글자를 14pt까지 줄여 보고, 그래도 넘치면 행을 나눠 같은 모양의 슬라이드를 더 만든다.
+ * 남는 자리만큼 글자를 키우고(최대 1.4배), 넘치면 0.9배까지 줄여 보고, 그래도 넘치면 행을 나눠 같은 모양의 슬라이드를 더 만든다.
  * @returns {Document[]} 첫 장(원본)과 이어지는 장들
  */
 function paginateSections(xml, slideHeight, values) {
@@ -262,7 +276,7 @@ function paginateSections(xml, slideHeight, values) {
   const rows = elements(table, NS.a, 'tr');
   const fixed = rows.filter(row => !SECTION_TOKEN.test(row.textContent)).reduce((sum, row) => sum + (Number(row.getAttribute('h')) || 0) / EMU_PER_PT, 0);
   const body = rows.filter(row => SECTION_TOKEN.test(row.textContent));
-  const baseSize = runSize(body[0]);
+  const baseSize = tokenSize(body[0]);
   const heightAt = size => body.map(row => {
     const minimum = (Number(row.getAttribute('h')) || 0) / EMU_PER_PT;
     const cells = elements(row, NS.a, 'tc');
@@ -273,13 +287,25 @@ function paginateSections(xml, slideHeight, values) {
     }));
     return Math.max(minimum, lines * size * 1.2 + 7.2);
   });
-  const sizes = [baseSize, ...[16, 15, 14].filter(size => size < baseSize)];
-  let size = sizes.find(candidate => fixed + heightAt(candidate).reduce((a, b) => a + b, 0) <= available);
-  const resize = target => { if (target === baseSize) return; for (const row of body) for (const tag of ['rPr', 'endParaRPr']) for (const node of elements(row, NS.a, tag)) node.setAttribute('sz', String(Math.round(target * 100))); };
+  // 글자 크기: 남는 자리가 있으면 양식 크기(기본 18pt)의 1.4배까지 키우고(빈 아래쪽 대신 읽기 쉬운 글자),
+  // 넘치면 0.9배(기본 16pt)까지만 줄여 본다. 그래도 넘치면 같은 모양의 장으로 나누고, 나눈 장 수가 같은 범위에서 가장 큰 크기를 쓴다.
+  const sizes = sectionSizes(baseSize);
+  const total = candidate => fixed + heightAt(candidate).reduce((a, b) => a + b, 0);
+  // 의견 칸만 키우거나 줄인다(번호 칸 글자는 양식 그대로).
+  const resize = target => {
+    if (target === baseSize) return;
+    for (const row of body) for (const cell of elements(row, NS.a, 'tc')) {
+      if (!/\{\{/.test(cell.textContent)) continue;
+      for (const tag of ['rPr', 'endParaRPr']) for (const node of elements(cell, NS.a, tag)) node.setAttribute('sz', String(Math.round(target * 100)));
+    }
+  };
+  let size = sizes.find(candidate => total(candidate) <= available);
   if (size) { resize(size); return [xml]; }
-  size = sizes.at(-1);
+  const pagesAt = candidate => planSectionPages(heightAt(candidate), available - fixed);
+  const fewest = pagesAt(sizes.at(-1)).length;
+  size = sizes.find(candidate => pagesAt(candidate).length <= fewest) ?? sizes.at(-1);
   resize(size);
-  const groups = planSectionPages(heightAt(size), available - fixed);
+  const groups = pagesAt(size);
   if (groups.length < 2) return [xml];
   const docs = groups.map((_, k) => (k ? xml.cloneNode(true) : xml));
   docs.forEach((doc, k) => {

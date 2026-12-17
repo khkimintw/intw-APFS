@@ -35,7 +35,8 @@ import { companyIntake } from '../modules/intakeDate';
 import ImportPanel from './ImportPanel';
 import { uploadPending } from '../modules/weeklyUpload';
 import CompanyDocuments from './CompanyDocuments';
-import CompanyAIAnalysis from './CompanyAIAnalysis';
+import CompanyAIAnalysis, { requestAnalysisRetry } from './CompanyAIAnalysis';
+import CompanyOutputs from './CompanyOutputs';
 import { ConsultantSettlementBanner } from './settlement/SettlementSchedule';
 import TeamBoard from './team/TeamBoard';
 import MyAvailability, { AvailabilityPrompt } from './availability/MyAvailability';
@@ -51,7 +52,7 @@ import { usePersonPanel } from './people/PersonPanel';
 import { ConsultantNames } from './people/PersonName';
 
 const blank = { business_name: '', business_registration_number: '', founded_year: '', theme: '', presentation_date: '', program_year: String(new Date().getFullYear()), business_summary: '', consultant_id: '', status: '배정 대기', cooperation_level: '', report_status: '미제출', ir_direct: false, ir_confirmed: false, ir_scheduled_at:'', representative_name:'', representative_phone:'', representative_email:'', representative_birth_year:'', representative_gender:'', contact_name:'', contact_phone:'', contact_email:'', address:'', address_verification:'미확인', notes:'', intween_notes:'', category_major:'', category_minor:'', startup_stage:'', revenue:'', ir_hope_period:'', diagnosis_need:'' };
-const DETAIL_TABS=[['overview','개요'],['documents','받은 자료'],['sessions','진단·컨설팅'],['analysis','사수래 AI 보고서'],['history','이력']];
+const DETAIL_TABS=[['overview','개요'],['documents','받은 자료'],['sessions','진단·컨설팅'],['analysis','사수래 AI 보고서'],['outputs','산출물'],['history','이력']];
 const DESTINATION_TABS={'company-documents-title':'documents','sasurae-ai-analysis':'analysis','company-contacts':'overview',sessions:'sessions',history:'history'};
 const EMPTY_OPS = {emails:[],aiRuns:[],irFiles:{},emailReady:false,aiReady:false,irReady:false};
 const roleLabels = { host: '소유자(host)', admin: '관리자', user: '사용자' };
@@ -719,7 +720,7 @@ export default function Workspace() {
   const unassignedCount = admin ? companies.filter(awaitingConsultant).length : 0; // 자체 컨설턴트(경영체에서 구함)는 미배정으로 세지 않는다
   const badges = { ...(admin && pendingUpload ? { import: '이번 주' } : {}), ...(unassignedCount ? { assign: String(unassignedCount) } : {}) };
   return <MemberShell active={section} onNavigate={id => { setSection(id); window.scrollTo({ top: 0 }); }} badges={badges} notifyKey={notifyKey}>
-    <AIRunTracker runs={analysisRuns} companies={companies} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions"><button type="button" className="ghost-button" onClick={refresh} disabled={busy||mutationBusy}>새로고침</button>{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
+    <AIRunTracker runs={analysisRuns} companies={companies} onRetry={requestAnalysisRetry} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions"><button type="button" className="ghost-button" onClick={refresh} disabled={busy||mutationBusy}>새로고침</button>{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
       {error && <div className="alert error" role="alert">{error}<button onClick={() => setError('')}>닫기</button></div>}{toast && <div className="toast" role="status">✓ {toast}{toastAction && <button type="button" className="toast-action" onClick={async()=>{const run=toastAction.run;setToastAction(null);setToast('');await run();}}>{toastAction.label}</button>}</div>}
       {!admin && profile.user_kind==='consultant' && section!=='detail' && <ConsultantSettlementBanner session={serviceSession} sessions={allSessions} showSchedule={section==='reports'}/>}
       {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={dashboardOps} kpiSettings={kpiSettings} irEvents={irRounds}
@@ -778,7 +779,7 @@ export default function Workspace() {
         const count=materials?Object.values(materials).filter(item=>item.received).length:null;
         const consultant=consultantText(selected, peopleById[selected.consultant_id]?.display_name || (selected.consultant_id?'배정됨':noConsultantLabel(selected)));
         const run=analysisRuns.find(item=>item.company_id===selected.id);
-        const tabs=DETAIL_TABS.filter(([id])=>id!=='history'||admin||pseudoMode);
+        const tabs=DETAIL_TABS.filter(([id])=>(id!=='history'||admin||pseudoMode)&&(id!=='outputs'||admin||pseudoMode||profile.user_kind==='consultant'));
         const activeTab=tabs.some(([id])=>id===detailTab)?detailTab:'overview';
         const key=(pseudoMode||'live')+':'+selected.id;
         function moveTab(event,index){
@@ -820,6 +821,7 @@ export default function Workspace() {
               busy={mutationBusy} materials={materials} emails={emailMessages} onAssign={()=>setBatchAction({kind:'assign',ids:[selected.id]})} onDesignated={()=>refresh()} onCompanyChanged={()=>refresh()} onToast={setToast}
               onEdit={()=>startEdit(selected)} onStatus={status=>mutate(async()=>{await apiRequest(serviceSession,'/companies/'+selected.id,{method:'PATCH',body:{status}});await refresh();},`단계를 '${status}'(으)로 바꿨어요.`)} onAbandon={()=>abandonCompany(selected)} onFiles={()=>selectDetailTab('documents')} onEditIR={()=>setIrEditingId(selected.id)} onMail={openEmailComposer}/>}
             {activeTab==='documents'&&<CompanyDocuments key={key} company={selected} session={serviceSession} profile={profile}/>}
+            {activeTab==='outputs'&&<CompanyOutputs key={key} company={selected} session={serviceSession} profile={profile}/>}
             {activeTab==='analysis'&&<CompanyAIAnalysis runs={analysisRuns} key={key} company={selected} session={serviceSession} profile={profile} onOpenDocuments={()=>selectDetailTab('documents')}/>}
             {activeTab==='sessions'&&<section className="surface detail-rounds">
         <ReportVersions key={selected.id} company={selected} session={serviceSession} rawSession={session} editor={editor} admin={admin} legacySessions={currentSessions} onDownloadLegacy={downloadSessionReport} onToast={setToast}/>

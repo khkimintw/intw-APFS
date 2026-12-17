@@ -52,6 +52,7 @@ const mode = values => {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 };
 const birthYear = value => { const m = /(\d{4})/.exec(String(value || '')); return m ? Number(m[1]) : ''; };
+const inYearDay = (day, year) => /^\d{4}-\d{2}-\d{2}$/.test(day || '') && day.slice(0, 4) === year;
 const yearNumber = value => { const n = Number(String(value || '').trim()); return Number.isInteger(n) && n > 1800 ? n : String(value || '').trim(); };
 const pending = day => (day ? `(${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))} 예정)` : '(협의중)');
 
@@ -68,8 +69,13 @@ const hadIR = company => company.status !== '포기' && Boolean(company.ir_confi
  * DB 기록 → 탭별 행(값 배열). 순수 함수라 서버·브라우저·테스트에서 같은 결과를 낸다.
  * companies: 연락처가 가려지지 않은 관리자 기록, sessions: 상담 회차, rounds: ir_events, reviews: 검토 의견서 기록.
  */
-export function buildLogRows({ companies = [], sessions = [], rounds = [], reviews = [], asOf }) {
+export function buildLogRows({ companies: allCompanies = [], sessions = [], rounds = [], reviews = [], asOf, year }) {
   const today = asOf || koreaDate();
+  // 관리일지는 한 해(사업연도) 단위. 숨긴(보관) 경영체와 다른 해 기록은 넣지 않는다.
+  const logYear = String(year || today.slice(0, 4));
+  const inYear = day => !/^\d{4}-\d{2}-\d{2}$/.test(day || '') || day.slice(0, 4) === logYear;
+  const companies = allCompanies.filter(company => !company.archived_at
+    && (!company.program_year || String(company.program_year) === logYear || inYearDay(normalizeIntakeDate(company.intake_date, company.program_year), logYear)));
   const byId = new Map(companies.map(company => [company.id, company]));
   const intake = company => normalizeIntakeDate(company.intake_date, company.program_year);
 
@@ -87,7 +93,7 @@ export function buildLogRows({ companies = [], sessions = [], rounds = [], revie
     });
 
   const dated = session => /^\d{4}-\d{2}-\d{2}$/.test(session.scheduled_on || '') ? session.scheduled_on : '';
-  const own = sessions.filter(session => byId.has(session.company_id) && byId.get(session.company_id).status !== '포기');
+  const own = sessions.filter(session => byId.has(session.company_id) && byId.get(session.company_id).status !== '포기' && inYear(dated(session)));
   const order = (a, b) => (dated(a) || '9999').localeCompare(dated(b) || '9999');
 
   const coaching = own.filter(session => session.kind === 'diagnosis').sort(order).map((session, index) => {
@@ -118,7 +124,7 @@ export function buildLogRows({ companies = [], sessions = [], rounds = [], revie
   for (const run of [...reviews].filter(run => run?.company_id && run.status !== 'failed' && Array.isArray(run.rows) && run.rows.length)
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))) if (!latestReview.has(run.company_id)) latestReview.set(run.company_id, run);
   const irItems = companies.filter(hadIR).map(company => ({ company, ...(irDay(company, rounds, today) || {}) }))
-    .filter(item => item.day && item.day <= today)
+    .filter(item => item.day && item.day <= today && item.day.slice(0, 4) === logYear)
     .sort((a, b) => a.day.localeCompare(b.day) || (a.company.ir_round || 0) - (b.company.ir_round || 0) || a.company.business_name.localeCompare(b.company.business_name, 'ko'));
   const groupKey = item => item.day + ':' + (item.company.ir_round || '');
   const themes = new Map();
@@ -141,41 +147,110 @@ export function buildLogRows({ companies = [], sessions = [], rounds = [], revie
 
 const columnName = n => { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 
-/** 견본 행의 서식을 복사하며 값을 쓴다. xlsx-populate의 내부 _styleId를 그대로 옮긴다. */
-function writeRows(sheet, [sampleRow, width], rows) {
-  const styles = Array.from({ length: width }, (_, i) => sheet.cell(sampleRow, i + 1)._styleId);
-  const height = sheet.row(sampleRow).height();
-  rows.forEach((values, r) => {
-    const row = sampleRow + r;
+// ── 기준 파일(지금까지 농금원에 낸 관리일지) 위에 쌓기 ─────────────────────────────
+// 관리자가 올린 기준 파일의 행은 하나도 지우거나 바꾸지 않는다. 시스템 기록 중 기준 파일에 없는 것만 아래에 이어 붙이고,
+// 맞춤형 컨설팅은 같은 경영체 행의 비어 있는 회차 칸만 채운다. 빈 양식이면 3행부터 채우는 예전 동작과 같다.
+export const normName = value => String(value ?? '').normalize('NFKC')
+  .replace(/주식회사|농업회사법인|영농조합법인|유한회사|\(주\)|\(유\)|㈜|\(농\)|\(영\)/g, '').replace(/[\s()·.,\-_]/g, '').toLowerCase();
+const regDigits = value => String(value ?? '').replace(/\D/g, '');
+const blank = value => value === undefined || value === null || String(value).trim() === '';
+const cellText = cell => { const v = cell.value(); return v && typeof v === 'object' && typeof v.text === 'function' ? v.text() : v; };
+/** 이름 열 기준 마지막 데이터 행(없으면 헤더 행). */
+function lastDataRow(sheet, cols, headerRow) {
+  const end = sheet.usedRange()?.endCell().rowNumber() || headerRow;
+  let last = headerRow;
+  for (let r = headerRow + 1; r <= end; r++) if (cols.some(c => !blank(cellText(sheet.cell(r, c))))) last = r;
+  return last;
+}
+const MERGE = {
+  raw: { name: 4, reg: 3, rowName: 3, rowReg: 2 },
+  coaching: { name: 5, reg: 4, rowName: 4, rowReg: 3 },
+  consulting: { name: 3, reg: 2, rowName: 2, rowReg: 1 },
+  ir: { name: 4, reg: 3, rowName: 3, rowReg: 2, date: 6, rowDate: 5 },
+};
+function appendInto(sheet, [sampleRow, width], rows, spec, { fillRounds = false } = {}) {
+  const headerRow = sampleRow - 1;
+  const last = lastDataRow(sheet, [spec.name, spec.reg], headerRow);
+  const fresh = last === headerRow; // 빈 양식
+  const index = new Map();
+  for (let r = headerRow + 1; r <= last; r++) {
+    const name = normName(cellText(sheet.cell(r, spec.name))), reg = regDigits(cellText(sheet.cell(r, spec.reg)));
+    const date = spec.date ? cellText(sheet.cell(r, spec.date)) : '';
+    for (const key of [name && 'n:' + name, reg.length >= 10 && 'r:' + reg]) if (key) index.set(spec.date ? key + '@' + date : key, r);
+  }
+  const findRow = values => {
+    const name = normName(values[spec.rowName]), reg = regDigits(values[spec.rowReg]);
+    const date = spec.date ? values[spec.rowDate] : '';
+    for (const key of [name && 'n:' + name, reg.length >= 10 && 'r:' + reg]) { const hit = key && index.get(spec.date ? key + '@' + date : key); if (hit) return hit; }
+    return 0;
+  };
+  const added = [], filled = [];
+  for (const values of rows) {
+    const hit = fresh ? 0 : findRow(values);
+    if (!hit) { added.push(values); continue; }
+    if (fillRounds) { // 같은 경영체: 비어 있는 회차(월·일자·대면) 칸만 채운다
+      let changed = false;
+      for (let round = 0; round < 4; round++) {
+        const col = 13 + round * 3, from = 12 + round * 3;
+        if (blank(values[from + 1]) || !blank(cellText(sheet.cell(hit, col + 1)))) continue;
+        for (let k = 0; k < 3; k++) if (!blank(values[from + k])) sheet.cell(hit, col + k).value(values[from + k]);
+        changed = true;
+      }
+      if (changed) filled.push(hit);
+    }
+  }
+  const styleRow = fresh ? sampleRow : last;
+  const styles = Array.from({ length: width }, (_, i) => sheet.cell(styleRow, i + 1)._styleId);
+  const height = sheet.row(styleRow).height();
+  const lastSeq = fresh ? 0 : Number(cellText(sheet.cell(last, 1))) || (last - headerRow);
+  const start = fresh ? sampleRow : last + 1;
+  added.forEach((values, i) => {
+    const row = start + i;
     if (height) sheet.row(row).height(height);
     for (let c = 0; c < width; c++) {
       const cell = sheet.cell(row, c + 1);
       if (styles[c] !== undefined) cell._styleId = styles[c];
-      const value = values[c];
-      cell.value(value === '' || value === null || value === undefined ? undefined : value);
+      const value = c === 0 ? lastSeq + i + 1 : values[c];
+      cell.value(blank(value) ? undefined : value);
     }
   });
-  const last = sampleRow + Math.max(rows.length, 1) - 1;
-  // 템플릿에 이미 있는 필터의 범위만 넓힌다. sheet.autoFilter()는 필터를 하나 더 만들어 Excel이 '복구'를 요구한다.
+  const end = Math.max(start + added.length - 1, last, sampleRow);
   const filter = (sheet._node?.children || []).find(child => child?.name === 'autoFilter');
   if (filter) {
-    filter.attributes.ref = `A${sampleRow - 1}:${columnName(width)}${last}`;
+    filter.attributes.ref = `A${headerRow}:${columnName(width)}${end}`;
     filter.children = (filter.children || []).filter(child => child?.name !== 'sortState');
   }
-  return last;
+  return { start, added, filled: filled.length, kept: fresh ? 0 : last - headerRow };
 }
 
-/** 템플릿(ArrayBuffer/Buffer)에 행을 채워 암호를 건 파일을 돌려준다(브라우저: Blob, Node: Buffer). */
-export async function writeManagementLog(XlsxPopulate, template, rows, { password = LOG_PASSWORD } = {}) {
-  const workbook = await XlsxPopulate.fromDataAsync(template);
-  writeRows(workbook.sheet(LOG_SHEETS.raw), LAYOUT.raw, rows.raw);
-  writeRows(workbook.sheet(LOG_SHEETS.coaching), LAYOUT.coaching, rows.coaching);
-  writeRows(workbook.sheet(LOG_SHEETS.consulting), LAYOUT.consulting, rows.consulting);
+/** 기준 파일(또는 빈 양식)을 연다. 농금원 관리일지는 암호(2026)가 걸려 있을 수 있다. */
+export async function openLogWorkbook(XlsxPopulate, template) {
+  try { return await XlsxPopulate.fromDataAsync(template); }
+  catch { return XlsxPopulate.fromDataAsync(template, { password: LOG_PASSWORD }); }
+}
+
+/** 기준 파일 위에 시스템 기록을 쌓아 파일을 돌려준다(브라우저: Blob, Node: Buffer). report: 탭별 유지·추가·채움 수 */
+export async function writeManagementLog(XlsxPopulate, template, rows, { password = LOG_PASSWORD, report = {} } = {}) {
+  const workbook = await openLogWorkbook(XlsxPopulate, template);
+  report.raw = appendInto(workbook.sheet(LOG_SHEETS.raw), LAYOUT.raw, rows.raw, MERGE.raw);
+  report.coaching = appendInto(workbook.sheet(LOG_SHEETS.coaching), LAYOUT.coaching, rows.coaching, MERGE.coaching);
+  report.consulting = appendInto(workbook.sheet(LOG_SHEETS.consulting), LAYOUT.consulting, rows.consulting, MERGE.consulting, { fillRounds: true });
   const irSheet = workbook.sheet(LOG_SHEETS.ir);
-  writeRows(irSheet, LAYOUT.ir, rows.ir);
+  // IR은 이어 붙인 행끼리만 같은 날·회차를 묶어 회차명 칸을 병합한다.
+  const irAdded = new Set(), irKeep = [];
+  report.ir = appendInto(irSheet, LAYOUT.ir, rows.ir, MERGE.ir);
+  for (const values of report.ir.added) irAdded.add(values);
+  rows.ir.forEach((values, i) => { if (irAdded.has(values)) irKeep.push(i); });
+  const pos = new Map(irKeep.map((i, k) => [i, report.ir.start + k]));
   for (const group of rows.irGroups || []) {
-    if (group.end > group.start) irSheet.range(`G${LAYOUT.ir[0] + group.start}:G${LAYOUT.ir[0] + group.end}`).merged(true);
+    const span = []; for (let i = group.start; i <= group.end; i++) if (pos.has(i)) span.push(pos.get(i));
+    if (span.length > 1 && span[span.length - 1] - span[0] === span.length - 1) irSheet.range(`G${span[0]}:G${span[span.length - 1]}`).merged(true);
   }
+  for (const key of Object.keys(report)) report[key] = { kept: report[key].kept, added: report[key].added.length, filled: report[key].filled };
+  // 기준 파일의 수식(순번·월·실적요약)은 다시 저장하면 계산값이 비므로, 엑셀이 열 때 전부 다시 계산하게 한다.
+  const calc = (workbook._node?.children || []).find(child => child?.name === 'calcPr');
+  if (calc) calc.attributes = { ...(calc.attributes || {}), fullCalcOnLoad: 1 };
+  else workbook._node?.children?.push({ name: 'calcPr', attributes: { fullCalcOnLoad: 1 }, children: [] });
   return workbook.outputAsync(password ? { password } : undefined);
 }
 

@@ -1,3 +1,4 @@
+import { downloadBlob as sharedDownload } from './exportXlsx.js';
 import { formatDateTime } from './format.js';
 const REPORT_FONT = 'NanumGothic';
 const WORD_FONT = { ascii: REPORT_FONT, hAnsi: REPORT_FONT, eastAsia: REPORT_FONT, cs: REPORT_FONT };
@@ -49,15 +50,8 @@ export function reportMarkdown(report) {
   return lines.join('\n');
 }
 
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function downloadBlob(blob, filename, options) {
+  sharedDownload(blob, filename, options);
 }
 
 async function loadReportFont() {
@@ -110,7 +104,7 @@ export async function downloadWordReport(report, filename) {
     } } },
     sections: [{ properties: { page: { size: { width: 11906, height: 16838 } } }, children }],
   });
-  downloadBlob(await Packer.toBlob(doc), filename + '.docx');
+  downloadBlob(await Packer.toBlob(doc), filename + '.docx', { previewBlob: new Blob([reportMarkdown(report)], { type: 'text/markdown' }), previewKind: 'markdown', note: 'Word 파일 내용을 미리 보여 드려요(글꼴·표 모양은 Word에서 조금 다를 수 있어요).' });
 }
 
 export async function downloadPdfReport(report, filename) {

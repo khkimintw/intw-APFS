@@ -1,4 +1,5 @@
 'use client';
+import DownloadPreviewHost from './preview/DownloadPreview';
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SUPABASE_URL, SUPABASE_KEY } from '../lib/public-config';
 import { supabase } from '../lib/supabase';
@@ -189,7 +190,7 @@ export default function AppProvider({ children }) {
   // 가상 화면에서 고른 사람이 탈퇴했거나(다시 가입 화면), 다시 가입해 승인 대기면 실제와 같은 화면을 보여 준다.
   if (ready && pseudoMode && pseudoSelf?.withdrawn_at) return <AuthCard><RejoinCard session={serviceSession} profile={pseudoSelf} pseudoMode onRejoined={() => setPseudoTick(n => n + 1)} onLeavePseudo={() => setPseudoPersona({ id: 'p-owner', kind: 'admin' })} /></AuthCard>;
   if (ready && pseudoMode && pseudoSelf?.rejoined_at && !pseudoSelf.approved) return <AuthCard title="다시 가입 · 승인 대기 중"><p>{pseudoSelf.display_name}님이 이전 정보로 다시 가입했어요. 관리자가 ‘계정 및 권한’에서 승인하면 업무 화면을 쓸 수 있어요.</p><p className="alert info">가상 미리보기: 가상 소유자로 바꿔 ‘계정 및 권한’에서 승인해 볼 수 있어요.</p><button type="button" className="primary" onClick={() => setPseudoPersona({ id: 'p-owner', kind: 'admin' })}>가상 소유자로 보기</button></AuthCard>;
-  if (ready) return <AppContext.Provider value={ctx}><PersonPanelProvider><Fragment key={pseudoMode ? 'g' + pseudoGen : 'live'}>{children}</Fragment></PersonPanelProvider></AppContext.Provider>;
+  if (ready) return <AppContext.Provider value={ctx}><PersonPanelProvider><Fragment key={pseudoMode ? 'g' + pseudoGen : 'live'}>{children}</Fragment><DownloadPreviewHost /></PersonPanelProvider></AppContext.Provider>;
   if (!supabase) return <AuthCard title="연결 설정이 필요합니다"><p>이 배포의 Supabase URL과 publishable key가 아직 설정되지 않았습니다. 관리자가 프로젝트 전용 공개 연결값을 설정해야 로그인할 수 있습니다.</p>{PREVIEW_ALLOWED && <button type="button" className="primary" onClick={() => setPreviewOnly(true)}>가상 화면 둘러보기</button>}</AuthCard>;
   if (busy) return <AuthCard title="연결 상태 확인 중"><p role="status">잠시 기다려 주세요.</p></AuthCard>;
   if (session && !profile) return <AuthCard title="계정 권한 확인이 필요합니다"><p role="alert">{message || '프로필을 확인하지 못했습니다. 관리자에게 계정 설정 확인을 요청해 주세요.'}</p><button onClick={() => loadProfile(session)}>다시 확인</button><button onClick={signOut}>로그아웃</button></AuthCard>;

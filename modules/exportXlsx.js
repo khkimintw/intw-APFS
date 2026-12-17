@@ -77,7 +77,18 @@ export async function buildCompanyXlsx(rows, { from, to, resolveConsultant, onPr
   return new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
-export function downloadBlob(blob, filename) {
+// 내려받기는 먼저 미리보기 창(components/preview/DownloadPreview.jsx)을 연다. 창이 없는 화면이면 바로 저장한다.
+export const PREVIEW_EVENT = 'apfs-download-preview';
+/** options: { preview=true, previewBlob(미리보기에 쓸 다른 파일 — 예: 암호 없는 같은 내용), note(창 위 안내 한 줄) } */
+export function downloadBlob(blob, filename, options = {}) {
+  const { preview = true, previewBlob = null, previewKind = '', note = '' } = options || {};
+  if (preview && typeof window !== 'undefined' && window.__apfsPreviewHost) {
+    window.dispatchEvent(new CustomEvent(PREVIEW_EVENT, { detail: { blob, filename, previewBlob, previewKind, note } }));
+    return;
+  }
+  saveBlob(blob, filename);
+}
+export function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();

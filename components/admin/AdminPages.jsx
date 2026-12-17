@@ -1,4 +1,6 @@
 'use client';
+import TemplateManager from './TemplateManager';
+import FileManager from './FileManager';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PersonName } from '../people/PersonName';
@@ -41,7 +43,7 @@ export function AdminHome() {
   const links = [
     ['/admin/accounts', 'shield', '계정 및 권한', '승인·역할·구성원 관리 권한', admin], ['/admin/people', 'users', '사람 관리', '프로필 정보 고치기', true],
     ['/admin/privacy', 'lock', '개인정보 공개 범위', '연락처 등 누가 볼 수 있는지', admin], ['/admin/consultants', 'users', '컨설턴트 명단', '배정 대상 등록·계정 연결', admin], ['/admin/activity', 'history', '활동 기록', '변경 내역 보기·되돌리기', admin],
-    ['/admin/kpi', 'check', 'KPI 목표·보정', '대시보드 목표·수기 보정', admin], ['/admin/rates', 'database', '단가 설정', '외부용·내부용 × 수도권·지방', admin], ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
+    ['/admin/kpi', 'check', 'KPI 목표·보정', '대시보드 목표·수기 보정', admin], ['/admin/rates', 'database', '단가 설정', '외부용·내부용 × 수도권·지방', admin], ['/admin/templates', 'file', '양식 관리', '관리일지 기준 파일·청구내역·검토의견서 양식', admin], ['/admin/files', 'database', '자료·산출물 관리', '올라온 파일·AI 보고서·검토의견서 → Drive 링크', admin], ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
     ['/admin/keys', 'lock', '연동 키 (API Key)', 'Claude·GitHub·OpenAI 키 넣기', admin],
   ].filter(item => item[4]);
   return <AdminShell title="관리 홈" subtitle="계정, 구성원 정보, 기록을 한곳에서 관리해요." need="people">
@@ -262,6 +264,21 @@ export function RatesPage() {
   return <AdminShell title="단가 설정" subtitle="회차 종류별 외부용(농금원 청구)·내부용(인트윈 내부) 단가를 수도권·지방으로 나눠 정해요. 보고·정산 화면이 이 표로 금액을 계산해요."
     actions={<Link className="ghost-button" href="/?s=settlement">보고·정산 보기</Link>}>
     <RateTable session={serviceSession} />
+  </AdminShell>;
+}
+
+export function FilesPage() {
+  const { serviceSession, profile } = useApp();
+  return <AdminShell title="자료·산출물 관리" subtitle="올라온 자료·사수래 AI 보고서·검토의견서를 한곳에서 보고, 내려받아 인트윈 Google Drive에 올린 뒤 링크로 바꿔 저장소를 가볍게 해요.">
+    <FileManager session={serviceSession} profile={profile} />
+  </AdminShell>;
+}
+
+export function TemplatesPage() {
+  const { serviceSession } = useApp();
+  return <AdminShell title="양식 관리" subtitle="관리일지(기준 파일)·세부 청구내역·검토의견서 PPT 양식을 바꾸고 버전을 관리해요. 내려받기 화면은 여기서 '사용 중'인 양식을 씁니다."
+    actions={<Link className="ghost-button" href="/?s=reports">보고 현황 보기</Link>}>
+    <TemplateManager session={serviceSession} />
   </AdminShell>;
 }
 

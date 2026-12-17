@@ -38,7 +38,7 @@ test('values fill section tables by number and list only follow-up investors', (
   assert.equal(v.OVERALL_1, '종합 의견\n보완 요청: 매출 자료');
   assert.equal(v.OVERALL_2, '보수적');
   assert.equal(v.OVERALL_3, '-');
-  assert.deepEqual([v.INVESTOR_COUNT, v.MAX_SCORE, v.MIN_SCORE, v.AVG_SCORE], ['3', '3', '1', '2']);
+  assert.deepEqual([v.INVESTOR_COUNT, v.MAX_SCORE, v.MIN_SCORE, v.AVG_SCORE], ['3', '3', '1', '2.0']);
   assert.deepEqual([v.LEAD_ORG_1, v.LEAD_NAME_1, v.LEAD_TITLE_1, v.LEAD_PHONE_1, v.LEAD_EMAIL_1, v.LEAD_INTEREST_1, v.LEAD_NO_1], ['A벤처스', '김OO', '이사', '010-0000-0001', 'a@example.com', '3', '1']);
   assert.equal(Object.hasOwn(v, 'LEAD_ORG_2'), false);
 });

@@ -2,10 +2,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { extractInvestorReview, apiRequest } from '../modules/api';
 import { downloadBlob } from '../modules/exportXlsx';
-import { REVIEW_SAMPLE_URL, fillReviewTemplate, interestOf, isReviewEligible, loadDefaultTemplate, reviewSummary, reviewValues, wantsFollowup } from '../modules/investorReview';
+import { REVIEW_SAMPLE_URL, fillReviewTemplate, interestOf, isReviewEligible, loadDefaultTemplate, reviewSummary, reviewValues } from '../modules/investorReview';
 import { koreaTimestamp } from '../modules/operationsDashboard';
 import { AIRunProgress } from './AIProgress';
 import { saveRun, replacePpt, fetchRunFile } from '../modules/reviewRuns';
+import PptxPreview from './preview/PptxPreview';
 
 const ESTIMATE_MS = 35000;
 const SOURCE_LABEL = { text: '자동 읽기', ai: 'AI 읽기' };
@@ -15,7 +16,6 @@ const FOLLOWUP_OPTIONS = ['희망', '미희망'];
 const FIELDS = [['investor', '소속(투자사)', 'input'], ['interest', '투자관심도(1~5)', 'input'], ['followup', '후속 미팅', 'input'],
   ['reviewer', '성명', 'input'], ['title', '직함', 'input'], ['phone', '연락처', 'input'], ['email', '이메일', 'input'],
   ['market', 'MARKET', 'textarea'], ['product', 'PRODUCT (TECH)', 'textarea'], ['team', 'COMPANY', 'textarea'], ['comment', '종합의견', 'textarea'], ['request', '보완 요청', 'textarea']];
-const SECTIONS = [['MARKET', 'MARKET (투자자별 검토 결과)'], ['PRODUCT', 'PRODUCT (TECH) (투자자별 검토 결과)'], ['TEAM', 'COMPANY (투자자별 검토 결과)'], ['OVERALL', '종합의견 (투자자별 검토 결과)']];
 
 async function historyRequest(account, entry) {
   const db = await new Promise((resolve, reject) => {
@@ -33,25 +33,6 @@ async function historyRequest(account, entry) {
       tx.onabort = () => reject(tx.error);
     });
   } finally { db.close(); }
-}
-
-// 실제 PPT 양식(public/templates · 농금원 실사용 검토의견서)과 같은 순서로 그린 축소 미리보기
-function SlideThumbs({ values, rows }) {
-  const head = title => <><b className="thumb-title">검토의견서</b><span className="thumb-line">{values.YEAR}년 농림수산식품경영체 {values.ROUND} 사업설명회(IR) · 기업명 {values.COMPANY}</span>{title && <i className="thumb-band">{title}</i>}</>;
-  const leads = rows.map((row, i) => ({ row, n: i + 1 })).filter(({ row }) => wantsFollowup(row.followup));
-  const slides = [
-    <div className="thumb-cover" key="cover"><span className="thumb-tag">{values.YEAR}년 농림수산식품경영체<br />{values.ROUND} 사업설명회(IR)</span>
-      <small>{values.IR_DATE}</small><strong>검토의견서</strong><i className="thumb-bar" /><span className="thumb-meta">기업명 l {values.COMPANY}</span></div>,
-    <div className="thumb-body" key="guide">{head('')}<p className="thumb-guide">평가 항목 안내 · MARKET · PRODUCT (TECH) · COMPANY · 종합의견 · 투자관심도(1~5) · 후속 미팅 의향</p></div>,
-    ...SECTIONS.map(([key, title]) => <div className="thumb-body" key={key}>{head(title)}
-      <table><tbody>{rows.map((_, i) => <tr key={i}><td>{i + 1}</td><td>{values[`${key}_${i + 1}`]}</td></tr>)}</tbody></table></div>),
-    <div className="thumb-body" key="interest">{head('투자 관심도')}
-      <div className="thumb-kpis"><span>참여 투자자 수<em>{values.INVESTOR_COUNT}명</em></span><span>최고점수<em>{values.MAX_SCORE}</em></span><span>최저점수<em>{values.MIN_SCORE}</em></span><span>평균점수<em>{values.AVG_SCORE}</em></span></div>
-      <table><thead><tr><th>소속</th><th>성명</th><th>관심도</th><th>의견번호</th></tr></thead><tbody>
-        {leads.length ? leads.map(({ row, n }) => <tr key={n}><td>{row.investor || '-'}</td><td>{row.reviewer || '-'}</td><td>{values['INTEREST_' + n]}</td><td>{n}</td></tr>) : <tr><td>-</td><td>-</td><td>-</td><td>-</td></tr>}
-      </tbody></table></div>,
-  ];
-  return <ol className="review-thumbs">{slides.map((slide, i) => <li key={i}><div className="review-thumb">{slide}</div><small>{i + 1}장</small></li>)}</ol>;
 }
 
 export default function InvestorReview({ companies, rounds = [], session, account, peopleById = {} }) {
@@ -238,7 +219,7 @@ export default function InvestorReview({ companies, rounds = [], session, accoun
         {busy ? <AIRunProgress run={run} estimate={run.phase === 'read' ? ESTIMATE_MS : 4000} note={run.phase === 'read' ? 'PDF를 읽는 중이에요 · ASSIST 양식은 몇 초, 다른 양식은 AI로 30초 안팎 · 끝날 때까지 이 화면을 열어 두세요.' : '확인한 값으로 PPT 칸을 채우는 중이에요.'} />
           : preview ? <div className="review-empty"><p><b>PDF를 읽었어요 · {SOURCE_LABEL[preview.source] || preview.source}</b><br />투자사 {previewSummary.count}곳 · 평균 투자관심도 {previewSummary.average} · 후속 미팅 희망 {previewSummary.followupYes}명. 아래 표에서 값을 확인한 뒤 <b>이 값으로 PPT 만들기</b>를 누르세요.</p></div>
           : result ? <>
-            <SlideThumbs values={result.values} rows={result.rows} />
+            <PptxPreview blob={result.ppt} title={`${result.values?.COMPANY || ''} 검토의견서 미리보기`} />
             <p className="review-note">농금원 검토의견서 양식으로 {result.slides}장을 만들었어요. 투자사 {summary.count}곳 · 평균 관심도 {summary.average} · 후속 미팅 희망 {summary.followupYes}곳{(result.source || result.meta?.source) ? ` · ${SOURCE_LABEL[result.source || result.meta?.source] || ''}` : ''}{result.edited ? ' · 값 수정 반영' : ''}</p>
             <div className="review-file-row">
               <div><b>{result.filename}</b><small>{koreaTimestamp(result.finished)}</small></div>

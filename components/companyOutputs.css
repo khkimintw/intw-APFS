@@ -1,0 +1,28 @@
+/* 기업 상세 › 산출물 (경영체 자료와 같은 결) */
+.co{padding:28px 30px 30px}
+.co-guide{margin:14px 0 0;font-size:12.5px;color:#555}
+.co-guide summary{cursor:pointer;font-weight:700;color:#4a3b16}
+.co-guide p{margin:6px 0 0;padding:10px 12px;background:#fff8e6;border-left:3px solid #d9a54d}
+.co-hint{font-size:12px;color:#777;text-decoration:none}
+a.co-hint{color:var(--brand);font-weight:700}
+.co-list{list-style:none;margin:0;padding:0}
+.co-row{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:start;padding:16px 4px;border-bottom:1px solid #ececec}
+.co-row.failed{opacity:.75}
+.co-v{font-size:22px;font-weight:800;color:#111;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.2}
+.co-row.failed .co-v{color:#bbb}
+.co-meta{display:grid;gap:4px;min-width:0}
+.co-meta>b{font-size:14px;color:#111;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.co-meta>span{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:#666}
+.co-meta em{font-style:normal}
+.co-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.co-actions .ghost-button{border-radius:999px}
+.co-actions .report-download{position:relative}
+.co-actions .report-download>div{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:grid;min-width:120px;background:#fff;border:1px solid #ddd;box-shadow:0 8px 20px rgba(0,0,0,.08)}
+.co-actions .report-download>div button{border:0;background:#fff;padding:8px 12px;text-align:left}
+.co-actions .report-download>div button:hover{background:#f4f6f5}
+.co-actions .report-download summary{list-style:none}
+.co-link{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
+.co-nolink{font-size:11.5px;color:#999}
+.co-lock{font-size:12px;font-weight:700;color:var(--brand)}
+.co-form{flex-basis:100%}
+@media(max-width:720px){.co{padding:20px 16px}.co-row{grid-template-columns:40px 1fr}.co-actions{grid-column:1/-1;justify-content:flex-start}}

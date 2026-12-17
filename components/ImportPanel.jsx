@@ -1,4 +1,5 @@
 'use client';
+import { downloadBlob } from '../modules/exportXlsx';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import { IMPORT_LIMITS, FIELD_LABELS, buildImportPreview, parseCsv, errorHint, errorRowsCsv, mappingLabel, editImportItem, normalizeName, normalizeBizNo } from '../modules/companyImport';
@@ -232,19 +233,11 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
 
   function downloadTemplate() {
     const csv = '\uFEFF기업명,사업자등록번호,설립연도,테마,사업연도,발표일정,접수주차,상태,구분\r\n';
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = '농금원_경영체_업로드_빈양식.csv';
-    document.body.appendChild(link); link.click(); link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), '농금원_경영체_업로드_빈양식.csv');
   }
 
   function downloadErrors() {
-    const url = URL.createObjectURL(new Blob([errorRowsCsv(state.items)], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = '업로드_오류행.csv';
-    document.body.appendChild(link); link.click(); link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([errorRowsCsv(state.items)], { type: 'text/csv;charset=utf-8' }), '업로드_오류행.csv');
   }
 
   async function choose(event) {

@@ -16,7 +16,7 @@ export const ARRAY_COLLECTIONS = [
   'companies', 'sessions', 'consultants', 'profiles', 'reportVersions', 'emails', 'irEvents', 'aiRuns', 'batches', 'audits', 'feedback', 'activity',
   'notifications', 'consultantNotices', 'contactReveals', 'callLogs', 'teamAssignments', 'kpiSettings', 'weeklySkips', 'availability',
   'investorContacts', 'outreachCampaigns', 'outreachMessages', 'outreachParticipants',
-  'settlement_periods', 'settlement_submissions', 'settlement_rates', 'settlement_internalItems',
+  'settlement_periods', 'settlement_submissions', 'settlement_rates', 'settlement_internalItems', 'docLinks',
 ];
 const KEY_FN = {
   settlement_rates: row => String(row.id || ''),

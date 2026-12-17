@@ -4,7 +4,8 @@ import { hasPseudoId } from './idGuard.js';
 async function liveRequest(session, path, options = {}) {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   if (!session?.access_token) throw new Error('로그인이 필요합니다. 다시 로그인해 주세요.');
-  if (hasPseudoId(path)) { const problem = new Error('가상 화면에서 고른 항목이라 실제 화면에서는 열 수 없어요. 목록에서 다시 골라 주세요.'); problem.code = 'PSEUDO_ID'; throw problem; }
+  // '/pseudo-…' 엔드포인트는 원래 가상 경영체 id를 받는다(예: /pseudo-ai-status/p-company-…). 예전엔 이것까지 막혀 AI 결과 목록이 비어 보였다.
+  if (!path.startsWith('/pseudo-') && hasPseudoId(path)) { const problem = new Error('가상 화면에서 고른 항목이라 실제 화면에서는 열 수 없어요. 목록에서 다시 골라 주세요.'); problem.code = 'PSEUDO_ID'; throw problem; }
   let response;
   try {
     response = await fetch(`/api/v1${path}`, {

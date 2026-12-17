@@ -80,7 +80,7 @@ function requireDb() {
   return supabase.from('company_document_links');
 }
 export async function listCompanyDocumentLinks(companyId) {
-  const { data, error } = await requireDb().select(LINK_COLUMNS).eq('company_id', companyId).order('category').order('title');
+  const { data, error } = await requireDb().select(LINK_COLUMNS).eq('company_id', companyId).not('category', 'in', '(ai_report,review_opinion)').order('category').order('title');
   if (error) throw new Error('링크 자료를 불러오지 못했습니다. 회사 접근 권한을 확인하세요.');
   return (data || []).map(link => ({ ...link, link: true, name: link.title, path: 'link:' + link.id }));
 }

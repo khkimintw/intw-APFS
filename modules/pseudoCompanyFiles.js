@@ -103,3 +103,13 @@ export async function addPseudoSampleFiles(session, company) {
   }
   return added;
 }
+
+/** 관리자 '자료·산출물 관리' 화면용: 이 가상 화면 사용자가 올린 모든 경영체 파일(메타데이터만). */
+export async function listAllPseudoFiles(session) {
+  if (!session?.user?.id) return [];
+  const prefix = session.user.id + '/';
+  const rows = await withFiles('readonly', store => store.getAll());
+  return rows.filter(row => String(row.scope || '').startsWith(prefix))
+    .map(({ file, scope, ...metadata }) => ({ ...metadata, company_id: scope.slice(prefix.length), size: metadata.size || file?.size || 0 }))
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+}

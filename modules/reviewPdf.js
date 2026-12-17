@@ -27,7 +27,8 @@ export function decodeEntities(value) {
 }
 
 const HANGUL = /[\uac00-\ud7a3]/;
-const BULLET = /^\s*(?:[-–—•·▪■□◦○●※*]\s|[-–•]\S|\d{1,2}[.)]\s|[①-⑳]|[가-하][.)]\s|\(\d{1,2}\)\s)/;
+// 한글 목록 기호는 '가. 나. 다.' 순서 글자만(예전 [가-하]는 '큼. ' 같은 문장 끝까지 목록으로 잘못 봤다).
+const BULLET = /^\s*(?:[-–—•·▪■□◦○●※*]\s|[-–•]\S|\d{1,2}[.)]\s|[①-⑳]|[가나다라마바사아자차카타파하][.)]\s|\(\d{1,2}\)\s)/;
 // 한국어 어절 끝에 자주 오는 조사·어미. 줄이 이것으로 끝나면 띄어쓰기에서 끊겼다고 본다.
 const WORD_END = /(?:[.,;:!?)\]’”…]|다|요|음|함|됨|임|는|은|을|를|이|가|에|의|로|와|과|고|며|서|도|및|등|만|면|게|지|나|든|여|해|위해|통해|대해|있어|없어)$/;
 
@@ -36,10 +37,11 @@ const WORD_END = /(?:[.,;:!?)\]’”…]|다|요|음|함|됨|임|는|은|을|�
  * - '- ', '1) ', '※' 같은 글머리로 시작하는 줄은 새 줄로 둔다.
  * - 위치(right: 칸 오른쪽 끝 x, 줄의 x2·size)가 있으면: 줄 끝에 한 글자 이상 여유가 있었거나 앞줄에 띄어쓰기가 있으면 ' ',
  *   띄어쓰기 없는 꽉 찬 줄(칸보다 긴 한 어절)만 붙인다.
+ * - keepAll(칸을 넘쳐 그린 어절이 있는 칸 = 어절 단위 줄바꿈)이면 줄바꿈은 모두 띄어쓰기 자리로 본다.
  * - 위치가 없으면: 영문·숫자끼리는 ' ', 한글끼리는 앞줄이 조사·어미·문장부호로 끝나면 ' ', 아니면 붙인다.
  * @param {(string|{text:string,x2?:number,size?:number})[]} lines
  */
-export function joinWrapped(lines, { right } = {}) {
+export function joinWrapped(lines, { right, keepAll = false } = {}) {
   let out = '';
   let prev = null;
   for (const raw of lines) {
@@ -53,9 +55,16 @@ export function joinWrapped(lines, { right } = {}) {
     if (BULLET.test(b)) glue = '\n';
     else if (/&[a-z#0-9]*$/i.test(a)) glue = '';
     else if (last === '·' || first === '·' || last === '/' || first === '/' || /^[,.)\]’”%:;!?]/.test(b) || /[(\[‘“]$/.test(a)) glue = '';
+    else if (right && line.size && prev?.x2 && keepAll) {
+      // 어절 단위로만 줄을 바꾸는 칸(keep-all: 칸보다 긴 어절을 자르지 않고 옆 칸까지 넘쳐 그린 흔적이 있음).
+      // ASSIST 의견 칸이 이렇다('건강기능식품과'가 옆 칸까지 나감) → 줄바꿈은 모두 띄어쓰기 자리.
+      // 예외: 영문·숫자가 꽉 찬 줄에서 이어지는 경우(URL·긴 영문 단어)만 붙인다.
+      const slack = right - prev.x2;
+      glue = slack < line.size * 0.6 && /[A-Za-z0-9]$/.test(a) && /^[A-Za-z0-9]/.test(b) && !/\s/.test(a.replace(BULLET, '')) ? '' : ' ';
+    }
     else if (right && line.size && prev?.x2) {
-      // 위치 정보가 있으면: ASSIST 화면은 어절 단위로 줄을 바꾼다. 한 글자 이상 남았는데 끊겼거나
-      // 앞줄에 띄어쓰기가 있으면 띄어쓰기 자리다. 칸보다 긴 한 어절만 꽉 찬 줄에서 중간이 끊긴다.
+      // 위치 정보가 있으면: 한 글자 이상 남았는데 끊겼거나 앞줄에 띄어쓰기가 있으면 띄어쓰기 자리다.
+      // 글자 단위로 끊는 칸(투자사명 등)은 칸보다 긴 한 어절이 꽉 찬 줄에서 중간이 끊긴다.
       const slack = right - prev.x2;
       const body = a.replace(BULLET, '');
       // 앞줄이 이미 끊긴 어절의 뒷부분이면(두 줄을 넘는 어절은 드묾) 이번 끊김은 띄어쓰기로 본다.
@@ -69,7 +78,10 @@ export function joinWrapped(lines, { right } = {}) {
     out += glue + text;
     prev = { ...line, text, glue };
   }
-  return decodeEntities(out).replace(/[ \t]+\n/g, '\n').trim();
+  let text = decodeEntities(out).replace(/[ \t]+\n/g, '\n').trim();
+  // '- 가 … - 나' 식 글머리 목록인데 화면에서 줄바꿈이 사라져 한 줄에 이어 붙은 경우: ' - '마다 새 줄로 나눈다.
+  if (/^[-–•]\s/.test(text)) text = text.replace(/\s+([-–•])\s+(?=\S)/g, '\n$1 ');
+  return text;
 }
 
 /** '정기10차(26.11.26)', '수시 2차 (2026.3.5)' → { round:'정기 10차', ir_date:'2026. 11. 26.' } */
@@ -262,10 +274,14 @@ export function parseAssistReview(pages) {
   for (const row of rows) for (const [key, list] of Object.entries(row.cols)) for (const line of cellLines(list)) right[key] = Math.max(right[key] || 0, line.x2);
   // 칸 오른쪽 끝: 넘쳐 그려진 글자(이메일 등) 대신 다음 칸 시작 x를 기준으로 잡는다.
   bounds.forEach((b, i) => { const next = bounds[i + 1]; if (next && right[b.key]) right[b.key] = Math.min(right[b.key], next.left - 2); });
+  // ASSIST 의견 칸은 어절 단위로만 줄을 바꾼다(keep-all: 긴 어절은 자르지 않고 옆 칸까지 넘쳐 그림 — 실제 인쇄 PDF에서 확인).
+  // 그래서 의견 칸의 줄바꿈은 모두 띄어쓰기 자리다. 투자사명 칸은 글자 단위로 끊길 수 있어 예전 규칙을 쓴다.
+  const OPINION = ['market', 'product', 'team', 'comment'];
+  const keepAll = true;
   const cell = (row, key, mode) => {
     const lines = cellLines(row.cols[key] || []);
     if (mode === 'plain') return decodeEntities(lines.map(l => l.text).join(' ')).replace(/\s+/g, ' ').trim();
-    return joinWrapped(lines, { right: right[key] });
+    return joinWrapped(lines, { right: right[key], keepAll: keepAll && OPINION.includes(key) });
   };
   const result = rows.map(row => {
     const who = cell(row, 'reviewer', 'plain');

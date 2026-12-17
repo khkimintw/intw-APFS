@@ -57,7 +57,7 @@ export function AIRunProgress({ run, estimate, note }) {
 }
 
 // 모든 화면 상단에 뜨는 진행 바 + 완료 알림
-export function AIRunTracker({ runs = [], companies = [], onOpen }) {
+export function AIRunTracker({ runs = [], companies = [], onOpen, onRetry }) {
   const active = runs.filter(isActiveRun);
   const now = useNow(active.length > 0);
   const seen = useRef(null);
@@ -87,7 +87,7 @@ export function AIRunTracker({ runs = [], companies = [], onOpen }) {
     </button>}
     {done.map(run => <div key={run.id} className={`ai-tracker-done ${run.status}`}>
       <span>{run.status === 'completed' ? '✓ 분석 완료' : '분석 실패'} · <b>{name(run.company_id)}</b></span>
-      <button type="button" className="text-button" onClick={() => { open(run.company_id); setDone(items => items.filter(item => item.id !== run.id)); }}>{run.status === 'completed' ? '보고서 보기' : '다시 시도'}</button>
+      <button type="button" className="text-button" onClick={() => { if (run.status === 'failed') onRetry?.(run.company_id); open(run.company_id); setDone(items => items.filter(item => item.id !== run.id)); }}>{run.status === 'completed' ? '보고서 보기' : '다시 시도'}</button>
       <button type="button" className="ai-tracker-close" aria-label="닫기" onClick={() => setDone(items => items.filter(item => item.id !== run.id))}>×</button>
     </div>)}
   </div>;
