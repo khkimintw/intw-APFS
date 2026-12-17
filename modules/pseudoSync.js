@@ -39,6 +39,13 @@ export const recordKey = (collection, id) => collection + SEP + id;
 const splitKey = key => { const at = key.indexOf(SEP); return [key.slice(0, at), key.slice(at + 1)]; };
 
 // 짧은 지문(FNV-1a). 같은 값이면 같은 지문.
+// 서버(jsonb)는 객체 키 순서를 바꿔 돌려준다. 내용이 같은지 볼 때는 키 순서를 무시한다.
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') { const out = {}; for (const key of Object.keys(value).sort()) out[key] = canonical(value[key]); return out; }
+  return value;
+}
+export function sameContent(a, b) { return JSON.stringify(canonical(a === undefined ? null : a)) === JSON.stringify(canonical(b === undefined ? null : b)); }
 export function hashValue(value) {
   const text = JSON.stringify(value === undefined ? null : value);
   let h = 0x811c9dc5;
@@ -121,6 +128,8 @@ export function applyRemote(records, base, rows) {
     const localHash = local ? hashValue(local.data) : undefined;
     if (localHash !== base[key]) continue;
     if (row.deleted) { if (local) { next.delete(key); applied++; } delete nextBase[key]; continue; }
+    // 내가 올린 기록이 키 순서만 바뀌어 돌아온 것이면 바뀐 게 아니다(화면을 다시 그리지 않는다).
+    if (local && sameContent(local.data, row.data)) { nextBase[key] = localHash; continue; }
     const hash = hashValue(row.data);
     if (hash !== localHash) { next.set(key, { collection: row.collection, id: row.id, data: row.data }); applied++; }
     nextBase[key] = hash;

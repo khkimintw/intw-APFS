@@ -203,3 +203,16 @@ test('실제 양식(더미와 같은 모양): 대표자 연락처가 빠지지 �
   assert.equal(out.items[0].values.representative_phone, '010-0000-0001');
   assert.equal(out.items[1].status, 'duplicate'); assert.equal(out.items[1].duplicateOf, 2);
 });
+
+import { applyRemote, hashValue as pseudoHash, recordKey } from '../modules/pseudoSync.js';
+test('가상 공유: 키 순서만 바뀌어 돌아온 내 기록은 바뀐 것으로 보지 않는다', () => {
+  const data = { name: '가', id: 'c1', nested: { b: 1, a: 2 } };
+  const K = recordKey('companies', 'c1');
+  const records = new Map([[K, { collection: 'companies', id: 'c1', data }]]);
+  const base = { [K]: pseudoHash(data) };
+  const out = applyRemote(records, base, [{ collection: 'companies', id: 'c1', data: { id: 'c1', nested: { a: 2, b: 1 }, name: '가' }, deleted: false }]);
+  assert.equal(out.applied, 0);
+  assert.equal(out.base[K], pseudoHash(data));
+  const changed = applyRemote(records, base, [{ collection: 'companies', id: 'c1', data: { id: 'c1', name: '나', nested: { a: 2, b: 1 } }, deleted: false }]);
+  assert.equal(changed.applied, 1);
+});

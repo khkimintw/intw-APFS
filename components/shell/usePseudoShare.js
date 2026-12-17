@@ -12,7 +12,7 @@ export function usePseudoShare({ pseudoMode, previewOnly, session, profile, onRe
   useEffect(() => { updatePseudoSyncSession(session); }, [session]);
   useEffect(() => {
     if (!shared) return undefined;
-    const busyNow = () => !!document.querySelector('[aria-modal="true"],[role="alertdialog"]') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+    const busyNow = () => !!document.querySelector('[aria-modal="true"],[role="alertdialog"],.company-preview,.import-review-table,.phone-save-bar') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
     const refresh = () => { setGen(n => n + 1); setIncoming(0); onRefresh?.(); };
     const onRemote = (count, initial) => { if (initial || !busyNow()) refresh(); else setIncoming(n => n + count); };
     return startPseudoSync(session, { onRemote, seedInfo: pseudoSeedInfo });
