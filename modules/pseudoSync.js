@@ -16,9 +16,10 @@ export const ARRAY_COLLECTIONS = [
   'companies', 'sessions', 'consultants', 'profiles', 'reportVersions', 'emails', 'irEvents', 'aiRuns', 'batches', 'audits', 'feedback', 'activity',
   'notifications', 'consultantNotices', 'contactReveals', 'callLogs', 'teamAssignments', 'kpiSettings', 'weeklySkips', 'availability',
   'investorContacts', 'outreachCampaigns', 'outreachMessages', 'outreachParticipants',
-  'settlement_periods', 'settlement_submissions',
+  'settlement_periods', 'settlement_submissions', 'settlement_internalRates', 'settlement_internalItems',
 ];
 const KEY_FN = {
+  settlement_internalRates: row => String(row.kind || ''),
   availability: row => `${row.consultant_id}:${row.month}`,
   outreachParticipants: row => `${row.campaign_id}:${row.contact_id}`,
   weeklySkips: row => String(row.week_start || ''),

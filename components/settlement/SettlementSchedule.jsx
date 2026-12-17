@@ -65,7 +65,7 @@ export function SettlementPeriodList({ session, settlement, years, onChanged, hi
 }
 
 /** 관리자: 조회 분기에 정산해야 하는 컨설턴트 전체 */
-export function SettlementTargets({ session, settlement, quarter, companies, sessions, peopleById }) {
+export function SettlementTargets({ session, settlement, quarter, companies, sessions, peopleById, internalByConsultant = null }) {
   const today = koreaDate();
   const [year, q] = [Number(quarter.slice(0, 4)), Number(quarter.slice(-1))];
   const periods = useMemo(() => withDefaultPeriods(settlement.periods, [year]), [settlement.periods, year]);
@@ -87,9 +87,9 @@ export function SettlementTargets({ session, settlement, quarter, companies, ses
     </div></div>
     <p className="fine-print">이 분기에 맡은 경영체 회차가 있는 컨설턴트입니다. 컨설턴트에게는 마감 {REMIND_DAYS}일 전부터 앱 안 알림과 안내 띠가 보입니다(메일은 보내지 않습니다).</p>
     <div className="table-wrap"><table className="view-table">
-      <thead><tr>{['컨설턴트', '경영체', '회차 (보고 제출)', '외부용 금액', '정산 상태', ''].map((label, index) => <th key={index} scope="col">{label || <span className="sr-only">처리</span>}</th>)}</tr></thead>
+      <thead><tr>{['컨설턴트', '경영체', '회차 (보고 제출)', '외부용 금액', '내부용 금액', '정산 상태', ''].map((label, index) => <th key={index} scope="col">{label || <span className="sr-only">처리</span>}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.consultantId}>
-        <td><b><PersonName type="consultant" id={row.consultantId} name={row.name} /></b></td><td>{row.companies}곳</td><td>{row.sessions}회 ({row.reported})</td><td>{won(row.amount)}</td>
+        <td><b><PersonName type="consultant" id={row.consultantId} name={row.name} /></b></td><td>{row.companies}곳</td><td>{row.sessions}회 ({row.reported})</td><td>{won(row.amount)}</td><td>{internalByConsultant ? won(internalByConsultant.get(row.consultantId) || 0) : '—'}</td>
         <td><Tone tone={STATUS_TONE[row.status]}>{row.status}</Tone>{row.submission?.submitted_at && <small> {shortDate(row.submission.submitted_at)}</small>}</td>
         <td className="settle-actions">{!settlement.ready || !period?.id ? <small>DB 준비 후</small>
           : row.status === '확인' ? <button type="button" className="text-button" disabled={!!busy} onClick={() => mark(row, '제출')}>확인 취소</button>
@@ -97,7 +97,7 @@ export function SettlementTargets({ session, settlement, quarter, companies, ses
               <button type="button" className="ghost-button" disabled={!!busy} onClick={() => mark(row, '확인')}>{busy === row.consultantId ? '처리 중…' : '정산 확인'}</button></>}
         </td>
       </tr>)}
-      {!rows.length && <tr><td colSpan={6}>이 분기에 정산할 회차가 없습니다.</td></tr>}</tbody>
+      {!rows.length && <tr><td colSpan={7}>이 분기에 정산할 회차가 없습니다.</td></tr>}</tbody>
     </table></div>
     {message && <p className="fine-print" role="alert">{message}</p>}
   </section>;

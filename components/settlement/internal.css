@@ -1,0 +1,14 @@
+.internal-box{display:grid;gap:16px;margin-bottom:16px}
+.internal-rates{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;font-size:14px}
+.internal-rates label{display:flex;align-items:center;gap:6px}
+.internal-rates input{width:120px;text-align:right}
+.internal-rates strong{font-weight:700}
+.internal-extras{display:grid;gap:8px}
+.internal-extras b small{font-weight:400;color:var(--muted);margin-left:6px}
+.internal-extras input,.internal-extras select{width:100%;min-width:90px}
+.internal-add-row td{background:var(--surface-2,#f7f8f7)}
+.internal-cell{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.internal-edit{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.internal-edit input{width:100px}
+.internal-tag{font-style:normal;font-size:11px;padding:1px 6px;border-radius:8px;background:#fff3d6;color:#8a5a00;margin-left:4px}
+.internal-minus{color:#b42318}

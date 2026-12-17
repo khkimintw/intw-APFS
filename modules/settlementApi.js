@@ -69,3 +69,59 @@ export async function requestReminders(session) {
   try { return (await liveFetch(session, '/reminders', { method: 'POST' }))?.created || 0; } catch { return 0; }
 }
 
+
+// ── 내부용(컨설턴트 지급) 금액: 관리자만 ──
+const pseudoUid = () => 'p-int-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const cleanMoney = (value, min = 0) => { const n = Math.round(Number(String(value ?? '').replace(/[^\d-]/g, ''))); if (String(value ?? '').trim() === '' || !Number.isFinite(n) || n < min || n > 100000000) throw new Error('금액을 숫자로 적어 주세요.'); return n; };
+
+/** { ready, rates: [{kind, amount}], items: [...] } */
+export async function loadInternal(session, quarter) {
+  if (session?.pseudoMode) {
+    const store = pseudoStore();
+    return { ready: true, rates: store.internalRates || [], items: (store.internalItems || []).filter(item => !quarter || item.quarter === quarter) };
+  }
+  return liveFetch(session, '/internal?quarter=' + encodeURIComponent(quarter || ''));
+}
+
+/** values: { diagnosis, consulting, consultingRemote } (빈 값 = 단가 지우기) */
+export async function saveInternalRates(session, values) {
+  if (session?.pseudoMode) {
+    const store = pseudoStore(), now = new Date().toISOString();
+    let rates = store.internalRates || [];
+    for (const [kind, value] of Object.entries(values)) {
+      rates = rates.filter(row => row.kind !== kind);
+      if (value !== null && value !== '') rates.push({ id: kind, kind, amount: cleanMoney(value), updated_at: now });
+    }
+    store.internalRates = rates; savePseudo(store); return rates;
+  }
+  return liveFetch(session, '/internal/rates', { method: 'PUT', body: values });
+}
+
+/** 회차 금액 고치기(session_id) 또는 추가 항목(consultant_id+label). 회차는 한 줄만 남는다. */
+export async function addInternalItem(session, item) {
+  if (session?.pseudoMode) {
+    const store = pseudoStore(), list = store.internalItems || [];
+    if (!item.session_id && !item.consultant_id) throw new Error('컨설턴트를 고르세요.');
+    if (!item.session_id && !String(item.label || '').trim()) throw new Error('항목 이름을 적어 주세요.');
+    const row = { id: pseudoUid(), quarter: item.quarter, session_id: item.session_id || null, consultant_id: item.consultant_id || null, label: String(item.label || '').trim().slice(0, 80), amount: cleanMoney(item.amount, -100000000), note: String(item.note || '').trim().slice(0, 200) || null, updated_at: new Date().toISOString() };
+    store.internalItems = [...list.filter(old => !(row.session_id && old.session_id === row.session_id)), row];
+    savePseudo(store); return row;
+  }
+  return liveFetch(session, '/internal/items', { method: 'POST', body: item });
+}
+
+export async function updateInternalItem(session, id, patch) {
+  if (session?.pseudoMode) {
+    const store = pseudoStore(); let saved = null;
+    const clean = { ...patch }; if (clean.amount !== undefined) clean.amount = cleanMoney(clean.amount, -100000000);
+    store.internalItems = (store.internalItems || []).map(item => item.id === id ? (saved = { ...item, ...clean, updated_at: new Date().toISOString() }) : item);
+    if (!saved) throw new Error('항목을 찾지 못했습니다.');
+    savePseudo(store); return saved;
+  }
+  return liveFetch(session, '/internal/items/' + id, { method: 'PATCH', body: patch });
+}
+
+export async function removeInternalItem(session, id) {
+  if (session?.pseudoMode) { const store = pseudoStore(); store.internalItems = (store.internalItems || []).filter(item => item.id !== id); savePseudo(store); return null; }
+  return liveFetch(session, '/internal/items/' + id, { method: 'DELETE' });
+}
