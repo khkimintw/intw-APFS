@@ -88,8 +88,8 @@ export default function PhoneConsultPanel({ company, companies = [], session, on
             : item.type === 'stage' ? <span className="stage-tags" role="group" aria-label="창업 연혁">{STARTUP_STAGES.map(value => {
                 const on = (draft[item.key] || autoStage) === value;
                 return <button key={value} type="button" aria-pressed={on} className={'stage-tag' + (on ? ' on' : '') + (on && !draft[item.key] ? ' auto' : '')} onClick={() => set(draft[item.key] === value ? '' : value)}>{value}</button>;
-              })}<small className="fine-print">{draft[item.key] ? '직접 고름 · 한 번 더 누르면 자동으로' : autoStage ? `설립연도 ${company.founded_year}년 기준 자동` : '설립연도가 없어 직접 골라 주세요'}</small></span>
-            : item.type === 'select' ? <select value={draft[item.key]} onChange={e => set(e.target.value)}><option value="">선택 안 함</option>{(item.options || []).map(value => <option key={value}>{value}</option>)}</select>
+              })}<small className="fine-print">{draft[item.key] ? '직접 고름 · 한 번 더 누르면 자동으로' : autoStage ? `설립연도 ${String(company.founded_year).replace(/년\s*$/, '')}년 기준 자동` : '설립연도가 없어 직접 골라 주세요'}</small></span>
+            : item.type === 'select' ? <select value={draft[item.key]} onChange={e => set(e.target.value)}><option value="">선택 안 함</option>{draft[item.key] && !(item.options || []).includes(draft[item.key]) && <option value={draft[item.key]}>{draft[item.key]} (엑셀 값)</option>}{(item.options || []).map(value => <option key={value}>{value}</option>)}</select>
             : item.type === 'textarea' ? <textarea rows={item.rows || 3} maxLength={4000} value={draft[item.key]} placeholder={item.placeholder || ''} onChange={e => set(e.target.value)}/>
             : <input type={item.type === 'email' ? 'email' : item.type === 'tel' ? 'tel' : 'text'} inputMode={item.type === 'year' ? 'numeric' : undefined} maxLength={item.key === 'address' ? 500 : 240}
               value={draft[item.key]} placeholder={masked ? `${company[item.key]} (등록됨 · 새로 입력하면 바뀜)` : ''} onChange={e => set(e.target.value)}/>}

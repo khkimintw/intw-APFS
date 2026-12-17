@@ -37,6 +37,10 @@ export const BATCH_BYTES = 3.8 * 1024 * 1024;
 const SEP = '\u0001';
 export const recordKey = (collection, id) => collection + SEP + id;
 const splitKey = key => { const at = key.indexOf(SEP); return [key.slice(0, at), key.slice(at + 1)]; };
+// seedHashes의 키는 recordKey(구분 글자 \u0001 포함)다. 서버는 제어 글자가 든 id를 거절하므로(묶음 전체가 실패) 올릴 때는 '/'로 바꿔 둔다.
+// 묶음 이름에는 '/'가 없으므로 첫 '/'를 되돌리면 원래 키가 된다.
+const encodeMapId = (name, id) => (name === 'seedHashes' ? id.replace(SEP, '/') : id);
+const decodeMapId = (name, id) => (name === 'seedHashes' && !id.includes(SEP) && id.includes('/') ? id.replace('/', SEP) : id);
 
 // 짧은 지문(FNV-1a). 같은 값이면 같은 지문.
 // 서버(jsonb)는 객체 키 순서를 바꿔 돌려준다. 내용이 같은지 볼 때는 키 순서를 무시한다.
@@ -46,6 +50,14 @@ function canonical(value) {
   return value;
 }
 export function sameContent(a, b) { return JSON.stringify(canonical(a === undefined ? null : a)) === JSON.stringify(canonical(b === undefined ? null : b)); }
+// '손대지 않은 예시' 지문: 키 순서를 무시한 지문으로 남긴다(서버를 거쳐 키 순서가 바뀌어도 알아본다). 예전에 남긴 순서 그대로의 지문도 계속 알아본다.
+const seedHash = value => hashValue(canonical(value === undefined ? null : value));
+const matchesSeed = (hash, value) => !!hash && (hash === hashValue(value) || hash === seedHash(value));
+// 시각 비교: 서버(+00:00·마이크로초)와 브라우저(Z)·다른 시간대 표기가 섞여도 시각으로 본다. 읽지 못하면 글자로.
+function later(a, b) {
+  const x = Date.parse(a), y = Date.parse(b);
+  return Number.isFinite(x) && Number.isFinite(y) ? x > y : String(a) > String(b);
+}
 export function hashValue(value) {
   const text = JSON.stringify(value === undefined ? null : value);
   let h = 0x811c9dc5;
@@ -75,7 +87,7 @@ export function toRecords(data, prefix = '') {
       }
       put('_order', name, ids);
     } else if (MAP_COLLECTIONS.includes(name) && value && typeof value === 'object' && !Array.isArray(value)) {
-      for (const [id, item] of Object.entries(value)) if (item !== undefined && id) put(name, id, item);
+      for (const [id, item] of Object.entries(value)) if (item !== undefined && id) put(name, encodeMapId(name, id), item);
     } else put('_meta', name, value);
   }
   return out;
@@ -91,7 +103,7 @@ export function fromRecords(records, prefix = '') {
     if (collection === '_order') { if (own(id) && Array.isArray(data)) orders.set(id, data); continue; }
     if (!own(collection)) continue;
     if (ARRAY_COLLECTIONS.includes(collection)) { if (!arrays.has(collection)) arrays.set(collection, new Map()); arrays.get(collection).set(id, data); }
-    else if (MAP_COLLECTIONS.includes(collection)) { if (!maps.has(collection)) maps.set(collection, {}); maps.get(collection)[id] = data; }
+    else if (MAP_COLLECTIONS.includes(collection)) { if (!maps.has(collection)) maps.set(collection, {}); maps.get(collection)[decodeMapId(collection, id)] = data; }
   }
   for (const name of new Set([...arrays.keys(), ...orders.keys()])) {
     const items = arrays.get(name) || new Map(), order = orders.get(name) || [];
@@ -145,16 +157,16 @@ const recordTime = value => String((value && typeof value === 'object' && (value
  */
 export function mergeFirstSync(localRecords, serverRows, { seedIds = new Set(), seedHashes = {} } = {}) {
   const records = new Map(localRecords), base = {};
-  const pristine = (key, record) => { const [collection, id] = splitKey(key); return seedIds.has(collection + ':' + id) && (!seedHashes[key] || seedHashes[key] === hashValue(record.data)); };
+  const pristine = (key, record) => { const [collection, id] = splitKey(key); return seedIds.has(collection + ':' + id) && (!seedHashes[key] || matchesSeed(seedHashes[key], record.data)); };
   for (const row of serverRows || []) {
     const key = recordKey(row.collection, row.id), local = records.get(key);
     const system = SYSTEM_COLLECTIONS.includes(row.collection);
     if (row.deleted) {
-      if (local && !system && !pristine(key, local) && recordTime(local.data) > String(row.updated_at || '')) continue; // 내 것이 더 나중 → 올림
+      if (local && !system && !pristine(key, local) && recordTime(local.data) && later(recordTime(local.data), String(row.updated_at || ''))) continue; // 내 것이 더 나중 → 올림
       records.delete(key); continue;
     }
     const hash = hashValue(row.data);
-    if (local && hashValue(local.data) !== hash && !system && !pristine(key, local) && recordTime(local.data) && recordTime(local.data) > recordTime(row.data)) { base[key] = hash; continue; }
+    if (local && hashValue(local.data) !== hash && !system && !pristine(key, local) && recordTime(local.data) && later(recordTime(local.data), recordTime(row.data))) { base[key] = hash; continue; }
     records.set(key, { collection: row.collection, id: row.id, data: row.data });
     base[key] = hash;
   }
@@ -177,8 +189,8 @@ export function upgradeSeed(data, seed, version) {
     if (record.collection === '_order') continue;
     const have = out.get(key);
     if (record.collection === '_meta') { if (!have) out.set(key, record); continue; }
-    if (!have) { if (!(key in hashes)) { out.set(key, record); nextHashes[key] = hashValue(record.data); } continue; }
-    if (hashes[key] && hashes[key] === hashValue(have.data)) { out.set(key, record); nextHashes[key] = hashValue(record.data); }
+    if (!have) { if (!(key in hashes)) { out.set(key, record); nextHashes[key] = seedHash(record.data); } continue; }
+    if (matchesSeed(hashes[key], have.data)) { out.set(key, record); nextHashes[key] = seedHash(record.data); }
   }
   const result = fromRecords(out);
   result.seedVersion = version;
@@ -188,7 +200,7 @@ export function upgradeSeed(data, seed, version) {
 /** 새 예시 데이터에 '손대지 않은 예시' 지문을 붙인다. */
 export function withSeedHashes(seed) {
   const hashes = {};
-  for (const [key, record] of toRecords(seed)) if (!SYSTEM_COLLECTIONS.includes(record.collection)) hashes[key] = hashValue(record.data);
+  for (const [key, record] of toRecords(seed)) if (!SYSTEM_COLLECTIONS.includes(record.collection)) hashes[key] = seedHash(record.data);
   return { ...seed, seedHashes: hashes };
 }
 /** 예시 기록 id 모음('collection:id') */
@@ -230,12 +242,18 @@ export function validatePseudoRows(rows, { max = BATCH_LIMIT } = {}) {
   });
 }
 
-/** 올릴 기록을 크기·개수에 맞춰 나눈다. */
+// UTF-8 바이트 수(서버는 본문을 바이트로 잰다: 한글 한 글자 = 3바이트)
+function utf8Length(text) {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c <= 0xdfff ? 2 : 3; }
+  return n;
+}
+/** 올릴 기록을 크기·개수에 맞춰 나눈다(bytes: UTF-8 바이트). */
 export function chunkRows(rows, { max = 300, bytes = 2.5 * 1024 * 1024 } = {}) {
   const out = [];
   let current = [], size = 0;
   for (const row of rows) {
-    const length = JSON.stringify(row.data ?? null).length + 200;
+    const length = utf8Length(JSON.stringify(row.data ?? null)) + 200;
     if (current.length && (current.length >= max || size + length > bytes)) { out.push(current); current = []; size = 0; }
     current.push(row); size += length;
   }
@@ -243,13 +261,36 @@ export function chunkRows(rows, { max = 300, bytes = 2.5 * 1024 * 1024 } = {}) {
   return out;
 }
 
+// Postgres jsonb가 받지 않는 글자(\u0000, 짝 없는 UTF-16 반쪽)를 지운다/바꾼다. 바꿀 게 없으면 같은 값을 돌려준다.
+const BAD_TEXT = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const cleanText = text => (BAD_TEXT.test(text) ? text.replace(/\u0000/g, '').replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd') : text);
+export function jsonSafe(value) {
+  if (typeof value === 'string') return cleanText(value);
+  if (Array.isArray(value)) { let changed = false; const out = value.map(item => { const next = jsonSafe(item); if (next !== item) changed = true; return next; }); return changed ? out : value; }
+  if (value && typeof value === 'object') {
+    let changed = false; const out = {};
+    for (const [key, item] of Object.entries(value)) { const k = cleanText(key), next = jsonSafe(item); if (k !== key || next !== item) changed = true; out[k] = next; }
+    return changed ? out : value;
+  }
+  return value;
+}
+/** 올릴 기록 다듬기: 서버가 거절할 글자는 고치고, 서버 검사(크기·id·모양)를 못 넘는 기록은 따로 둔다(하나 때문에 전부 못 올리지 않게). */
+export function preparePushRows(rows) {
+  const ready = [], held = [];
+  for (const row of rows) {
+    const clean = row.deleted ? row : { ...row, data: jsonSafe(row.data) };
+    try { validatePseudoRows([clean]); ready.push(clean); } catch { held.push(row); }
+  }
+  return { ready, held };
+}
+
 // ───────── 브라우저 쪽 동기화 엔진 ─────────
-const state = { session: null, timer: null, pushTimer: null, running: false, again: false, status: { state: 'local', pending: 0, at: null, message: '' }, listeners: new Set(), onRemote: null };
+const state = { session: null, timer: null, pushTimer: null, running: false, again: false, epoch: 0, status: { state: 'local', pending: 0, at: null, message: '' }, listeners: new Set(), onRemote: null };
 const hasWindow = () => typeof window !== 'undefined' && typeof localStorage !== 'undefined';
 const readMeta = () => { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch { return null; } };
 const writeMeta = meta => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(meta)); } catch { /* 저장소 가득 */ } };
 const readStore = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
-const writeStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 저장소 가득 */ } };
+const writeStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 function setStatus(patch) { state.status = { ...state.status, ...patch }; for (const fn of state.listeners) { try { fn(state.status); } catch { /* 화면 쪽 오류 무시 */ } } }
 export const pseudoSyncStatus = () => state.status;
 export function subscribePseudoSync(fn) { state.listeners.add(fn); fn(state.status); return () => state.listeners.delete(fn); }
@@ -271,11 +312,16 @@ const allLocalRecords = () => {
   for (const store of PSEUDO_STORES) { const data = readStore(store.key); if (data) for (const [key, record] of toRecords(data, store.prefix)) out.set(key, record); }
   return out;
 };
+// 사본에 쓴다. 못 쓰면(저장소 가득) 오류를 던진다: 기준(base)만 앞서 나가면 다음 올리기가 옛 사본으로 남의 변경을 덮거나 지운다.
+// 저장소 하나가 통째로 비면(되돌리기 등) 사본도 지운다: 남겨 두면 다음 올리기가 지워진 기록을 되살린다.
 function writeAllLocal(records) {
+  let ok = true;
   for (const store of PSEUDO_STORES) {
     const data = fromRecords(records, store.prefix);
-    if (Object.keys(data).length) writeStore(store.key, data);
+    if (Object.keys(data).length) ok = writeStore(store.key, data) && ok;
+    else { try { localStorage.removeItem(store.key); } catch { /* 무시 */ } }
   }
+  if (!ok) throw new Error('브라우저 저장 공간이 가득 차 받은 가상 데이터를 저장하지 못했어요. 큰 사진·첨부를 줄인 뒤 다시 시도해 주세요.');
 }
 async function pullAll(since = 0, recent = '') {
   const rows = [];
@@ -296,11 +342,14 @@ async function pushRows(rows) {
 async function syncOnce() {
   if (state.running) { state.again = true; return; }
   state.running = true;
+  const epoch = state.epoch, stale = () => epoch !== state.epoch; // 중간에 서버에서 통째로 다시 받았으면(되돌리기) 이 회차는 쓰지 않고 그만둔다
+  let held = 0;
   try {
     let meta = readMeta();
     if (!meta?.synced) {
       setStatus({ state: 'saving', message: '공유 저장소와 처음 맞추는 중…' });
       const { rows, cursor } = await pullAll(0);
+      if (stale()) return;
       const local = allLocalRecords();
       const { seedIds = new Set(), seedHashes = {} } = state.seedInfo?.() || {};
       const merged = mergeFirstSync(local, rows, { seedIds, seedHashes });
@@ -312,12 +361,17 @@ async function syncOnce() {
     // 올리기
     const records = allLocalRecords();
     const { upserts, deletes } = diffRecords(records, meta.base, null);
-    const rows = [...upserts.map(record => ({ collection: record.collection, id: record.id, data: record.data, deleted: false })), ...deletes.map(item => ({ ...item, data: null, deleted: true }))];
+    const all = [...upserts.map(record => ({ collection: record.collection, id: record.id, data: record.data, deleted: false })), ...deletes.map(item => ({ ...item, data: null, deleted: true }))];
+    const { ready: rows, held: skipped } = preparePushRows(all);
+    held = skipped.length;
     if (rows.length) {
       setStatus({ state: 'saving', pending: rows.length, message: '' });
+      // 기준에는 이 브라우저 사본의 지문을 남긴다(고쳐서 올린 글자는 서버가 돌려줄 때 사본에 들어간다)
+      const localHash = new Map(upserts.map(record => [recordKey(record.collection, record.id), hashValue(record.data)]));
       await pushRows(rows);
+      if (stale()) return;
       const base = { ...meta.base };
-      for (const row of rows) { const key = recordKey(row.collection, row.id); if (row.deleted) delete base[key]; else base[key] = hashValue(row.data); }
+      for (const row of rows) { const key = recordKey(row.collection, row.id); if (row.deleted) delete base[key]; else base[key] = localHash.get(key) ?? hashValue(row.data); }
       meta = { ...meta, base };
       writeMeta(meta);
     }
@@ -325,10 +379,11 @@ async function syncOnce() {
     const recent = meta.pulledAt ? new Date(Date.parse(meta.pulledAt) - 60000).toISOString() : '';
     const pulledAt = new Date().toISOString();
     const { rows: remote, cursor } = await pullAll(meta.cursor || 0, recent);
+    if (stale()) return;
     const merged = applyRemote(allLocalRecords(), meta.base, remote);
     if (merged.applied) writeAllLocal(merged.records);
     writeMeta({ ...meta, base: merged.base, cursor: Math.max(meta.cursor || 0, cursor), pulledAt });
-    setStatus({ state: 'saved', pending: 0, at: new Date().toISOString(), message: '' });
+    setStatus({ state: 'saved', pending: 0, at: new Date().toISOString(), message: held ? `너무 크거나 형식이 맞지 않는 기록 ${held}건은 공유 저장소에 올리지 못해 이 브라우저에만 두었어요.` : '' });
     if (merged.applied) state.onRemote?.(merged.applied, false);
   } catch (error) {
     setStatus({ state: error.offline ? 'offline' : 'error', message: error.message });
@@ -378,11 +433,13 @@ export async function restoreSharedPseudo(backupId) {
 export const listPseudoBackups = () => call('/pseudo-sync/backups');
 /** 서버 상태 그대로 이 브라우저 사본을 다시 만든다(되돌리기 뒤). */
 async function replaceFromServer() {
+  state.epoch++; // 지금 도는 맞추기가 끝나며 옛 기준을 쓰지 않게
   const { rows, cursor } = await pullAll(0);
   const records = new Map(), base = {};
   for (const row of rows) { if (row.deleted) continue; const key = recordKey(row.collection, row.id); records.set(key, { collection: row.collection, id: row.id, data: row.data }); base[key] = hashValue(row.data); }
   for (const store of PSEUDO_STORES) { try { localStorage.removeItem(store.key); } catch { /* 무시 */ } }
   writeAllLocal(records);
   writeMeta({ synced: true, cursor, base, pulledAt: new Date().toISOString() });
+  state.epoch++;
   state.onRemote?.(rows.length, true);
 }

@@ -34,10 +34,14 @@ export function legacyValue(company, key) {
 /** 화면에 보일 값: 저장된 값, 없으면 예전 엑셀 원본 값 */
 export const fieldValue = (company, key) => (isBlankValue(company?.[key]) ? legacyValue(company, key) : company[key]);
 export const PHONE_FIELD_LABEL = Object.freeze(Object.fromEntries(PHONE_FIELDS.map(item => [item.key, item.label])));
+// 'toString'·'__proto__' 같은 상속 이름을 항목으로 오인하지 않게 자기 속성만 본다.
+const isPhoneField = key => typeof key === 'string' && Object.hasOwn(PHONE_FIELD_LABEL, key);
 
 export const isBlankValue = value => value == null || String(value).trim() === '';
 // 연락처는 끝 네 자리만 보이게 가려서 온다(***-****-5678). 값은 있으나 화면에서 고칠 수 없는 상태.
 export const isMaskedValue = value => /\*/.test(String(value ?? ''));
+// 가려서 오는 칸은 연락처(tel)뿐이다. 메모·비고에 쓴 '*'는 가림이 아니므로 그대로 보여 주고 지울 수도 있어야 한다.
+const maskedField = (item, value) => item.type === 'tel' && isMaskedValue(value);
 
 /** 비어 있는 항목 key 목록 */
 export function blankFieldKeys(company) {
@@ -48,7 +52,7 @@ export function blankFieldKeys(company) {
 export function phoneDraft(company) {
   return Object.fromEntries(PHONE_FIELDS.map(item => {
     const value = fieldValue(company, item.key);
-    return [item.key, isBlankValue(value) || isMaskedValue(value) ? '' : String(value)];
+    return [item.key, isBlankValue(value) || maskedField(item, value) ? '' : String(value)];
   }));
 }
 
@@ -59,7 +63,7 @@ export function phoneChanges(company, draft) {
     if (!(item.key in (draft || {}))) continue;
     const before = fieldValue(company, item.key);
     const next = String(draft[item.key] ?? '').trim();
-    if (isMaskedValue(before) && !next) continue;
+    if (maskedField(item, before) && !next) continue;
     const previous = isBlankValue(before) ? '' : String(before).trim();
     if (next === previous) continue;
     out[item.key] = next === '' ? null : next;
@@ -69,13 +73,13 @@ export function phoneChanges(company, draft) {
 
 /** 이번에 새로 채운 빈칸(전에는 비어 있었고 지금은 값이 있는 항목) */
 export function filledFieldKeys(company, changes) {
-  return Object.keys(changes || {}).filter(key => PHONE_FIELD_LABEL[key] && isBlankValue(fieldValue(company, key)) && !isBlankValue(changes[key]));
+  return Object.keys(changes || {}).filter(key => isPhoneField(key) && isBlankValue(fieldValue(company, key)) && !isBlankValue(changes[key]));
 }
 
 // 예전 엑셀의 '초기 사전 진단(유선 상담)' 칸에 완료로 적힌 경우도 완료로 본다.
 export function legacyPhoneLogged(company) {
-  const value = String(company?.source_payload?.['초기 사전 진단(유선 상담)'] || '').trim();
-  return Boolean(value && !/^(?:no|false|n|미완료|미진행|미실시|미확인|대기|없음|x|-)$/i.test(value));
+  const value = String(company?.source_payload?.['초기 사전 진단(유선 상담)'] || '').normalize('NFKC').trim();
+  return Boolean(value && !/^(?:no|false|n|0|미완료|미완|미진행|미실시|미확인|미정|예정|부재|부재중|대기|없음|x|×|✕|-|–|—)$/i.test(value));
 }
 
 /** 유선상담 상태: { done, at, legacy } */
@@ -113,12 +117,13 @@ export function callLogInput(body) {
   const note = body.note == null ? '' : String(body.note);
   if (note.length > 4000 || note.includes('\0')) throw new Error('상담 메모는 4000자까지 쓸 수 있어요.');
   const fields = Array.isArray(body.filled_fields) ? body.filled_fields : [];
-  const filled = [...new Set(fields.map(String).filter(key => PHONE_FIELD_LABEL[key]))];
+  const filled = [...new Set(fields.map(String).filter(isPhoneField))];
   return { note: note.trim() || null, filled_fields: filled, mark_done: body.mark_done === true };
 }
 
 /** 자체 컨설턴트 입력 정리 */
 export function selfConsultantInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('JSON 객체가 필요합니다.');
   const out = {};
   if ('self_consultant' in body) { if (typeof body.self_consultant !== 'boolean') throw new Error('참/거짓 값이 필요합니다.'); out.self_consultant = body.self_consultant; }
   if ('self_consultant_note' in body) {
@@ -135,6 +140,7 @@ export function selfConsultantInput(body) {
  * eligible: 집계 대상 경영체 Map(id → company). 자체 컨설턴트 경영체의 회차는 중복을 막으려고 빼고 센다.
  */
 export function kpiCounts(eligible, sessions = []) {
+  sessions = Array.isArray(sessions) ? sessions : [];
   const self = [...eligible.values()].filter(isSelfConsultant);
   const selfIds = new Set(self.map(company => company.id));
   const done = kind => sessions.filter(s => eligible.has(s.company_id) && !selfIds.has(s.company_id) && s.kind === kind && s.report_status === '제출 완료');

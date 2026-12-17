@@ -132,7 +132,7 @@ function intakeDateOf(value,programYear,now=new Date()){
 }
 export function sanitizeImportRow(raw) {
   const errors=[],warnings=[],values={};
-  const fields={business_name:300,business_registration_number:40,founded_year:10,theme:100,presentation_date:100,intake_date:100,status:100,reapplicant:100,
+  const fields={business_name:300,business_registration_number:40,founded_year:10,theme:100,presentation_date:100,program_year:20,intake_date:100,status:100,reapplicant:100,
     representative_name:200,representative_phone:80,representative_email:240,representative_birth_year:10,representative_gender:30,
     contact_name:200,contact_phone:80,contact_email:240,address:500,business_summary:4000,revenue_2024:100,notes:4000,intween_notes:4000};
   for(const [key,max] of Object.entries(fields)){const v=clean(raw?.[key],max,MULTILINE_FIELDS.has(key));if(v===null){errors.push(`${FIELD_LABELS[key]||key} 값이 너무 깁니다`);continue;}if(v)values[key]=v;}
