@@ -21,12 +21,15 @@ export default function TeamOverview({ data, viewer, onOpenCompany, onEditFit })
   const [filter, setFilter] = useState('all');
   const team = teams.find(item => item.head.id === teamId) || teams[0];
   const summary = useMemo(() => team ? teamSummary({ members: team.members, assignments: data.assignments || [], companies: data.companies || [], sessions: data.sessions || [], today }) : null, [team, data, today]);
+  const placed = new Set(teams.flatMap(item => item.members.map(member => member.id)));
+  const loose = admin ? (data?.consultants || []).filter(row => row.active !== false && row.source !== 'company' && !placed.has(row.id)) : [];
+  const looseNote = loose.length > 0 && <p className="alert info team-ov-loose">팀이 정해지지 않은 컨설턴트 {loose.length}명: {loose.map(row => row.team ? `${row.name}(예전 입력: ${row.team})` : row.name).join(', ')} — '컨설턴트 명단' 탭의 팀 칸에서 팀을 고르거나 팀장으로 세워 주세요.</p>;
   if (!team) return <section className="surface"><p className="fine-print">{admin ? '아직 팀장이 지정된 팀이 없어요. 배정 보드에서 컨설턴트를 팀장으로 지정해 주세요.' : '보여 줄 팀이 없어요.'}</p></section>;
   const rowsOf = member => member.companies.filter(item => filter === 'all' || (filter === 'overdue' ? item.overdue > 0 : filter === 'unscheduled' ? item.unscheduled : !item.phoneDone));
-  return <div className="team-overview">
+  return <div className="team-overview">{looseNote}
     <section className="surface team-ov-head">
       <div className="team-ov-title">
-        {admin && teams.length > 1 ? <label className="team-ov-pick">팀<select value={team.head.id} onChange={event => setTeamId(event.target.value)}>{teams.map(item => <option key={item.head.id} value={item.head.id}>{item.head.name} 팀</option>)}</select></label>
+        {admin && teams.length > 1 ? <div className="team-ov-chips" role="tablist" aria-label="팀 고르기">{teams.map(item => <button type="button" role="tab" key={item.head.id} aria-selected={item.head.id === team.head.id} className={item.head.id === team.head.id ? 'on' : ''} onClick={() => setTeamId(item.head.id)}>{item.head.name} 팀<small>{item.members.length}명</small></button>)}</div>
           : <h2><PersonLink type="consultant" id={team.head.id}>{team.head.name}</PersonLink> 팀</h2>}
         <small>팀장도 직접 경영체를 맡아요. 경영체에서 컨설턴트를 구한 곳은 빠져 있어요.</small>
       </div>

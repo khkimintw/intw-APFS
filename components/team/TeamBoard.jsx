@@ -60,6 +60,13 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
   function drop(target, event) {
     const payload = dragging; dragging = null; setOver(null);
     if (!payload) return;
+    if (payload.type === 'person') {
+      // 사람을 다른 팀으로: 놓은 칸(사람 칸이면 그 사람의 팀, 팀 상자면 그 팀)의 팀장 아래로 옮긴다.
+      const headId = target.teamHead !== undefined ? target.teamHead : (target.is_head ? target.id : target.head_id || null);
+      const person = consultants.find(item => item.id === payload.id);
+      if (!person || person.is_head || (person.head_id || null) === (headId || null)) return;
+      return run(() => apiRequest(session, `/team/consultants/${person.id}`, { method: 'PATCH', body: { head_id: headId } }), headId ? `${person.name}님을 ${nameOf(headId)} 팀으로 옮겼어요.` : `${person.name}님을 팀에서 뺐어요.`);
+    }
     const copy = mode === 'copy' || event?.altKey;
     if (payload.type === 'company') return run(() => apiRequest(session, '/team/assignments', { method: 'POST', body: { company_id: payload.id, consultant_id: target.id, kind } }), `${companyName(payload.id)} → ${target.name} (${KIND_LABEL[kind]}) 배정했어요.`);
     if (payload.consultant_id === target.id) return;
@@ -67,7 +74,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
     return run(() => apiRequest(session, `/team/assignments/${payload.id}`, { method: 'PATCH', body: { consultant_id: target.id } }), `${companyName(payload.company_id)}: ${nameOf(payload.consultant_id)} → ${target.name} (${KIND_LABEL[payload.kind]})`);
   }
   const startDrag = (payload, event) => { dragging = payload; event.dataTransfer.effectAllowed = 'copyMove'; event.dataTransfer.setData('text/plain', payload.id); };
-  const allowDrop = (target, event) => { if (!dragging) return; event.preventDefault(); event.dataTransfer.dropEffect = mode === 'copy' || event.altKey ? 'copy' : 'move'; if (over !== target.id) setOver(target.id); };
+  const allowDrop = (target, event) => { if (!dragging) return; if (dragging.type === 'person') { if (!admin) return; event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'; if (over !== target.id) setOver(target.id); return; } event.preventDefault(); event.dataTransfer.dropEffect = mode === 'copy' || event.altKey ? 'copy' : 'move'; if (over !== target.id) setOver(target.id); };
 
   if (!data) return <section className="surface team-board">{error ? <p className="alert error">{error}</p> : <p className="fine-print">팀 정보를 불러오는 중…</p>}</section>;
   const noAccount = consultants.filter(item => item.active && !item.profile_id && (admin || item.head_id === myHead));
@@ -114,7 +121,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
         <button type="button" disabled={busy} onClick={proposeTeamPlan} title="지역·전문분야·남은 정원으로 고르게 나눈 제안을 봐요. 적용 전에는 저장되지 않아요.">{KIND_SHORT[kind]} 자동 제안</button>
         {(admin || myHead) && noAccount.length > 0 && <button type="button" className="primary" onClick={() => setIssuing(noAccount.map(item => item.id))}>로그인 계정 발급 ({noAccount.length}명)</button>}
       </div>
-      <p className="fine-print team-help">왼쪽 경영체를 컨설턴트 칸에 놓으면 위에서 고른 종류(<b>{KIND_LABEL[kind]}</b>)로 배정돼요. 칸에 있는 경영체를 다른 칸으로 끌면 <b>{mode === 'copy' ? '복사' : '옮기기'}</b>{mode === 'copy' ? '' : ' (Alt/⌥를 누른 채 놓으면 복사)'}. 한 경영체에 진단·맞춤 컨설턴트가 다를 수 있고, 여러 명도 배정할 수 있어요.</p>
+      <p className="fine-print team-help">컨설턴트 이름 칸을 끌어 다른 팀(또는 그 팀 사람 칸)에 놓으면 사람이 팀을 옮겨요. 왼쪽 경영체를 컨설턴트 칸에 놓으면 위에서 고른 종류(<b>{KIND_LABEL[kind]}</b>)로 배정돼요. 칸에 있는 경영체를 다른 칸으로 끌면 <b>{mode === 'copy' ? '복사' : '옮기기'}</b>{mode === 'copy' ? '' : ' (Alt/⌥를 누른 채 놓으면 복사)'}. 한 경영체에 진단·맞춤 컨설턴트가 다를 수 있고, 여러 명도 배정할 수 있어요.</p>
       {error && <p className="alert error" role="alert">{error}</p>}
       {notice && <p className="alert info" role="status">{notice}</p>}
     </section>
@@ -132,7 +139,9 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
         </ul>
       </aside>
       <div className="team-teams">
-        {teams.map(team => <section key={team.head?.id || (team.solo ? 'solo' : 'loose')} className={`surface team-group${team.solo ? ' solo' : ''}`}>
+        {teams.map(team => { const teamKey = 'team:' + (team.head?.id || (team.solo ? 'solo' : 'loose')); return <section key={teamKey} className={`surface team-group${team.solo ? ' solo' : ''}${over === teamKey ? ' person-over' : ''}`}
+          onDragOver={event => { if (dragging?.type === 'person' && !team.solo) allowDrop({ id: teamKey }, event); }} onDragLeave={event => { if (over === teamKey && !event.currentTarget.contains(event.relatedTarget)) setOver(null); }}
+          onDrop={event => { if (dragging?.type !== 'person' || team.solo) return; event.preventDefault(); drop({ id: teamKey, teamHead: team.head?.id || null }, event); }}>
           <header className="team-group-head"><h2>{team.solo ? `${COMPANY_LABEL} 컨설턴트` : team.head ? <><PersonLink type="consultant" id={team.head.id}>{team.head.name}</PersonLink> 헤드 팀</> : '팀 미정'}</h2>
             <small>{team.solo ? '경영체가 직접 데려온 컨설턴트 · 헤드 없이 단독 · ' : ''}{team.members.length}명 · 경영체 {new Set(team.members.flatMap(member => (byConsultant.get(member.id) || []).map(row => row.company_id))).size}곳</small>
             {team.head && (admin || team.head.id === myHead) && <button type="button" className="text-button team-add" onClick={() => setAdding({ headId: team.head.id, headName: team.head.name })}>+ 구성원 추가</button>}</header>
@@ -141,7 +150,8 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
             const shown = expanded[member.id] ? sorted : sorted.slice(0, SHOW);
             const count = k => (byConsultant.get(member.id) || []).filter(row => row.kind === k).length;
             return <div key={member.id} className={`team-col${over === member.id ? ' over' : ''}`} onDragOver={event => allowDrop(member, event)} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(null); }} onDrop={event => { event.preventDefault(); drop(member, event); }}>
-              <div className="team-col-head">
+              <div className={`team-col-head${admin && !member.is_head && !isCompanyConsultant(member) ? ' person-drag' : ''}`} draggable={admin && !member.is_head && !isCompanyConsultant(member) && !busy} title={admin && !member.is_head && !isCompanyConsultant(member) ? '이 이름 칸을 끌어 다른 팀에 놓으면 팀을 옮겨요' : undefined}
+                onDragStart={event => { if (!admin || member.is_head || isCompanyConsultant(member)) return; event.stopPropagation(); startDrag({ type: 'person', id: member.id }, event); }}>
                 <b><PersonLink type="consultant" id={member.id}>{member.name}</PersonLink></b>{member.is_head && <span className="team-tag head">헤드</span>}{isCompanyConsultant(member) && <span className="team-tag company">{COMPANY_LABEL}</span>}
                 {admin && <span className={`team-tag ${member.profile_id ? (member.account?.must_change_password ? 'wait' : 'ok') : 'none'}`} title={member.account?.username ? `아이디 ${member.account.username}` : ''}>{member.profile_id ? (member.account?.must_change_password ? '첫 로그인 전' : '계정 있음') : '계정 없음'}</span>}
                 <small>진단 {count('diagnosis')} · 맞춤 {count('custom')}</small>
@@ -159,7 +169,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
               </ul>
               {sorted.length > SHOW && <button type="button" className="text-button" onClick={() => setExpanded(value => ({ ...value, [member.id]: !value[member.id] }))}>{expanded[member.id] ? '접기' : `${sorted.length - SHOW}곳 더 보기`}</button>}
             </div>; })}</div>
-        </section>)}
+        </section>; })}
         {!teams.length && <section className="surface"><p className="fine-print">아직 팀에 속한 컨설턴트가 없어요.</p></section>}
       </div>
     </div>

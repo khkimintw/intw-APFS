@@ -45,9 +45,19 @@ export default function ConsultantRoster({ variant = 'member' }) {
   useEffect(() => { if (!admin) return; apiRequest(serviceSession, '/profiles').then(list => setAccounts(list || [])).catch(() => setAccounts([])); }, [serviceSession, admin]);
 
   const rows = roster.rows;
-  const teams = useMemo(() => [...new Set(rows.map(row => row.team).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko')), [rows]);
+  // 팀은 '팀장' 기준(컨설턴트 관리와 같은 기준). 팀장이 없는 예전 글자 팀은 '(팀장 없음)'으로만 보여 준다.
+  const heads = useMemo(() => rows.filter(row => row.is_head && row.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko')), [rows]);
+  const teamOf = row => { if (row.is_head) return `${row.name} 팀`; const head = heads.find(item => item.id === row.head_id); return head ? `${head.name} 팀` : row.team ? `${row.team} (팀장 없음)` : '팀 없음'; };
+  const teams = useMemo(() => [...new Set(rows.map(teamOf))].sort((a, b) => a.localeCompare(b, 'ko')), [rows, heads]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function setTeamOf(row, value) {
+    const body = value === 'head' ? { is_head: true, head_id: null } : value === 'unhead' ? { is_head: false } : { head_id: value || null };
+    const head = heads.find(item => item.id === value);
+    const text = value === 'head' ? `${row.name} 팀` : value === 'unhead' || !value ? '' : `${head?.name || ''} 팀`;
+    await run(async () => { await apiRequest(serviceSession, `/team/consultants/${row.id}`, { method: 'PATCH', body }); await roster.update(row.id, { team: text }); },
+      value === 'head' ? `${row.name}님을 팀장으로 세워 '${row.name} 팀'을 만들었어요.` : value === 'unhead' ? `${row.name}님의 팀장 지정을 풀었어요.` : value ? `${row.name}님을 ${head?.name} 팀에 넣었어요.` : `${row.name}님을 팀에서 뺐어요.`);
+  }
   const q = query.trim().toLowerCase();
-  const shown = rows.filter(row => (team === '전체' || row.team === team) && (!q || [row.name, row.team, row.email, ...(row.region || []), ...(row.expertise || [])].some(v => String(v || '').toLowerCase().includes(q))));
+  const shown = rows.filter(row => (team === '전체' || teamOf(row) === team) && (!q || [row.name, row.team, row.email, ...(row.region || []), ...(row.expertise || [])].some(v => String(v || '').toLowerCase().includes(q))));
   const linkedIds = new Set(rows.map(row => row.profile_id).filter(Boolean));
   const candidates = accounts.filter(p => p.role === 'user' && p.user_kind === 'consultant' && p.approved && p.active && !linkedIds.has(p.id));
   const allOn = shown.length > 0 && shown.every(row => checked.includes(row.id));
@@ -63,7 +73,12 @@ export default function ConsultantRoster({ variant = 'member' }) {
   async function add(event) {
     event.preventDefault();
     if (!draft.name.trim()) { setNote({ tone: 'error', text: '이름을 입력해 주세요.' }); return; }
-    const ok = await run(() => roster.create({ ...draft, team: draft.team, capacity: draft.capacity }), `${draft.name.trim()}을(를) 추가했어요.`);
+    const head = heads.find(item => item.id === draft.team);
+    const ok = await run(async () => {
+      const row = await roster.create({ ...draft, team: draft.team === 'head' ? `${draft.name.trim()} 팀` : head ? `${head.name} 팀` : '', capacity: draft.capacity });
+      const id = row?.id || row?.consultant?.id;
+      if (id && (head || draft.team === 'head')) { await apiRequest(serviceSession, `/team/consultants/${id}`, { method: 'PATCH', body: draft.team === 'head' ? { is_head: true, head_id: null } : { head_id: head.id } }); await roster.reload(); }
+    }, `${draft.name.trim()}을(를) 추가했어요.`);
     if (ok) { setDraft(BLANK); setAdding(false); }
   }
   function removeOne(row) {
@@ -106,8 +121,8 @@ export default function ConsultantRoster({ variant = 'member' }) {
           <th scope="col">이름</th><th scope="col">팀</th><th scope="col">이메일</th><th scope="col">지역</th><th scope="col">전문분야</th><th scope="col">정원</th><th scope="col">담당</th><th scope="col">로그인 계정</th><th scope="col">사용</th><th scope="col"><span className="sr-only">삭제</span></th></tr></thead>
         <tbody>
           {adding && <tr className="add-row"><td />
-            {['name', 'team', 'email', 'region', 'expertise'].map(key => <td key={key}><input className="cell-input" aria-label={{ name: '새 이름', team: '새 팀', email: '새 이메일', region: '새 지역', expertise: '새 전문분야' }[key]} value={draft[key]} placeholder={{ name: '이름 (필수)', team: '팀', email: '이메일', region: '경기, 충남', expertise: '스마트농업' }[key]} autoFocus={key === 'name'}
-              onChange={event => setDraft({ ...draft, [key]: event.target.value })} onKeyDown={event => { if (event.key === 'Enter') add(event); if (event.key === 'Escape') { setAdding(false); setDraft(BLANK); } }} /></td>)}
+            {['name', 'team', 'email', 'region', 'expertise'].map(key => <td key={key}>{key === 'team' ? <select className="cell-input roster-team" aria-label="새 팀" value={draft.team} onChange={event => setDraft({ ...draft, team: event.target.value })}><option value="">팀 없음</option>{heads.map(item => <option key={item.id} value={item.id}>{item.name} 팀</option>)}<option value="head">+ 이 사람이 팀장 (새 팀)</option></select> : <input className="cell-input" aria-label={{ name: '새 이름', team: '새 팀', email: '새 이메일', region: '새 지역', expertise: '새 전문분야' }[key]} value={draft[key]} placeholder={{ name: '이름 (필수)', team: '팀', email: '이메일', region: '경기, 충남', expertise: '스마트농업' }[key]} autoFocus={key === 'name'}
+              onChange={event => setDraft({ ...draft, [key]: event.target.value })} onKeyDown={event => { if (event.key === 'Enter') add(event); if (event.key === 'Escape') { setAdding(false); setDraft(BLANK); } }} />}</td>)}
             <td><input className="cell-input" type="number" min="1" max="200" aria-label="새 정원" value={draft.capacity} onChange={event => setDraft({ ...draft, capacity: event.target.value })} style={{ width: 64 }} /></td>
             <td colSpan={3}><button type="button" className="primary" disabled={busy} onClick={add}>추가</button> <button type="button" onClick={() => { setAdding(false); setDraft(BLANK); }}>취소</button></td><td /></tr>}
           {shown.map(row => {
@@ -115,7 +130,12 @@ export default function ConsultantRoster({ variant = 'member' }) {
             return <tr key={row.id} className={row.active ? '' : 'inactive'}>
               <td><input type="checkbox" aria-label={`${row.name} 선택`} checked={checked.includes(row.id)} onChange={() => setChecked(c => c.includes(row.id) ? c.filter(id => id !== row.id) : [...c, row.id])} /></td>
               <td><Cell label={`${row.name} 이름`} value={row.name} onSave={value => save(row, { name: value })} /> <PersonLink type="consultant" id={row.id} title={`${row.name} 상세 보기`}>상세</PersonLink></td>
-              <td><Cell label={`${row.name} 팀`} value={row.team || ''} placeholder="팀" onSave={value => save(row, { team: value })} /></td>
+              <td><select className="cell-input roster-team" aria-label={`${row.name} 팀`} disabled={busy || row.source === 'company'} value={row.is_head ? 'head' : heads.some(item => item.id === row.head_id) ? row.head_id : ''} onChange={event => setTeamOf(row, event.target.value)}>
+                {row.is_head ? <><option value="head">팀장 · {row.name} 팀</option><option value="unhead">팀장 해제</option></> : <>
+                  <option value="">{row.team ? `팀 없음 (예전 입력: ${row.team})` : '팀 없음'}</option>
+                  {heads.map(item => <option key={item.id} value={item.id}>{item.name} 팀</option>)}
+                  <option value="head">+ 이 사람을 팀장으로 (새 팀)</option></>}
+              </select></td>
               <td><Cell label={`${row.name} 이메일`} value={row.email || ''} placeholder="이메일" onSave={value => save(row, { email: value })} width={190} /></td>
               <td><button type="button" className="cell-input fit-cell" aria-label={`${row.name} 지역 고르기`} onClick={() => setFitting(row)}>{(row.region || []).join(', ') || <span className="muted">지역 고르기</span>}</button></td>
               <td><button type="button" className="cell-input fit-cell" aria-label={`${row.name} 전문분야 고르기`} onClick={() => setFitting(row)}>{(row.expertise || []).join(', ') || <span className="muted">전문분야 고르기</span>}</button></td>
