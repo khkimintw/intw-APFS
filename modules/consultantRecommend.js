@@ -1,13 +1,13 @@
 // 컨설턴트 추천. 지역 일치 + 전문분야 + 남은 정원으로 점수를 매기는 순수 함수 모음.
 import { workloadByConsultant } from './consultants.js';
 
-const PROVINCES = [
+export const PROVINCES = [
   ['서울', /^서울/], ['부산', /^부산/], ['대구', /^대구/], ['인천', /^인천/], ['광주', /^광주/], ['대전', /^대전/], ['울산', /^울산/], ['세종', /^세종/],
   ['경기', /^경기/], ['강원', /^강원/], ['충북', /^충(청북|북)/], ['충남', /^충(청남|남)/], ['전북', /^전(라북|북)/], ['전남', /^전(라남|남)/],
   ['경북', /^경(상북|북)/], ['경남', /^경(상남|남)/], ['제주', /^제주/],
 ];
 // 명단에 “충청”, “수도권”처럼 묶음으로 적은 지역을 시·도로 풀어 준다.
-const GROUPS = {
+export const GROUPS = {
   수도권: ['서울', '경기', '인천'], 충청: ['충북', '충남', '대전', '세종'], 호남: ['전북', '전남', '광주'], 영남: ['경북', '경남', '부산', '대구', '울산'],
   강원제주: ['강원', '제주'], 강원: ['강원'], 제주: ['제주'], 전라: ['전북', '전남', '광주'], 경상: ['경북', '경남', '부산', '대구', '울산'],
 };
@@ -33,10 +33,28 @@ export function expandRegions(values) {
   return out;
 }
 
+// 시·도 목록(화면 칩용)과 묶음 바로가기
+export const PROVINCE_NAMES = PROVINCES.map(([name]) => name);
+export const REGION_SHORTCUTS = ['수도권', '충청', '호남', '영남', '강원제주'];
+// 경영체 업종 칸: 테마 열 + 원본 엑셀의 대구분·소구분·테마·업종·품목
+const SECTOR_KEYS = ['대구분', '소구분', '테마', '업종', '품목', '주요 품목', '주요품목', '분야'];
+/** 띄어쓰기·대소문자·가운뎃점 차이를 없앤 비교용 글자 */
+export const norm = value => String(value ?? '').toLowerCase().replace(/[\s·.,/()\-_]+/g, '');
+export function companySectors(company) {
+  const payload = company?.source_payload || {};
+  return [company?.theme, ...SECTOR_KEYS.map(key => payload[key])].map(value => String(value ?? '').trim()).filter(Boolean);
+}
 function companyText(company) {
-  const payload = company.source_payload || {};
-  const extra = ['업종', '품목', '주요 품목', '주요품목', '분야'].map(key => payload[key]).filter(Boolean);
-  return [company.theme, company.business_summary, company.business_name, ...extra].filter(Boolean).join(' ').toLowerCase();
+  return norm([...companySectors(company), company.business_summary, company.business_name].filter(Boolean).join(' '));
+}
+/** 전문분야 입력 제안: 경영체 업종(테마·대구분·소구분)에서 많이 나온 순 */
+export function expertiseSuggestions(companies = [], limit = 30) {
+  const count = new Map();
+  for (const company of companies) for (const value of companySectors(company)) for (const part of value.split(/[,/·]/)) {
+    const tag = part.trim(); if (!tag || tag.length > 30) continue;
+    count.set(tag, (count.get(tag) || 0) + 1);
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).slice(0, limit).map(([tag]) => tag);
 }
 
 /** 한 컨설턴트의 점수와 이유. 정원이 찼으면 full=true. */
@@ -47,7 +65,7 @@ export function scoreConsultant(company, consultant, load) {
   const regionMatch = !!province && expandRegions(consultant.region).has(province);
   if (regionMatch) { score += 50; reasons.push('지역 일치'); }
   const body = companyText(company);
-  const hits = (consultant.expertise || []).filter(tag => tag && body.includes(String(tag).toLowerCase()));
+  const hits = (consultant.expertise || []).filter(tag => norm(tag) && body.includes(norm(tag)));
   if (hits.length) { score += Math.min(40, 25 + (hits.length - 1) * 8); reasons.push(`전문분야 일치(${hits.slice(0, 2).join('·')})`); }
   const capacity = consultant.capacity || 10;
   const used = load[consultant.id] || 0;

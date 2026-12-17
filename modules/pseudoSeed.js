@@ -2,7 +2,7 @@
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
 import { ASSESSMENT_RUBRIC } from './assessmentWeights.js';
 
-export const PSEUDO_SEED_VERSION = 12;
+export const PSEUDO_SEED_VERSION = 13;
 const DAY = 86400000;
 const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
@@ -47,6 +47,15 @@ export function makePseudoSeed() {
     C('p-company-o3', '산들약초협동조합', { business_registration_number: '000-00-00022', founded_year: '2014', theme: '특용작물', status: '진단 대기', intake_date: kst(-12), assigned_consultant_id: 'p-other', address: '경상북도 영주시 풍기읍 인삼로 20', representative_name: '서산들', representative_email: 'sample22@example.invalid', business_summary: '약초 원료 · 건강기능식품 OEM', source_payload: {} }),
     C('p-company-o4', '그린팜로보틱스', { business_registration_number: '000-00-00023', founded_year: '2022', theme: '농업 로봇', status: '컨설팅 진행', intake_date: kst(-38), assigned_consultant_id: 'p-other', ir_direct: true, ir_confirmed: true, ir_round: 17, address: '경기도 이천시 부발읍 경충대로 100', representative_name: '윤그린', representative_email: 'sample23@example.invalid', business_summary: '시설원예 자율주행 방제 로봇', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
     C('p-company-o5', '한울김치', { business_registration_number: '000-00-00024', founded_year: '2012', theme: '농식품', status: '완료', intake_date: kst(-120), assigned_consultant_id: 'p-other', ir_confirmed: true, ir_round: 16, address: '광주광역시 남구 효덕로 50', representative_name: '임한울', representative_email: 'sample24@example.invalid', business_summary: '저염 김치 · 급식 납품', source_payload: { '초기 사전 진단(유선 상담)': '완료' } }),
+    // ── 팀장이 직접 맡은 곳(팀장도 컨설턴트) · 다른 팀원 담당 ──
+    C('p-company-h1a', '가상한빛농산', { business_registration_number: '000-00-00041', founded_year: '2018', theme: '농산물 생산', status: '컨설팅 진행', intake_date: kst(-50), assigned_consultant_id: 'p-head1', address: '충청남도 아산시 가상로 1', representative_name: '가상 대표 일', business_summary: '쌀·잡곡 생산 · 가공', phone_consult_done_at: at(-45, '11:00'), source_payload: {} }),
+    C('p-company-h1b', '가상늘봄식품', { business_registration_number: '000-00-00042', founded_year: '2021', theme: '농식품', status: '진단 대기', intake_date: kst(-7), assigned_consultant_id: 'p-head1', address: '대전광역시 유성구 가상로 2', representative_name: '가상 대표 이', business_summary: '간편 반찬 제조', source_payload: {} }),
+    C('p-company-a6', '가상이랑버섯', { business_registration_number: '000-00-00043', founded_year: '2019', theme: '농산물 생산', status: '컨설팅 진행', intake_date: kst(-35), address: '충청북도 괴산군 가상로 3', representative_name: '가상 대표 삼', business_summary: '느타리버섯 재배', phone_consult_done_at: at(-30, '15:00'), source_payload: {} }),
+    C('p-company-a8', '가상소담양봉', { business_registration_number: '000-00-00044', founded_year: '2017', theme: '축산', status: '진단 대기', intake_date: kst(-10), assigned_consultant_id: 'p-c8', address: '세종특별자치시 가상로 4', representative_name: '가상 대표 사', business_summary: '아카시아 꿀 · 화분', source_payload: {} }),
+    C('p-company-h2a', '가상마루축산', { business_registration_number: '000-00-00051', founded_year: '2016', theme: '축산', status: '컨설팅 진행', intake_date: kst(-55), assigned_consultant_id: 'p-head2', address: '경상북도 상주시 가상로 5', representative_name: '가상 대표 오', business_summary: '한우 사육 · 정육', phone_consult_done_at: at(-50, '10:00'), source_payload: {} }),
+    C('p-company-h2b', '가상하람수산', { business_registration_number: '000-00-00052', founded_year: '2022', theme: '수산 가공', status: '진단 대기', intake_date: kst(-5), assigned_consultant_id: 'p-head2', address: '전라남도 여수시 가상로 6', representative_name: '가상 대표 육', business_summary: '멸치 가공품', source_payload: {} }),
+    // ── 경영체에서 컨설턴트를 구한 곳(배정·팀 현황 제외, KPI에만 1건) ──
+    C('p-company-s1', '가상자립농원', { business_registration_number: '000-00-00061', founded_year: '2020', theme: '유기농', status: '컨설팅 진행', intake_date: kst(-20), assigned_consultant_id: null, self_consultant: true, self_consultant_note: '경영체가 직접 구한 컨설턴트와 진행', address: '강원특별자치도 춘천시 가상로 7', representative_name: '가상 대표 칠', source_payload: {} }),
     // ── 미배정(배정 관리에서 일괄 배정 체험) ──
     C('p-company-n1', '청년딸기농장', { business_registration_number: '000-00-00031', founded_year: '2023', theme: '스마트농업', status: '배정 대기', intake_date: kst(-3), assigned_consultant_id: null, address: '경상남도 진주시 대곡면 딸기로 7', representative_name: '강청년', representative_email: 'sample31@example.invalid', business_summary: '고설 딸기 재배 · 체험농장', source_payload: {} }), // 등록 시각은 다른 예시와 같게(신규 표시는 직접 등록한 경영체에만)
     C('p-company-n2', '솔바람한우', { business_registration_number: '000-00-00032', founded_year: '2017', theme: '축산', status: '배정 대기', intake_date: kst(-4), assigned_consultant_id: null, address: '강원특별자치도 횡성군 횡성읍 한우로 1', representative_name: '조솔', representative_email: 'sample32@example.invalid', business_summary: '한우 정육 · 가정간편식', source_payload: {} }),
@@ -83,6 +92,17 @@ export function makePseudoSeed() {
     S('p-session-24', 'p-company-o4', 'diagnosis', 1, -20, '제출 완료', { report_file_name: '그린팜_기업진단보고서.hwp', report_file_size: 240000 }),
     S('p-session-25', 'p-company-o4', 'consulting', 1, 1, '미제출', { time: '16:00' }),
     S('p-session-26', 'p-company-o5', 'consulting', 3, -50, '제출 완료', { report_file_name: '한울_컨설팅3회차.hwp', report_file_size: 260000 }),
+    S('p-session-31', 'p-company-h1a', 'diagnosis', 1, -40, '제출 완료'),
+    S('p-session-32', 'p-company-h1a', 'consulting', 1, -12, '작성 중'),
+    S('p-session-33', 'p-company-h1a', 'consulting', 2, 9, '미제출', { time: '15:00' }),
+    S('p-session-34', 'p-company-h1b', 'diagnosis', 1, 5, '미제출', { time: '10:30' }),
+    S('p-session-35', 'p-company-a6', 'diagnosis', 1, -28, '제출 완료'),
+    S('p-session-36', 'p-company-a6', 'consulting', 1, -10, '미제출'),
+    S('p-session-37', 'p-company-a8', 'diagnosis', 1, 6, '미제출', { time: '14:00' }),
+    S('p-session-41', 'p-company-h2a', 'diagnosis', 1, -45, '제출 완료'),
+    S('p-session-42', 'p-company-h2a', 'consulting', 1, -15, '검토 중'),
+    S('p-session-43', 'p-company-h2a', 'consulting', 2, 7, '미제출', { time: '11:00' }),
+    S('p-session-44', 'p-company-h2b', 'diagnosis', 1, 3, '미제출', { time: '16:00' }),
   ];
   const irEvents = [
     { id: 'p-ir-16', kind: 'presentation', round_number: 16, title: '농식품 투자 IR 발표회', starts_at: at(-13, '14:00'), note: '은하수양봉 발표 완료' },
@@ -108,10 +128,13 @@ export function makePseudoSeed() {
     sampleRun('p-run-o2', 'p-company-o2', '바다향수산식품', -6, 47),
   ];
   // 명단 기준 배정: 기존 담당 계정 → 명단 행
-  const rosterOf = { 'p-user': 'p-con-1', 'p-other': 'p-con-2' };
+  const rosterOf = { 'p-user': 'p-con-1', 'p-other': 'p-con-2', 'p-head1': 'p-con-h1', 'p-head2': 'p-con-h2', 'p-c8': 'p-con-8', 'p-c5': 'p-con-10' };
   for (const company of companies) company.consultant_id = rosterOf[company.assigned_consultant_id] || null;
+  // 계정 없는 팀원 담당, 다른 팀(마루 팀) 구성원 담당
+  Object.assign(companies.find(c => c.id === 'p-company-a6'), { consultant_id: 'p-con-6', assigned_consultant_id: null });
+  Object.assign(companies.find(c => c.id === 'p-company-o3'), { consultant_id: 'p-con-10', assigned_consultant_id: 'p-c5' });
   // 원본 엑셀의 진단 컨설턴트 이름(명단 만들기 시연용)
-  companies.filter(company => !company.consultant_id).forEach((company, index) => { company.diagnosis_consultant = ['김종주', '김종주', '이명수', '없음', '박상일'][index % 5]; });
+  companies.filter(company => !company.consultant_id && !company.self_consultant).forEach((company, index) => { company.diagnosis_consultant = ['가상 진단가 가', '가상 진단가 가', '가상 진단가 나', '없음', '가상 팀장 마루'][index % 5]; });
   return {
     seedVersion: PSEUDO_SEED_VERSION, consultants: pseudoRoster(), reportVersions: pseudoReportVersions(), companies, emails, sessions, irEvents, aiRuns, batches: [], audits: [],
     profiles: pseudoProfiles(),
@@ -222,12 +245,21 @@ ${company.business_summary || company.theme || ''}
 // 컨설턴트 명단(가상). 일부는 로그인 계정과 연결돼 있고, 일부는 아직 계정이 없다.
 function pseudoRoster() {
   const R = (id, name, extra) => ({ id, name, email: null, phone: null, team: null, region: [], expertise: [], capacity: 10, memo: null, active: true, profile_id: null, created_at: new Date(Date.now() - 60 * DAY).toISOString(), ...extra });
+  // 실제 구조를 본뜬 가상 팀: 한빛 팀(팀장 + 8명), 마루 팀(팀장 + 2명). 이름·연락처는 모두 가상 값이다.
+  const A = { team: '한빛 팀', head_id: 'p-con-h1', is_head: false }, B = { team: '마루 팀', head_id: 'p-con-h2', is_head: false };
   return [
-    R('p-con-1', '가상 컨설턴트', { email: 'user@example.invalid', phone: '010-0000-2001', team: '컨설팅 1팀', region: ['충남', '충북', '대전'], expertise: ['스마트농업', '농식품 가공', 'IR 코칭'], capacity: 8, profile_id: 'p-user' }),
-    R('p-con-2', '다른 가상 담당자', { email: 'other@example.invalid', phone: '010-0000-2002', team: '컨설팅 2팀', region: ['전남', '전북', '광주'], expertise: ['수산 가공', '특용작물'], capacity: 6, profile_id: 'p-other' }),
-    R('p-con-3', '가상 컨설턴트 하늘', { email: 'c3@example.invalid', phone: '010-0000-2003', team: '컨설팅 1팀', region: ['경북', '경남', '대구'], expertise: ['축산', '유통'], capacity: 8, profile_id: 'p-c3' }),
-    R('p-con-4', '가상 컨설턴트 새벽', { email: 'saebyeok@example.invalid', phone: '010-0000-2005', team: '컨설팅 2팀', region: ['서울', '경기', '인천'], expertise: ['스마트농업', '투자 유치'], capacity: 10, memo: '아직 로그인 계정이 없어요.' }),
-    R('p-con-5', '가상 컨설턴트 이슬', { team: '컨설팅 1팀', region: ['강원', '제주'], expertise: ['유기농', '곤충'], capacity: 4 }),
+    R('p-con-h1', '가상 팀장 한빛', { team: '한빛 팀', is_head: true, head_id: null, region: ['충남', '대전', '세종'], expertise: ['농산물 생산', '팀 운영'], capacity: 6, profile_id: 'p-head1' }),
+    R('p-con-h2', '가상 팀장 마루', { team: '마루 팀', is_head: true, head_id: null, region: ['경북', '전남'], expertise: ['축산', '수산 가공'], capacity: 6, profile_id: 'p-head2' }),
+    R('p-con-1', '가상 컨설턴트', { ...A, email: 'user@example.invalid', phone: '010-0000-2001', region: ['충남', '충북', '대전'], expertise: ['스마트농업', '농식품 가공', 'IR 코칭'], capacity: 8, profile_id: 'p-user' }),
+    R('p-con-2', '다른 가상 담당자', { ...A, email: 'other@example.invalid', phone: '010-0000-2002', region: ['전남', '전북', '광주'], expertise: ['수산 가공', '특용작물'], capacity: 6, profile_id: 'p-other' }),
+    R('p-con-3', '가상 컨설턴트 하늘', { ...A, email: 'c3@example.invalid', phone: '010-0000-2003', region: ['경북', '경남', '대구'], expertise: ['축산', '유통'], capacity: 8, profile_id: 'p-c3' }),
+    R('p-con-4', '가상 컨설턴트 새벽', { ...B, email: 'saebyeok@example.invalid', phone: '010-0000-2005', region: ['서울', '경기', '인천'], expertise: ['스마트농업', '투자 유치'], capacity: 10, memo: '아직 로그인 계정이 없어요.' }),
+    R('p-con-5', '가상 컨설턴트 이슬', { ...A, region: ['강원', '제주'], expertise: ['유기농', '곤충'], capacity: 4 }),
+    R('p-con-6', '가상 컨설턴트 노을', { ...A, region: ['충북'], expertise: ['버섯'], capacity: 5 }),
+    R('p-con-7', '가상 컨설턴트 가람', { ...A, region: ['대전'], expertise: ['유통'], capacity: 5 }),
+    R('p-con-8', '가상 컨설턴트 누리', { ...A, region: ['세종'], expertise: ['양봉'], capacity: 5, profile_id: 'p-c8' }),
+    R('p-con-9', '가상 컨설턴트 다솜', { ...A, region: ['충남'], expertise: ['농식품'], capacity: 5 }),
+    R('p-con-10', '가상 컨설턴트 들', { ...B, region: ['경북'], expertise: ['특용작물'], capacity: 5, profile_id: 'p-c5' }),
   ];
 }
 
@@ -243,11 +275,14 @@ function pseudoProfiles() {
     P('p-admin', 'admin', 'client', '가상 관리자', { title: '운영 매니저', department: '운영팀', phone: '010-0000-1001', region: '서울', bio: '배정·보고·정산 운영을 담당해요.', expertise: ['운영', '정산'] }),
     P('p-planner', 'user', 'client', '가상 기획실', { title: '기획실장', department: '기획실', phone: '010-0000-1002', region: '서울', can_manage_people: true, bio: '구성원 정보와 조직을 관리해요.', expertise: ['조직 관리', '기획'] }),
     P('p-hr', 'user', 'client', '가상 인사팀', { title: '인사 담당', department: '인사팀', phone: '010-0000-1003', region: '서울', can_manage_people: true, expertise: ['인사'] }),
-    P('p-user', 'user', 'consultant', '가상 컨설턴트', { title: '수석 컨설턴트', department: '컨설팅 1팀', phone: '010-0000-2001', region: '충청', bio: '스마트팜·농식품 가공 경영체의 진단과 IR 준비를 도와요.', expertise: ['스마트농업', '농식품 가공', 'IR 코칭'] }),
-    P('p-other', 'user', 'consultant', '다른 가상 담당자', { title: '컨설턴트', department: '컨설팅 2팀', phone: '010-0000-2002', region: '호남', bio: '수산·특용작물 경영체를 맡고 있어요.', expertise: ['수산 가공', '특용작물'] }),
-    P('p-c3', 'user', 'consultant', '가상 컨설턴트 하늘', { title: '컨설턴트', department: '컨설팅 1팀', phone: '010-0000-2003', region: '영남', expertise: ['축산', '유통'] }),
-    P('p-c4', 'user', 'consultant', '가상 컨설턴트 바람', { title: '선임 컨설턴트', department: '컨설팅 2팀', phone: '010-0000-2004', region: '수도권', expertise: ['농업 로봇', '투자 유치'] }),
-    P('p-c5', 'user', 'consultant', '가상 컨설턴트 들', { title: '컨설턴트', department: '컨설팅 2팀', region: '강원·제주', expertise: ['유기농'] }),
+    P('p-head1', 'user', 'consultant', '가상 팀장 한빛', { title: '팀장', department: '한빛 팀', region: '충청', bio: '한빛 팀을 이끌며 직접 경영체도 맡아요.', expertise: ['농산물 생산', '팀 운영'] }),
+    P('p-head2', 'user', 'consultant', '가상 팀장 마루', { title: '팀장', department: '마루 팀', region: '영남', bio: '마루 팀을 이끌며 직접 경영체도 맡아요.', expertise: ['축산', '수산 가공'] }),
+    P('p-c8', 'user', 'consultant', '가상 컨설턴트 누리', { title: '컨설턴트', department: '한빛 팀', region: '세종', expertise: ['양봉'] }),
+    P('p-user', 'user', 'consultant', '가상 컨설턴트', { title: '수석 컨설턴트', department: '한빛 팀', phone: '010-0000-2001', region: '충청', bio: '스마트팜·농식품 가공 경영체의 진단과 IR 준비를 도와요.', expertise: ['스마트농업', '농식품 가공', 'IR 코칭'] }),
+    P('p-other', 'user', 'consultant', '다른 가상 담당자', { title: '컨설턴트', department: '한빛 팀', phone: '010-0000-2002', region: '호남', bio: '수산·특용작물 경영체를 맡고 있어요.', expertise: ['수산 가공', '특용작물'] }),
+    P('p-c3', 'user', 'consultant', '가상 컨설턴트 하늘', { title: '컨설턴트', department: '한빛 팀', phone: '010-0000-2003', region: '영남', expertise: ['축산', '유통'] }),
+    P('p-c4', 'user', 'consultant', '가상 컨설턴트 바람', { title: '선임 컨설턴트', department: '운영 대기', phone: '010-0000-2004', region: '수도권', expertise: ['농업 로봇', '투자 유치'] }),
+    P('p-c5', 'user', 'consultant', '가상 컨설턴트 들', { title: '컨설턴트', department: '마루 팀', region: '강원·제주', expertise: ['유기농'] }),
     P('p-new', 'user', 'client', '가상 신규 가입자', { approved: false, active: true, email: 'saebyeok@example.invalid', email_unconfirmed: true }),
     P('p-client1', 'user', 'client', '푸른들스마트팜 담당자', { title: '대표', department: '경영체', company_id: 'p-company-u3', phone: '010-0000-3001', region: '충남' }),
     P('p-client2', 'user', 'client', '해담버섯농원 담당자', { title: '팀장', department: '경영체', company_id: 'p-company-u4', phone: '010-0000-3002', region: '충북' }),

@@ -9,6 +9,8 @@ import RosterPaste from './RosterPaste';
 import { apiRequest } from '../../modules/api';
 import { isAdminRole } from '../../modules/people';
 import { DEFAULT_CAPACITY } from '../../modules/consultants';
+import ConsultantFitEditor from '../team/ConsultantFitEditor';
+import { expertiseSuggestions } from '../../modules/consultantRecommend';
 
 // 한 칸을 바로 고치는 입력. 다른 곳을 누르거나 Enter를 치면 저장하고, Esc는 되돌린다.
 function Cell({ value, onSave, label, type = 'text', width, placeholder }) {
@@ -36,6 +38,8 @@ export default function ConsultantRoster({ variant = 'member' }) {
   const [query, setQuery] = useState(''), [team, setTeam] = useState('전체'), [checked, setChecked] = useState([]);
   const [draft, setDraft] = useState(BLANK), [adding, setAdding] = useState(false), [pasting, setPasting] = useState(false);
   const [note, setNote] = useState(null), [busy, setBusy] = useState(false);
+  const [fitting, setFitting] = useState(null), [suggestions, setSuggestions] = useState([]);
+  useEffect(() => { if (!admin) return; apiRequest(serviceSession, '/companies').then(list => setSuggestions(expertiseSuggestions(list || []))).catch(() => setSuggestions([])); }, [serviceSession, admin]);
   useEffect(() => { if (!admin) return; apiRequest(serviceSession, '/profiles').then(list => setAccounts(list || [])).catch(() => setAccounts([])); }, [serviceSession, admin]);
 
   const rows = roster.rows;
@@ -111,8 +115,8 @@ export default function ConsultantRoster({ variant = 'member' }) {
               <td><Cell label={`${row.name} 이름`} value={row.name} onSave={value => save(row, { name: value })} /></td>
               <td><Cell label={`${row.name} 팀`} value={row.team || ''} placeholder="팀" onSave={value => save(row, { team: value })} /></td>
               <td><Cell label={`${row.name} 이메일`} value={row.email || ''} placeholder="이메일" onSave={value => save(row, { email: value })} width={190} /></td>
-              <td><Cell label={`${row.name} 지역`} value={(row.region || []).join(', ')} placeholder="지역" onSave={value => save(row, { region: value })} /></td>
-              <td><Cell label={`${row.name} 전문분야`} value={(row.expertise || []).join(', ')} placeholder="전문분야" onSave={value => save(row, { expertise: value })} /></td>
+              <td><button type="button" className="cell-input fit-cell" aria-label={`${row.name} 지역 고르기`} onClick={() => setFitting(row)}>{(row.region || []).join(', ') || <span className="muted">지역 고르기</span>}</button></td>
+              <td><button type="button" className="cell-input fit-cell" aria-label={`${row.name} 전문분야 고르기`} onClick={() => setFitting(row)}>{(row.expertise || []).join(', ') || <span className="muted">전문분야 고르기</span>}</button></td>
               <td><Cell label={`${row.name} 정원`} type="number" value={String(row.capacity)} onSave={value => save(row, { capacity: value })} width={64} /></td>
               <td><Link className={`load-link${over ? ' over' : ''}`} href={`/?s=companies&k=${row.id}`} title={`진행 중 ${row.load}곳 · 완료 포함 ${row.total}곳 — 경영체 보기`}>{row.load}/{row.capacity}곳</Link></td>
               <td className="account-cell">{row.profile_id
@@ -126,6 +130,7 @@ export default function ConsultantRoster({ variant = 'member' }) {
           {!shown.length && rows.length > 0 && <tr><td colSpan={11} className="muted">조건에 맞는 컨설턴트가 없어요.</td></tr>}
         </tbody></table></div>
     </section>
+    {fitting && <ConsultantFitEditor consultant={fitting} suggestions={suggestions} onClose={() => setFitting(null)} onSave={async patch => { await roster.update(fitting.id, patch); setNote({ tone: 'ok', text: `${fitting.name}의 지역·전문분야를 저장했어요.` }); }} />}
     {pasting && <RosterPaste existing={rows} onImport={async list => { const out = await roster.importRows(list); setNote({ tone: 'ok', text: `${out.inserted}명을 추가했어요.${out.duplicate ? ` 이미 있는 ${out.duplicate}명은 건너뛰었어요.` : ''}` }); return out; }} onClose={() => setPasting(false)} />}
   </>;
 

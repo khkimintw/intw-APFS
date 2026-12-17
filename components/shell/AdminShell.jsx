@@ -7,7 +7,8 @@ import Icon from '../Icons';
 import Footer from './Footer';
 import PseudoSwitch from './PseudoSwitch';
 import Feedback from './Feedback';
-import { ADMIN_NAV } from './nav';
+import { ADMIN_NAV, meRole } from './nav';
+import QuickSwitch from './QuickSwitch';
 import { canManagePeople, canSeeAdminSite, isAdminRole } from '../../modules/people';
 
 // 관리자 사이트의 공통 틀. 구성원 화면과 다른 상단바·사이드바를 쓴다.
@@ -45,7 +46,8 @@ export default function AdminShell({ title, subtitle, children, need = 'admin', 
         <span className="util-site"><Icon name="shield" size={15} /> 관리자 페이지 · {admin ? (profile.role === 'host' ? '소유자' : '관리자') : '구성원 관리자'}</span>
         <div className="util-links">
           <Link className="util-link" href="/"><Icon name="home" size={16} /><span className="hide-narrow">업무 화면</span></Link>
-          <Link className="util-link" href="/settings/profile"><Icon name="user" size={16} /><span className="hide-narrow">내 프로필</span></Link>
+          <QuickSwitch />
+          <Link className="util-link" href="/settings/profile" title="내 프로필"><Icon name="user" size={16} /><span className="hide-narrow me-name">{profile.display_name || '업무 계정'} 님<em>{meRole(profile)}</em>{pseudoMode && <span className="pseudo-tag">가상</span>}</span></Link>
           <button type="button" className="util-link" onClick={onSignOut}><Icon name="logout" size={16} /><span className="hide-narrow">로그아웃</span></button>
         </div></div>
         {pseudoMode && <div className="pseudo-strip" role="status"><b>가상 미리보기</b><span>이 브라우저에만 저장되는 연습 화면이에요. 메일 발송 테스트만 허용된 테스트 주소로 실제 발송돼요.</span></div>}

@@ -15,16 +15,17 @@ test('me returns the seeded profile for each pseudo mode', () => {
   assert.equal(pseudoRequest(as('manager'), '/me').can_manage_people, true);
 });
 test('people directory masks phone for plain members but not managers', () => {
-  const asUser = pseudoRequest(as('user'), '/people').find(p => p.id === 'p-other');
+  // 일반 컨설턴트는 다른 컨설턴트를 보지 않으므로(팀 경계) 내부 운영 계정으로 확인한다.
+  const asUser = pseudoRequest(as('user'), '/people').find(p => p.id === 'p-hr');
   assert.equal(asUser.phone, null); assert.ok(asUser.masked.includes('phone'));
-  const asManager = pseudoRequest(as('manager'), '/people').find(p => p.id === 'p-other');
+  const asManager = pseudoRequest(as('manager'), '/people').find(p => p.id === 'p-hr');
   assert.ok(asManager.phone);
   const own = pseudoRequest(as('user'), '/people').find(p => p.id === 'p-user');
   assert.ok(own.phone);
 });
 test('privacy settings change what members see', () => {
   pseudoRequest(as('admin'), '/privacy-settings', { method: 'PATCH', body: { phone: 'members' } });
-  assert.ok(pseudoRequest(as('user'), '/people').find(p => p.id === 'p-other').phone);
+  assert.ok(pseudoRequest(as('user'), '/people').find(p => p.id === 'p-hr').phone);
   assert.throws(() => pseudoRequest(as('user'), '/privacy-settings', { method: 'PATCH', body: { phone: 'admins' } }));
 });
 test('self edit cannot touch role and managers can edit others', () => {

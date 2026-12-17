@@ -4,13 +4,17 @@ import { apiRequest } from '../../modules/api';
 import { KINDS, KIND_LABEL, KIND_SHORT, COMPANY_LABEL, isCompanyConsultant, groupTeams, indexAssignments, needsAssignment, suggestUsername, USERNAME_RE } from '../../modules/team';
 import AccountIssueDialog from './AccountIssueDialog';
 import AddConsultantDialog from './AddConsultantDialog';
+import TeamOverview from './TeamOverview';
+import ConsultantFitEditor, { FitSummary } from './ConsultantFitEditor';
+import { expertiseSuggestions, planAutoAssign } from '../../modules/consultantRecommend';
+import { canEditFit } from '../../modules/teamScope';
 
 const SHOW = 12;
 let dragging = null; // { type: 'company', id } | { type: 'assignment', id, company_id, kind, consultant_id }
 
 // 컨설턴트 팀 화면. 헤드별로 소속 컨설턴트 칸을 보여 주고, 경영체를 끌어 놓아 배정한다.
 // 칸 사이로 끌면 옮기기, Alt(⌥)를 누른 채 끌거나 '복사' 모드면 복사(같은 경영체를 다른 컨설턴트에게도 배정).
-export default function TeamBoard({ session, onOpenCompany }) {
+export default function TeamBoard({ session, viewer, onOpenCompany }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -23,6 +27,9 @@ export default function TeamBoard({ session, onOpenCompany }) {
   const [over, setOver] = useState(null);
   const [issuing, setIssuing] = useState(null);
   const [adding, setAdding] = useState(null); // { headId, headName }
+  const [view, setView] = useState('overview'); // overview: 팀 현황(컨설턴트 관리) · board: 배정 보드
+  const [fitting, setFitting] = useState(null);
+  const [plan, setPlan] = useState(null);
   const load = useCallback(() => apiRequest(session, '/team').then(next => { setData(next); setError(''); }).catch(problem => setError(problem.message)), [session]);
   useEffect(() => { load(); }, [load]);
 
@@ -59,13 +66,34 @@ export default function TeamBoard({ session, onOpenCompany }) {
 
   if (!data) return <section className="surface team-board">{error ? <p className="alert error">{error}</p> : <p className="fine-print">팀 정보를 불러오는 중…</p>}</section>;
   const noAccount = consultants.filter(item => item.active && !item.profile_id && (admin || item.head_id === myHead));
-  return <div className="team-board">
+  const suggestions = expertiseSuggestions(companies);
+  const canFit = member => canEditFit({ admin, headId: myHead }, member);
+  const saveFit = (member, patch) => apiRequest(session, `/team/consultants/${member.id}/fit`, { method: 'PATCH', body: patch }).then(async () => { await load(); setNotice(`${member.name}님의 지역·전문분야를 저장했어요.`); });
+  // 팀 안 자동 제안(팀장·관리자): 고른 종류가 비어 있는 우리 팀 경영체를 우리 팀 컨설턴트에게 고르게. 다른 팀 사람은 후보에 없다.
+  function proposeTeamPlan() {
+    const members = (myHead && !admin ? consultants : consultants.filter(item => !isCompanyConsultant(item))).filter(item => item.active !== false && !isCompanyConsultant(item));
+    const open = companies.filter(company => company.status !== '포기' && !company.self_consultant && !byCompany.get(company.id)?.[kind]?.length && (admin ? needsAssignment(company, byCompany.get(company.id)) || byCompany.get(company.id) : true));
+    const loadOf = Object.fromEntries(members.map(member => [member.id, (byConsultant.get(member.id) || []).length]));
+    const fake = Object.entries(loadOf).flatMap(([id, n]) => Array.from({ length: n }, () => ({ consultant_id: id, status: '컨설팅 진행' })));
+    setPlan(planAutoAssign(open, members, fake).map(item => ({ ...item, pick: item.consultant?.id || '' })));
+  }
+  const tabs = <div className="seg team-view-tabs" role="tablist" aria-label="팀 화면">{[['overview', admin ? '팀 현황' : '우리 팀 현황'], ['board', '배정 보드']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={view === id} className={view === id ? 'selected' : ''} onClick={() => setView(id)}>{label}</button>)}</div>;
+  const dialogs = <>
+    {fitting && <ConsultantFitEditor consultant={fitting} suggestions={suggestions} onClose={() => setFitting(null)} onSave={patch => saveFit(fitting, patch)} />}
+    {plan && <TeamPlanDialog plan={plan} kind={kind} members={consultants} busy={busy} onPick={(companyId, id) => setPlan(rows => rows.map(row => row.company.id === companyId ? { ...row, pick: id } : row))} onClose={() => setPlan(null)}
+      onApply={rows => run(async () => { for (const row of rows) await apiRequest(session, '/team/assignments', { method: 'POST', body: { company_id: row.company.id, consultant_id: row.pick, kind } }); setPlan(null); }, `${rows.length}곳을 ${KIND_LABEL[kind]}(으)로 배정했어요.`)} />}
+  </>;
+  if (view === 'overview') return <div className="team-board">{tabs}
+    {error && <p className="alert error" role="alert">{error}</p>}{notice && <p className="alert info" role="status">{notice}</p>}
+    <TeamOverview data={data} viewer={viewer} onOpenCompany={onOpenCompany} onEditFit={member => canFit(member) ? setFitting(member) : null} />{dialogs}</div>;
+  return <div className="team-board">{tabs}
     <section className="surface team-toolbar">
       <div className="team-toolbar-row">
         <div className="seg" role="group" aria-label="새로 놓을 때 배정 종류">{KINDS.map(([id, label]) => <button type="button" key={id} aria-pressed={kind === id} className={kind === id ? 'selected' : ''} onClick={() => setKind(id)}>{label}</button>)}</div>
         <div className="seg" role="group" aria-label="칸 사이로 끌 때">{[['move', '옮기기'], ['copy', '복사']].map(([id, label]) => <button type="button" key={id} aria-pressed={mode === id} className={mode === id ? 'selected' : ''} onClick={() => setMode(id)}>{label}</button>)}</div>
         <input className="team-search" type="search" value={query} placeholder="경영체 이름 검색" onChange={event => setQuery(event.target.value)} />
         {myHead && !admin && <button type="button" onClick={() => setAdding({ headId: myHead, headName: nameOf(myHead) })}>+ 우리 팀 컨설턴트 추가</button>}
+        <button type="button" disabled={busy} onClick={proposeTeamPlan} title="지역·전문분야·남은 정원으로 고르게 나눈 제안을 봐요. 적용 전에는 저장되지 않아요.">{KIND_SHORT[kind]} 자동 제안</button>
         {(admin || myHead) && noAccount.length > 0 && <button type="button" className="primary" onClick={() => setIssuing(noAccount.map(item => item.id))}>로그인 계정 발급 ({noAccount.length}명)</button>}
       </div>
       <p className="fine-print team-help">왼쪽 경영체를 컨설턴트 칸에 놓으면 위에서 고른 종류(<b>{KIND_LABEL[kind]}</b>)로 배정돼요. 칸에 있는 경영체를 다른 칸으로 끌면 <b>{mode === 'copy' ? '복사' : '옮기기'}</b>{mode === 'copy' ? '' : ' (Alt/⌥를 누른 채 놓으면 복사)'}. 한 경영체에 진단·맞춤 컨설턴트가 다를 수 있고, 여러 명도 배정할 수 있어요.</p>
@@ -99,6 +127,7 @@ export default function TeamBoard({ session, onOpenCompany }) {
                 <b>{member.name}</b>{member.is_head && <span className="team-tag head">헤드</span>}{isCompanyConsultant(member) && <span className="team-tag company">{COMPANY_LABEL}</span>}
                 {admin && <span className={`team-tag ${member.profile_id ? (member.account?.must_change_password ? 'wait' : 'ok') : 'none'}`} title={member.account?.username ? `아이디 ${member.account.username}` : ''}>{member.profile_id ? (member.account?.must_change_password ? '첫 로그인 전' : '계정 있음') : '계정 없음'}</span>}
                 <small>진단 {count('diagnosis')} · 맞춤 {count('custom')}</small>
+                {!isCompanyConsultant(member) && <small className="team-fit"><FitSummary consultant={member} />{canFit(member) && <button type="button" className="text-button" onClick={() => setFitting(member)}>고치기</button>}</small>}
                 {admin && !isCompanyConsultant(member) && <TeamMenu member={member} heads={heads} busy={busy} onHead={value => run(() => apiRequest(session, `/team/consultants/${member.id}`, { method: 'PATCH', body: { is_head: value } }), `${member.name}님을 ${value ? '헤드로 지정' : '헤드에서 해제'}했어요.`)}
                   onMove={headId => run(() => apiRequest(session, `/team/consultants/${member.id}`, { method: 'PATCH', body: { head_id: headId } }), `${member.name}님의 소속을 바꿨어요.`)}
                   onIssue={() => setIssuing([member.id])} />}
@@ -119,7 +148,23 @@ export default function TeamBoard({ session, onOpenCompany }) {
     {adding && <AddConsultantDialog session={session} mode="team" headId={adding.headId} headName={adding.headName} onClose={() => setAdding(null)} onDone={load} />}
     {issuing && <AccountIssueDialog session={session} consultants={consultants.filter(item => issuing.includes(item.id))} suggest={suggestUsername} pattern={USERNAME_RE}
       onClose={() => setIssuing(null)} onDone={async () => { await load(); }} />}
+    {dialogs}
   </div>;
+}
+
+function TeamPlanDialog({ plan, kind, members, busy, onPick, onClose, onApply }) {
+  const chosen = plan.filter(row => row.pick);
+  const people = members.filter(item => item.active !== false && !isCompanyConsultant(item));
+  return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+    <div className="edit-modal auto-assign" role="dialog" aria-modal="true" aria-labelledby="team-plan-title">
+      <h2 id="team-plan-title">{KIND_LABEL[kind]} 자동 제안</h2>
+      <p className="muted">{plan.length ? `${plan.length}곳을 지역·전문분야·남은 정원으로 나눴어요. 고칠 곳은 담당을 바꾸고 적용하세요.` : '비어 있는 경영체가 없어요.'}</p>
+      {plan.length > 0 && <div className="table-wrap auto-assign-table"><table className="view-table"><thead><tr><th>경영체</th><th>제안 근거</th><th>담당</th></tr></thead>
+        <tbody>{plan.map(row => <tr key={row.company.id}><td><b>{row.company.business_name}</b></td><td className="muted">{row.text}</td>
+          <td><select value={row.pick} aria-label={`${row.company.business_name} 담당`} onChange={event => onPick(row.company.id, event.target.value)}><option value="">이번엔 건너뛰기</option>{people.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></td></tr>)}</tbody></table></div>}
+      <div className="modal-actions"><button type="button" onClick={onClose} disabled={busy}>닫기</button>
+        <button type="button" className="primary" disabled={!chosen.length || busy} onClick={() => onApply(chosen)}>{busy ? '적용 중…' : `${chosen.length}곳 배정`}</button></div>
+    </div></div>;
 }
 
 function TeamMenu({ member, heads, busy, onHead, onMove, onIssue }) {

@@ -39,6 +39,7 @@ import CompanyAIAnalysis from './CompanyAIAnalysis';
 import { ConsultantSettlementBanner } from './settlement/SettlementSchedule';
 import TeamBoard from './team/TeamBoard';
 import { isHeadProfile } from './shell/nav';
+import { restoredId } from '../modules/idGuard';
 import { AssignmentView, ASSIGN_NOTICE_SUBJECT, ReportsView, SettlementView, REPORT_TEMPLATES } from './WorkViews';
 import { buildCompanyXlsx, downloadBlob, resolveRange } from '../modules/exportXlsx';
 import { canEditSessions, companyReportLabel, isAdmin, REPORT_STATUSES, sessionError, sessionLabel } from '../modules/workflow';
@@ -72,10 +73,12 @@ export default function Workspace() {
   const router = useRouter();
   const admin = isAdmin(profile), host = isHost;
   const canAddCompany = admin; // 경영체 등록·엑셀 업로드는 관리자만. 컨설턴트는 배정된 경영체만 본다.
-  const [uiSeed] = useState(() => { try { return typeof window !== 'undefined' ? JSON.parse(sessionStorage.getItem(`apfs-ui-${profile.id}`) || '{}') : {}; } catch { return {}; } });
+  // 화면 상태는 운영/가상 화면을 따로 저장한다. 가상 id(p-…)가 실제 서버로 나가지 않게 복원할 때도 거른다.
+  const uiKey = `apfs-ui-${profile.id}-${pseudoMode ? 'pseudo' : 'live'}`;
+  const [uiSeed] = useState(() => { try { if (typeof window === 'undefined') return {}; const seed = JSON.parse(sessionStorage.getItem(uiKey) || '{}'); return { ...seed, selectedId: restoredId(seed.selectedId, !!pseudoMode), consultantFilter: !pseudoMode && /^p-/.test(String(seed.consultantFilter || '')) ? '전체' : seed.consultantFilter }; } catch { return {}; } });
   // 다른 화면(사람·프로필 등)에서 `/?s=…&c=…` 로 들어올 때 주소를 정확히 읽으려면 window.location이 아니라 라우터 값을 써야 한다.
   const urlParams = useSearchParams();
-  const urlSection = urlParams?.get('s'), urlCompany = urlParams?.get('c');
+  const urlSection = urlParams?.get('s'), urlCompany = restoredId(urlParams?.get('c'), !!pseudoMode);
   const [section, setSection] = useState(urlCompany ? 'detail' : (SECTION_IDS.includes(urlSection) ? urlSection : (LEGACY_REDIRECT[urlSection || uiSeed.section] ? 'overview' : uiSeed.section || 'overview')));
   const [returnTo,setReturnTo]=useState(uiSeed.returnTo||'companies');
   const [companies, setCompanies] = useState([]), [autoOpen, setAutoOpen] = useState(false), [selectedId, setSelectedId] = useState(urlCompany || uiSeed.selectedId || '');
@@ -85,7 +88,7 @@ export default function Workspace() {
   const [phoneFilter,setPhoneFilter]=useState(['done','todo'].includes(uiSeed.phoneFilter)?uiSeed.phoneFilter:'전체');
   const directOnly = categoryFilter === 'ir';
   const [allSessions, setAllSessions] = useState([]), [sessionsBusy, setSessionsBusy] = useState(false), [sessionsError, setSessionsError] = useState('');
-  const [statusFilter, setStatusFilter] = useState(uiSeed.statusFilter || '전체'), [consultantFilter, setConsultantFilter] = useState(urlParams?.get('k') || uiSeed.consultantFilter || '전체'), [intakeFilter, setIntakeFilter] = useState(uiSeed.intakeFilter || '전체');
+  const [statusFilter, setStatusFilter] = useState(uiSeed.statusFilter || '전체'), [consultantFilter, setConsultantFilter] = useState((urlParams?.get('k') && (pseudoMode || !/^p-/.test(urlParams.get('k'))) ? urlParams.get('k') : '') || uiSeed.consultantFilter || '전체'), [intakeFilter, setIntakeFilter] = useState(uiSeed.intakeFilter || '전체');
   const [busy, setBusy] = useState(true), [mutationBusy, setMutationBusy] = useState(false), [detailBusy, setDetailBusy] = useState(false);
   const [previewId,setPreviewId]=useState(null);
   const [irEditingId,setIrEditingId]=useState(null);
@@ -118,7 +121,7 @@ export default function Workspace() {
   const [emailMessages,setEmailMessages]=useState([]),[emailComposeOpen,setEmailComposeOpen]=useState(false),[emailSending,setEmailSending]=useState(false),[notifyKey,setNotifyKey]=useState(0),[emailDraft,setEmailDraft]=useState({recipient:'',subject:'',body:'',replyToPrevious:true});
   const [sessionForm, setSessionForm] = useState({ kind: 'consulting', round_number: 1, scheduled_on: '', scheduled_time:'' });
   const [pageSize, setPageSize] = useState(uiSeed.pageSize === 'all' ? 'all' : [10,20,30,40,50].includes(Number(uiSeed.pageSize)) ? Number(uiSeed.pageSize) : 10), [page, setPage] = useState(uiSeed.page || 1), [sortKey, setSortKey] = useState(Object.keys(SORTS).includes(uiSeed.sortKey) ? uiSeed.sortKey : 'recent'), [sortDir, setSortDir] = useState(uiSeed.sortKey ? (uiSeed.sortDir === 'desc' ? 'desc' : 'asc') : 'desc');
-  useEffect(() => { try { sessionStorage.setItem(`apfs-ui-${profile.id}`, JSON.stringify({section,selectedId,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir})); } catch {} }, [profile.id,section,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir]);
+  useEffect(() => { try { sessionStorage.setItem(uiKey, JSON.stringify({section,selectedId,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir})); } catch {} }, [profile.id,section,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir]);
   // 화면 전환을 브라우저 히스토리에 기록해 뒤로가기/앞으로가기가 직전 화면(필터·스크롤 포함)으로 돌아가게 한다.
   useEffect(()=>{
     const onPop=event=>{
@@ -677,8 +680,8 @@ export default function Workspace() {
     }
     return apiRequest(serviceSession,`/companies/${company.id}/emails`,{method:'POST',body:draft});
   }
-  const SUBTITLES = { overview:`${koreaDate()} · 오늘 일정과 이번 주 마감, 일정 미정 경영체를 확인하세요.`, schedule:'방문·상담, IR 일정, 보고서 기한을 달력으로 봅니다.', activity:'사용자들의 변경·삭제 내역을 보고 필요하면 되돌립니다.', settings:'내 이름과 로그인 계정 정보를 확인하고 바꿉니다.', import:'주간 엑셀을 올리면 새 경영체와 변경 사항을 비교해 반영합니다.', companies: admin?'전체 경영체를 검색하고, 여러 곳을 골라 한 번에 처리하세요.':'담당 경영체 전체 목록이에요. 다음 일정과 연락처를 바로 확인하세요.', assign:'권역별 추천으로 담당 컨설턴트를 한 번에 배정하고 안내 메일까지 보냅니다.', ir:'IR 회차와 자료 마감을 한눈에 보고, 일정은 끌어서 옮기세요.', outreach:'AC/VC 심사역 모집·확정, 경영체 확정·안내 메일을 IR 일정에 맞춰 보냅니다. 보낼 날이 되면 알림이 떠요.', reports:'회차별 보고서 제출 상태를 모아 봅니다.', review:'농금원 검토 의견서 PDF를 기존 PPT 양식으로 정리합니다.', settlement:'분기별 방문 실적과 정산 확인 상태를 정리하고 농금원 보고 엑셀로 내보냅니다.', users:'계정 권한과 승인 상태를 관리합니다.', delivery:'보낸 안내 메일과 처리 상태를 확인합니다.' };
-  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', team: '컨설턴트 팀', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
+  const SUBTITLES = { overview:`${koreaDate()} · 오늘 일정과 이번 주 마감, 일정 미정 경영체를 확인하세요.`, schedule:'방문·상담, IR 일정, 보고서 기한을 달력으로 봅니다.', activity:'사용자들의 변경·삭제 내역을 보고 필요하면 되돌립니다.', settings:'내 이름과 로그인 계정 정보를 확인하고 바꿉니다.', import:'주간 엑셀을 올리면 새 경영체와 변경 사항을 비교해 반영합니다.', companies: admin?'전체 경영체를 검색하고, 여러 곳을 골라 한 번에 처리하세요.':'담당 경영체 전체 목록이에요. 다음 일정과 연락처를 바로 확인하세요.', assign:'권역별 추천으로 담당 컨설턴트를 한 번에 배정하고 안내 메일까지 보냅니다.', ir:'IR 회차와 자료 마감을 한눈에 보고, 일정은 끌어서 옮기세요.', outreach:'AC/VC 심사역 모집·확정, 경영체 확정·안내 메일을 IR 일정에 맞춰 보냅니다. 보낼 날이 되면 알림이 떠요.', reports:'회차별 보고서 제출 상태를 모아 봅니다.', team:'팀 구성원별 담당 경영체와 일정·보고 상태를 보고, 배정 보드에서 경영체를 나눠요.', review:'농금원 검토 의견서 PDF를 기존 PPT 양식으로 정리합니다.', settlement:'분기별 방문 실적과 정산 확인 상태를 정리하고 농금원 보고 엑셀로 내보냅니다.', users:'계정 권한과 승인 상태를 관리합니다.', delivery:'보낸 안내 메일과 처리 상태를 확인합니다.' };
+  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', team: '컨설턴트 관리', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
   const title = TITLES[section] || '기업 목록';
 
   const unassignedCount = admin ? companies.filter(awaitingConsultant).length : 0; // 자체 컨설턴트(경영체에서 구함)는 미배정으로 세지 않는다
@@ -802,7 +805,7 @@ export default function Workspace() {
       {admin&&irEditingId&&(()=>{const company=companies.find(item=>item.id===irEditingId);if(!company)return null;
         return <IRScheduleDialog key={irEditingId} company={company} busy={mutationBusy} onClose={()=>setIrEditingId(null)}
           onSave={async patch=>{const ok=await mutate(async()=>{await apiRequest(serviceSession,'/companies/'+company.id,{method:'PATCH',body:patch});await refresh();},'IR 일정을 저장했습니다.');if(ok){setIrEditingId(null);loadOperations();}return ok;}}/>;})()}
-      {section === 'team' && (admin || isHeadProfile(profile)) && <TeamBoard session={serviceSession} onOpenCompany={id=>{const company=companies.find(item=>item.id===id);if(company)pick(company);}}/>}
+      {section === 'team' && (admin || isHeadProfile(profile)) && <TeamBoard session={serviceSession} viewer={profile} onOpenCompany={id=>{const company=companies.find(item=>item.id===id);if(company)pick(company);}}/>}
       {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={consultantPeople} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment} onQuickAssign={quickAssign} rosterActions={rosterActions} onAutoAssign={()=>setAutoOpen(true)}
         onBatchAssign={batchAssign} onApplyBatch={applyAssignBatch} session={serviceSession} onBootstrapDone={onBootstrapDone} onOpenDiagnosis={()=>{setStatusFilter('진단 대기');setSection('companies');}} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
         mutationBusy={mutationBusy} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}

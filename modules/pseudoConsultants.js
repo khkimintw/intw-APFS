@@ -1,7 +1,8 @@
 // Pseudo(가상 미리보기)의 컨설턴트 명단 API. 서버의 /consultants 와 같은 규칙을 브라우저 localStorage에서 흉내 낸다.
 import { consultantPayload, RosterError, workloadByConsultant, totalAssigned } from './consultants.js';
 import { recommend, planAutoAssign } from './consultantRecommend.js';
-import { logActivity, diffKeys, PSEUDO_SELF } from './pseudoPeople.js';
+import { logActivity, diffKeys, pseudoViewer } from './pseudoPeople.js';
+import { consultantScope } from './teamScope.js';
 
 const newId = () => 'p-con-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
 const wrap = fn => { try { return fn(); } catch (error) { if (error instanceof RosterError) throw Error(error.message); throw error; } };
@@ -57,11 +58,12 @@ export function handlePseudoConsultants(d, session, rawPath, method, body) {
   const admin = session.pseudoMode === 'admin';
   const params = new URLSearchParams(query);
   const result = (out, changed = false) => ({ out, changed });
-  const selfId = PSEUDO_SELF[session.pseudoMode] || 'p-user';
   const parts = path.split('/').filter(Boolean);
   const log = (action, before, after, row) => logActivity(d, session, { table_name: 'consultants', row_id: row.id, action, old_row: before, new_row: after, changed_keys: action === 'UPDATE' ? diffKeys(before, after) : null });
   if (parts.length === 1 && method === 'GET') {
-    const rows = admin ? d.consultants : d.consultants.filter(item => item.profile_id === selfId);
+    // 관리자 전체, 팀장은 팀(본인+소속), 컨설턴트는 본인 행만(서버 RLS와 같음)
+    const scope = admin ? null : consultantScope(d.consultants, pseudoViewer(d, session));
+    const rows = admin ? d.consultants : d.consultants.filter(item => scope.has(item.id));
     return result(rows.map(row => present(d, row)).sort((a, b) => String(a.team || '힣').localeCompare(String(b.team || '힣'), 'ko') || a.name.localeCompare(b.name, 'ko')));
   }
   if (!admin) throw Error('가상 관리자만 컨설턴트 명단을 바꿀 수 있습니다.');
@@ -111,7 +113,7 @@ export function handlePseudoConsultants(d, session, rawPath, method, body) {
       if (!target) throw Error('경영체를 찾을 수 없습니다.');
       return result(recommend(target, roster, d.companies).map(item => ({ consultant_id: item.consultant.id, score: item.score, text: item.text, full: item.full })));
     }
-    const open = d.companies.filter(item => !item.consultant_id && item.status !== '포기');
+    const open = d.companies.filter(item => !item.archived_at && !item.consultant_id && item.status !== '포기' && item.self_consultant !== true); // 숨긴·자체 컨설턴트 경영체는 배정 대상 아님
     return result(planAutoAssign(open, roster, d.companies).map(item => ({ company_id: item.company.id, consultant_id: item.consultant?.id || null, text: item.text })));
   }
   const row = d.consultants.find(item => item.id === parts[1]);

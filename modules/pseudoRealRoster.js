@@ -1,0 +1,46 @@
+// 관리자 전용: 실제 명단 구조(팀·팀장·컨설턴트 이름, 경영체 이름·배정·회차 일정/상태)를 가상 화면에 복사한다.
+// 브라우저 localStorage에만 쓰고 실제 DB에는 아무것도 쓰지 않는다. 연락처·이메일·주소·메모 같은 개인 칸은 가져오지 않는다.
+// 모든 id는 가상 id(p-…)로 바꿔 실제 서버 요청에 섞여 나가지 않게 한다(modules/idGuard).
+export const PSEUDO_KEY = 'apfs-pseudo-v1';
+const KEEP_PROFILES = ['p-owner', 'p-admin', 'p-planner', 'p-hr'];
+
+/** base: 지금 가상 데이터, team: 실제 /team 응답(관리자). 새 가상 데이터를 돌려준다. */
+export function buildRealRosterData(base, team, now = new Date().toISOString()) {
+  if (!team || !Array.isArray(team.consultants)) throw Error('실제 명단을 읽지 못했어요.');
+  const cid = id => (id ? 'p-rc-' + id : null), pid = id => (id ? 'p-rp-' + id : null), coid = id => 'p-rco-' + id;
+  const consultants = team.consultants.map(row => ({
+    id: cid(row.id), name: String(row.name || '이름 없음').slice(0, 60), team: row.team || null, is_head: !!row.is_head, head_id: cid(row.head_id), source: row.source || 'team',
+    active: row.active !== false, region: Array.isArray(row.region) ? row.region : [], expertise: Array.isArray(row.expertise) ? row.expertise : [], capacity: row.capacity || 10,
+    email: null, phone: null, memo: null, profile_id: pid(row.profile_id), created_at: now,
+  }));
+  const headName = new Map(consultants.filter(row => row.is_head).map(row => [row.id, row.name]));
+  const profiles = [
+    ...(base.profiles || []).filter(profile => KEEP_PROFILES.includes(profile.id)),
+    ...consultants.filter(row => row.profile_id).map(row => ({ id: row.profile_id, role: 'user', user_kind: 'consultant', display_name: row.name, approved: true, active: true, company_id: null, can_manage_people: false,
+      title: row.is_head ? '팀장' : '컨설턴트', department: row.is_head ? `${row.name} 팀` : headName.get(row.head_id) ? `${headName.get(row.head_id)} 팀` : row.team, phone: null, email: null, bio: null, expertise: row.expertise, region: null, avatar_path: null, created_at: now })),
+  ];
+  const companies = (team.companies || []).map(row => ({
+    id: coid(row.id), business_name: String(row.business_name || '').slice(0, 200), status: row.status || '배정 대기', ir_round: row.ir_round || null, program_year: row.program_year || null,
+    theme: row.theme || null, ir_direct: !!row.ir_direct, self_consultant: row.self_consultant === true, phone_consult_done_at: row.phone_consult_done_at || null,
+    diagnosis_consultant: row.diagnosis_consultant === '없음' ? '없음' : null, source_payload: {}, consultant_id: null, assigned_consultant_id: null, created_at: now,
+  }));
+  const companyIds = new Set(companies.map(row => row.id));
+  const teamAssignments = (team.assignments || []).map(row => ({ id: 'p-rca-' + row.id, company_id: coid(row.company_id), consultant_id: cid(row.consultant_id), kind: row.kind, created_at: row.created_at || now }))
+    .filter(row => companyIds.has(row.company_id));
+  // 예전 화면용 대표 담당(맞춤 우선)
+  const byCon = new Map(consultants.map(row => [row.id, row]));
+  for (const company of companies) {
+    const rows = teamAssignments.filter(row => row.company_id === company.id).sort((a, b) => (b.kind === 'custom') - (a.kind === 'custom'));
+    const con = byCon.get(rows[0]?.consultant_id);
+    company.consultant_id = con?.id || null; company.assigned_consultant_id = con?.profile_id || null;
+  }
+  const sessions = (team.sessions || []).filter(row => companyIds.has(coid(row.company_id))).map(row => ({
+    id: 'p-rs-' + row.id, company_id: coid(row.company_id), kind: row.kind, round_number: row.round_number, scheduled_on: row.scheduled_on || null, scheduled_time: row.scheduled_time || null,
+    remote: !!row.remote, appointment_confirmed: !!row.appointment_confirmed, report_status: row.report_status || '미제출', report_note: '', created_at: now,
+  }));
+  return {
+    ...base, consultants, profiles, companies, teamAssignments, sessions,
+    reportVersions: [], emails: [], aiRuns: [], consultantNotices: [], callLogs: [], contactReveals: [], batches: [], activity: [], notifications: [],
+    realRoster: { at: now, consultants: consultants.length, companies: companies.length, sessions: sessions.length },
+  };
+}

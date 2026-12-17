@@ -1,17 +1,26 @@
 // Pseudo(가상 미리보기)의 사람·프로필·공개 범위·의견·활동 기록 API. 브라우저 localStorage에만 쓴다.
+import { consultantScope, canSeePerson } from './teamScope.js';
 import { applyPrivacy, canEditPerson, canManagePeople, profileFieldsPayload, PRIVACY_FIELDS, PROFILE_FIELDS, DEFAULT_PRIVACY } from './people.js';
 
 export const PSEUDO_SELF = { admin: 'p-admin', user: 'p-user', manager: 'p-planner' };
 const tx = () => Date.now();
 
+// 보는 사람: 고른 가상 프로필(session.pseudoAs)이 있으면 그 사람, 없으면 모드 기본 사람.
 function me(session, d) {
+  const chosen = session.pseudoAs && d.profiles.find(p => p.id === session.pseudoAs);
+  if (chosen) return chosen;
   const id = PSEUDO_SELF[session.pseudoMode] || 'p-user';
   return d.profiles.find(p => p.id === id);
 }
+export const pseudoViewer = (d, session) => me(session, d);
 // 서버 RLS가 하는 일을 흉내 낸다: 승인된 활성 구성원만 보이고, 칸마다 공개 범위가 적용된다.
 function directory(session, d) {
   const viewer = me(session, d);
-  return d.profiles.filter(p => p.approved && p.active).map(p => applyPrivacy(viewer, p, d.privacy || DEFAULT_PRIVACY))
+  // 팀 경계: 다른 팀 사람은 목록에 없다(서버 list_people과 같은 규칙).
+  const consultants = d.consultants || [], scope = consultantScope(consultants, viewer) || new Set();
+  const assignments = Array.isArray(d.teamAssignments) ? d.teamAssignments : (d.companies || []).filter(c => c.consultant_id).map(c => ({ company_id: c.id, consultant_id: c.consultant_id, kind: 'custom' }));
+  const visibleCompanyIds = new Set((d.companies || []).filter(c => scope.has(c.consultant_id) || assignments.some(a => a.company_id === c.id && scope.has(a.consultant_id))).map(c => c.id));
+  return d.profiles.filter(p => p.approved && p.active && canSeePerson(viewer, p, { consultants, scope, visibleCompanyIds, assignments })).map(p => applyPrivacy(viewer, p, d.privacy || DEFAULT_PRIVACY))
     .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name), 'ko'));
 }
 export function logActivity(d, session, entry) {
@@ -28,7 +37,10 @@ export function diffKeys(before, after) {
 export function handlePseudoPeople(d, session, path, method, body, id) {
   const admin = session.pseudoMode === 'admin', self = me(session, d), host = session.pseudoMode === 'admin';
   const result = (out, changed = false) => ({ out, changed });
-  if (path === '/me' && method === 'GET') return result(self);
+  if (path === '/me' && method === 'GET') {
+    const link = (d.consultants || []).find(c => c.profile_id === self?.id && c.active !== false);
+    return result(self ? { ...self, consultant: link ? { id: link.id, name: link.name, is_head: !!link.is_head } : null } : self);
+  }
   if (path === '/me' && method === 'PATCH') {
     const checked = profileFieldsPayload(body, { pseudo: true });
     if (checked.error) throw Error(checked.error);
@@ -98,11 +110,16 @@ export function handlePseudoPeople(d, session, path, method, body, id) {
       if (params.get('actor')) rows = rows.filter(r => r.actor_id === params.get('actor'));
       if (params.get('kind') === 'DELETE') rows = rows.filter(r => r.action === 'DELETE');
       if (params.get('company')) rows = rows.filter(r => r.company_id === params.get('company'));
+      let heads = [];
+      if (params.get('heads') === '1') {
+        heads = (d.consultants || []).filter(c => c.is_head && c.profile_id).map(c => ({ id: c.id, name: c.name, profile_id: c.profile_id }));
+        const ids = new Set(heads.map(h => h.profile_id)); rows = rows.filter(r => ids.has(r.actor_id));
+      }
       const before = Number(params.get('before'));
       if (before) rows = rows.filter(r => r.id < before);
       rows = rows.slice(0, 150);
       const people = [...d.profiles.map(p => ({ id: p.id, display_name: p.display_name, email: p.email })), ...(d.consultants || []).map(c => ({ id: c.id, display_name: c.name, email: c.email }))];
-      return result({ rows, people, companies: d.companies.map(c => ({ id: c.id, business_name: c.business_name })) });
+      return result({ rows, people, heads, companies: d.companies.map(c => ({ id: c.id, business_name: c.business_name })) });
     }
   }
   return undefined;

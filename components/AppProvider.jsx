@@ -137,26 +137,44 @@ export default function AppProvider({ children }) {
     catch { return previewOnly ? 'admin' : null; }
   }, [pseudoStorageKey, previewOnly]);
   const pseudoMode = pseudoChoice.key === pseudoStorageKey ? pseudoChoice.value : storedMode;
+  // 가상 화면 '보는 사람'(가상 프로필 id). 없으면 모드 기본 사람(관리자 = 가상 관리자, 사용자 = 가상 컨설턴트).
+  const [asChoice, setAsChoice] = useState({ key: null, value: null });
+  const storedAs = useMemo(() => { if (!pseudoStorageKey) return null; try { return sessionStorage.getItem(pseudoStorageKey + '-as') || null; } catch { return null; } }, [pseudoStorageKey]);
+  const pseudoAs = pseudoMode ? (asChoice.key === pseudoStorageKey ? asChoice.value : storedAs) : null;
+  const saveAs = useCallback(value => {
+    setAsChoice({ key: pseudoStorageKey, value });
+    try { if (value) sessionStorage.setItem(pseudoStorageKey + '-as', value); else sessionStorage.removeItem(pseudoStorageKey + '-as'); } catch { /* storage may be blocked */ }
+  }, [pseudoStorageKey]);
   const setPseudoMode = useCallback(next => {
     setPseudoChoice({ key: pseudoStorageKey, value: next });
+    saveAs(null);
     try { if (next) sessionStorage.setItem(pseudoStorageKey, next); else sessionStorage.removeItem(pseudoStorageKey); } catch { /* storage may be blocked */ }
     if (previewOnly && !next) setPreviewOnly(false);
-  }, [pseudoStorageKey, previewOnly]);
+  }, [pseudoStorageKey, previewOnly, saveAs]);
+  // persona: { id, kind } (modules/teamScope.personaList). 관리자 → 'admin' 모드, 그 밖 → 'user' 모드로 그 사람 화면을 그린다.
+  const setPseudoPersona = useCallback(persona => {
+    if (!persona) { setPseudoMode(null); return; }
+    const next = persona.kind === 'admin' ? 'admin' : 'user';
+    setPseudoChoice({ key: pseudoStorageKey, value: next });
+    try { sessionStorage.setItem(pseudoStorageKey, next); } catch { /* storage may be blocked */ }
+    saveAs(persona.id);
+    setPseudoTick(n => n + 1);
+  }, [pseudoStorageKey, setPseudoMode, saveAs]);
   const pseudoSelf = useMemo(() => {
     if (!pseudoMode) return null;
-    try { return pseudoRequest({ pseudoMode }, '/me'); } catch { return null; }
-  }, [pseudoMode, pseudoTick]);
+    try { return pseudoRequest({ pseudoMode, pseudoAs }, '/me'); } catch { return null; }
+  }, [pseudoMode, pseudoAs, pseudoTick]);
   const baseProfile = previewOnly ? { id: 'preview', role: 'host', user_kind: 'client', display_name: '미리보기', approved: true, active: true } : profile;
   const effectiveProfile = pseudoMode && pseudoSelf ? { ...baseProfile, ...pseudoSelf } : baseProfile;
-  const serviceSession = useMemo(() => (pseudoMode ? { ...(session || { user: { id: 'preview-user', email: 'preview@local' } }), pseudoMode } : session), [session, pseudoMode, previewOnly]);
+  const serviceSession = useMemo(() => (pseudoMode ? { ...(session || { user: { id: 'preview-user', email: 'preview@local' } }), pseudoMode, pseudoAs } : session), [session, pseudoMode, pseudoAs, previewOnly]);
   const ready = previewOnly ? !!pseudoMode : !!(session && profile?.active && profile?.approved);
   const ctx = useMemo(() => ({
-    session: session || { user: { id: 'preview-user', email: 'preview@local' } }, serviceSession, profile: effectiveProfile, actualProfile: baseProfile, pseudoMode, setPseudoMode,
+    session: session || { user: { id: 'preview-user', email: 'preview@local' } }, serviceSession, profile: effectiveProfile, actualProfile: baseProfile, pseudoMode, setPseudoMode, pseudoAs, setPseudoPersona, liveSession: session,
     isHost: pseudoMode ? pseudoMode === 'admin' : baseProfile?.role === 'host', previewOnly,
     onProfile: next => { if (pseudoMode) setPseudoTick(n => n + 1); else setProfile(next); },
-    refreshPseudoProfile: () => setPseudoTick(n => n + 1),
+    refreshPseudoProfile: () => setPseudoTick(n => n + 1), pseudoTick,
     onSignOut: previewOnly ? (() => { setPseudoMode(null); }) : (() => signOut()), capabilities,
-  }), [session, serviceSession, effectiveProfile, baseProfile, pseudoMode, setPseudoMode, previewOnly, capabilities]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [session, serviceSession, effectiveProfile, baseProfile, pseudoMode, setPseudoMode, pseudoAs, setPseudoPersona, pseudoTick, previewOnly, capabilities]); // eslint-disable-line react-hooks/exhaustive-deps
   if (ready && !pseudoMode && !previewOnly && profile?.must_change_password) return <FirstPassword profile={profile} onDone={() => loadProfile(sessionRef.current)} onSignOut={signOut} />;
   if (ready) return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>;
   if (!supabase) return <AuthCard title="연결 설정이 필요합니다"><p>이 배포의 Supabase URL과 publishable key가 아직 설정되지 않았습니다. 관리자가 프로젝트 전용 공개 연결값을 설정해야 로그인할 수 있습니다.</p>{PREVIEW_ALLOWED && <button type="button" className="primary" onClick={() => setPreviewOnly(true)}>가상 화면 둘러보기</button>}</AuthCard>;

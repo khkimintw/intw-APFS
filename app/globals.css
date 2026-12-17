@@ -1097,3 +1097,50 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .ob-detail{display:block;color:#33403b;margin-top:2px}
 
 .phone-consult .phone-blank input,.phone-consult .phone-blank select,.phone-consult .phone-blank textarea{border-color:#e4b24e;background:#fffaf0}.phone-consult .phone-blank small{color:#a26b10;font-weight:600}.phone-consult .check-row{display:flex;align-items:center;gap:8px;font-size:12px}.phone-consult .phone-log b small{display:block;font-weight:400;color:var(--muted)}
+
+/* ── 가상 화면 '보는 사람' ── */
+.pseudo-persona-group{display:grid;gap:3px;margin-top:4px}
+.pseudo-persona-group>b{font-size:10.5px;color:#8a7440;font-weight:700}
+.pseudo-persona-group button,.pseudo-mini-menu .pseudo-real{display:flex;justify-content:space-between;gap:6px;border:1px solid #ecdcae;background:#fff;border-radius:6px;padding:4px 8px;font-size:11.5px;text-align:left;cursor:pointer;color:#4d3d12}
+.pseudo-persona-group button[aria-pressed=true]{background:#fff0c7;border-color:#d9b75e;font-weight:700}
+.pseudo-persona-group em{font-style:normal;color:#9a8650;font-size:10.5px}
+.pseudo-mini-menu .pseudo-real{justify-content:center;font-weight:700;margin-top:4px}
+/* ── 팀 현황(컨설턴트 관리) ── */
+.team-view-tabs{margin-bottom:12px}
+.team-overview{display:grid;gap:12px}
+.team-ov-head{display:grid;gap:12px}
+.team-ov-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.team-ov-title h2{margin:0;font-size:18px}
+.team-ov-title small{color:var(--fg-sub,#6b7785)}
+.team-ov-pick{display:flex;align-items:center;gap:8px;font-weight:700}
+.stat-row.compact .stat{padding:10px 14px}
+.stat.warn strong{color:#c0392b}
+.team-ov-list{display:grid;gap:10px}
+.team-ov-member header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.team-ov-member header>div{display:grid;gap:3px}
+.team-ov-member header b{font-size:15px}
+.team-ov-fit,.team-fit{display:flex;gap:6px;align-items:center;color:var(--fg-sub,#6b7785);font-size:12px}
+.team-ov-counts{display:flex;gap:14px;list-style:none;margin:0;padding:0;flex-wrap:wrap;font-size:12.5px}
+.team-ov-counts li{display:grid;gap:1px}.team-ov-counts small{color:var(--fg-sub,#6b7785)}
+.team-ov-counts li.warn b{color:#c0392b}
+.team-ov-table td{vertical-align:middle}.team-ov-table tr.overdue td{background:#fff6f4}
+.badge.red{background:#fde8e4;color:#b13a28;margin-left:6px}
+/* ── 지역·전문분야 편집 ── */
+.fit-editor{max-width:640px}
+.fit-group{border:0;padding:0;margin:0 0 12px;display:grid;gap:6px}
+.fit-group legend{font-weight:700;margin-bottom:6px}
+.fit-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fit-suggest small{color:var(--fg-sub,#6b7785);font-size:11.5px}
+.fit-add{display:flex;gap:6px}.fit-add input{flex:1}
+.fit-capacity{display:flex;align-items:center;gap:10px;font-weight:600}.fit-capacity input{width:90px}
+.fit-summary{font-size:12px;color:var(--fg-sub,#6b7785)}
+/* ── 권한 한눈에 ── */
+.access-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--brand-line,#cfe0da);background:var(--brand-soft,#f0f7f4);border-radius:10px;margin-bottom:10px}
+.access-bulk b{margin-right:4px}
+.access-table td,.access-table th{white-space:nowrap}
+.access-table .on{color:var(--brand,#1d6b52);font-weight:700}
+.quick-switch{display:flex;gap:6px;flex-wrap:wrap}
+.quick-switch a,.quick-switch button{font-size:12px}
+.me-name{font-weight:700}.me-name em{font-style:normal;font-weight:600;color:var(--fg-sub,#6b7785);margin-left:4px}
+.me-name .pseudo-tag{background:#fff3d6;color:#7a5a12;border-radius:999px;padding:0 6px;font-size:10.5px;margin-left:4px}
+.fit-cell{text-align:left;cursor:pointer;min-width:120px;background:#fff}

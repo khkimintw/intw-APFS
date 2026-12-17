@@ -12,6 +12,7 @@ import usePeople from '../people/usePeople';
 import { apiRequest } from '../../modules/api';
 import { PRIVACY_FIELDS, PRIVACY_LEVELS, DEFAULT_PRIVACY, FIELD_LABELS, canEditRoles, canGrantPeopleManager, roleChip, isAdminRole } from '../../modules/people';
 import { formatDateTime } from '../../modules/format';
+import AccessMatrix from './AccessMatrix';
 
 const when = value => formatDateTime(value, '—');
 function useLoad(loader, deps) {
@@ -58,6 +59,8 @@ export function AccountsPage() {
   const rosterByEmail = useMemo(() => new Map((roster.data || []).filter(row => row.email).map(row => [row.email.toLowerCase(), row])), [roster.data]);
   const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all');
   const [approving, setApproving] = useState(null), [approveKind, setApproveKind] = useState('consultant');
+  const [tab, setTab] = useState('list');
+  useEffect(() => { try { if (new URLSearchParams(window.location.search).get('tab') === 'access') setTab('access'); } catch { /* ignore */ } }, []);
   useAvatarUrls(serviceSession, accounts.data || []);
   const viewer = { ...profile, role: isHost ? 'host' : profile.role };
   async function update(person, patch) {
@@ -78,7 +81,14 @@ export function AccountsPage() {
   }
   const list = (accounts.data || []).filter(p => (filter === 'all' || (filter === 'pending' ? !p.approved : filter === 'admin' ? isAdminRole(p) : p.can_manage_people)) && (!q.trim() || [p.display_name, p.email].some(v => String(v || '').toLowerCase().includes(q.trim().toLowerCase()))));
   const pending = (accounts.data || []).filter(p => !p.approved).length;
+  const tabs = <div className="tabs" role="tablist" aria-label="계정 화면">{[['list', '계정 목록'], ['access', '권한 한눈에']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>;
+  if (tab === 'access') return <AdminShell title="계정 및 권한" subtitle="모든 계정의 역할·팀·보는 범위를 한 표에서 보고, 여러 계정을 골라 한 번에 바꿔요.">
+    {tabs}
+    {accounts.error && <p className="alert error" role="alert">{accounts.error}</p>}
+    <AccessMatrix accounts={accounts.data || []} roster={roster.data || []} onChanged={accounts.reload} />
+  </AdminShell>;
   return <AdminShell title="계정 및 권한" subtitle="승인과 활성 상태를 확인한 뒤 역할·유형·업무 범위를 정하세요. 로그인 이메일은 누가 어떤 계정인지 확인하는 용도로만 표시해요.">
+    {tabs}
     <section className="tile">
       <div className="filter-row">
         <label className="search-box"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름이나 이메일로 찾기" aria-label="계정 검색" /></label>

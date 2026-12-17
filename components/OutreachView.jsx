@@ -17,7 +17,7 @@ const STATUS = {
 };
 const AUDIENCE = { investor: 'AC/VC', company: '경영체' };
 const size = bytes => (bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(bytes / 1024)) + 'KB');
-const roundName = event => (event?.round_number ? `${event.round_number}회차` : 'IR') + ' · ' + (eventDate(event) ? koreanDay(eventDate(event)) : '');
+const roundName = event => (event?.round_number ? `${event.round_number}회차` : (event?.title || 'IR')) + ' · ' + (eventDate(event) ? koreanDay(eventDate(event)) : '');
 
 export default function OutreachView({ session, senderName = '', initialEvent = '', initialStep = '', initialResponse = '', onToast }) {
   const [events, setEvents] = useState(null), [eventId, setEventId] = useState(initialEvent);

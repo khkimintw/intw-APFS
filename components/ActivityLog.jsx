@@ -7,10 +7,10 @@ import { formatDateTime } from '../modules/format';
 const TABLE = {
   companies: '경영체', consultants: '컨설턴트 명단', company_admin_private: '경영체 연락처·메모', consultation_sessions: '진단·컨설팅 회차',
   company_document_links: '자료 링크', ir_events: 'IR 일정', profiles: '계정·프로필', privacy_settings: '공개 범위', 'storage.objects': '자료 파일',
-  settlement_periods: '정산 마감일', settlement_submissions: '정산 제출',
+  settlement_periods: '정산 마감일', settlement_submissions: '정산 제출', company_assignments: '경영체 배정',
 };
 const FIELD = {
-  business_name: '기업명', status: '단계', consultant_id: '담당 컨설턴트', assigned_consultant_id: '담당 계정', profile_id: '연결 계정', team: '팀', email: '이메일', capacity: '정원', memo: '메모', report_status: '보고 상태', cooperation_level: '협조도',
+  business_name: '기업명', status: '단계', head_id: '소속 팀장', is_head: '팀장', kind: '배정 종류', consultant_id: '담당 컨설턴트', assigned_consultant_id: '담당 계정', profile_id: '연결 계정', team: '팀', email: '이메일', capacity: '정원', memo: '메모', report_status: '보고 상태', cooperation_level: '협조도',
   ir_round: 'IR 회차', ir_direct: 'IR 직행', ir_confirmed: 'IR 확정', ir_scheduled_at: 'IR 일시', ir_material_due_at: '자료 마감', ir_rehearsal_at: '리허설',
   business_summary: '사업 요약', theme: '테마', intake_date: '접수일', presentation_date: '발표일정', business_registration_number: '사업자번호', founded_year: '설립연도',
   category: '자료 구분', title: '제목·직함', url: '링크', note: '메모', needs_review: '분류 확인 필요', basis: '분류 근거',
@@ -47,6 +47,8 @@ function rowTitle(entry, names) {
     case 'ir_events': return row.label || row.title;
     case 'consultation_sessions': return [row.kind, row.round_number && row.round_number + '회차', row.scheduled_on].filter(Boolean).join(' · ');
     case 'profiles': return row.display_name || row.email;
+    case 'consultants': return row.name;
+    case 'company_assignments': return [names.company(row.company_id), names.person(row.consultant_id), row.kind === 'diagnosis' ? '진단' : row.kind === 'custom' ? '맞춤' : ''].filter(Boolean).join(' · ');
     case 'storage.objects': return fileName(row.name);
     case 'settlement_periods': return row.year && `${row.year}년 ${row.quarter}분기`;
     case 'settlement_submissions': return row.status && `정산 ${row.status}`;
@@ -78,6 +80,10 @@ export default function ActivityLog({ session, people = [], companies = [], host
   const [message, setMessage] = useState(null);
   const [actor, setActor] = useState('');
   const [onlyDeletes, setOnlyDeletes] = useState(false);
+  // 팀장 변경 내역: 팀장 계정이 한 구성원 추가·계정 발급·지역·전문분야·배정 변경만(관리자만 본다)
+  const [onlyHeads, setOnlyHeads] = useState(false);
+  useEffect(() => { try { if (new URLSearchParams(window.location.search).get('heads') === '1') setOnlyHeads(true); } catch { /* ignore */ } }, []);
+  const [heads, setHeads] = useState([]);
   const [open, setOpen] = useState({});
 
   const names = useMemo(() => {
@@ -93,13 +99,14 @@ export default function ActivityLog({ session, people = [], companies = [], host
       if (before) query.set('before', before);
       if (actor) query.set('actor', actor);
       if (onlyDeletes) query.set('kind', 'DELETE');
+      if (onlyHeads) query.set('heads', '1');
       const data = await apiRequest(session, '/activity?' + query);
       setRows(current => before ? [...current, ...data.rows] : data.rows);
       setExtra(current => before ? { people: [...current.people, ...data.people], companies: [...current.companies, ...data.companies] } : { people: data.people, companies: data.companies });
-      setMore(data.rows.length === 150);
+      setMore(data.rows.length === 150); setHeads(data.heads || []);
     } catch (error) { setMessage({ tone: 'error', text: error.message || '활동 기록을 불러오지 못했습니다.' }); }
     finally { setLoading(false); }
-  }, [session, actor, onlyDeletes]);
+  }, [session, actor, onlyDeletes, onlyHeads]);
   useEffect(() => { load(); }, [load]);
 
   // 같은 요청(트랜잭션)에서 생긴 변경은 하나의 동작으로 묶는다. 파일 기록은 따로 되돌린다.
@@ -138,6 +145,7 @@ export default function ActivityLog({ session, people = [], companies = [], host
       <div className="activity-tools">
         <select aria-label="사람으로 거르기" value={actor} onChange={e => setActor(e.target.value)}><option value="">모든 사람</option>{actors.map(p => <option key={p.id} value={p.id}>{p.display_name || p.email || '업무 계정'}</option>)}</select>
         <label className="activity-check"><input type="checkbox" checked={onlyDeletes} onChange={e => setOnlyDeletes(e.target.checked)} />삭제만</label>
+        <label className="activity-check" title="팀장이 자기 팀 컨설턴트를 추가·수정하거나 배정을 바꾼 기록"><input type="checkbox" checked={onlyHeads} onChange={e => setOnlyHeads(e.target.checked)} />팀장 변경 내역{onlyHeads && heads.length ? ` (${heads.map(h => h.name).join('·')})` : ''}</label>
         <button type="button" onClick={() => load()} disabled={loading}>새로고침</button>
       </div>
     </div>
