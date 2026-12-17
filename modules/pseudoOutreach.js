@@ -37,8 +37,9 @@ function campaignFor(d, event, create) {
   let campaign = d.outreachCampaigns.find(item => item.ir_event_id === event.id);
   if (!campaign && create) {
     const prev = d.outreachCampaigns[d.outreachCampaigns.length - 1];
-    campaign = { id: uid('camp'), ir_event_id: event.id, settings: prev ? { ...prev.settings, title: undefined, reply_by: undefined } : {}, templates: Object.fromEntries(Object.entries(prev?.templates || {}).map(([key, value]) => [key, { ...value, attachments: [] }])), done: {}, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-    for (const key of ['title', 'official_title', 'reply_by']) delete campaign.settings[key];
+    campaign = { id: uid('camp'), ir_event_id: event.id, settings: prev ? { ...prev.settings, title: undefined, reply_by: undefined } : {}, templates: Object.fromEntries(Object.entries(prev?.templates || {}).map(([key, value]) => [key, { subject: value?.subject || '', body: value?.body || '', attachments: [] }])), done: {}, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    // 회차마다 다른 값(날짜·줌 정보)은 이어받지 않는다. 실제 서버(lib/server/api.js outreachCampaign)도 문안은 제목·본문만 이어받는다.
+    for (const key of ['title', 'official_title', 'reply_by', 'deck_due', 'edu_date', 'notice_date', 'zoom_link', 'zoom_id', 'zoom_pw', 'auto_steps', 'auto_files']) delete campaign.settings[key];
     d.outreachCampaigns.push(campaign);
   }
   return campaign || null;

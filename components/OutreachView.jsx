@@ -5,7 +5,7 @@ import { formatDateTime } from '../modules/format';
 import { koreaDate } from '../modules/operationsDashboard';
 import { koreanDay } from '../modules/irCalendar';
 import {
-  STEPS, stepById, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
+  STEPS, stepById, stepLabel, stepDday, stepDate, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
   eventDate, upcomingPresentations, parseContacts, parseContactBook, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
 } from '../modules/outreach';
 import { uploadOutreachFile } from '../modules/outreachFiles';
@@ -138,24 +138,25 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
       {[['steps', '발송 일정'], ['recruit', '모집 현황'], ['contacts', 'AC/VC 명단·회신'], ['companies', '경영체'], ['history', '보낸 메일'], ['settings', '행사 정보·서명']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </div>
     {!ctx ? <section className="surface empty-state" role="status">{loading || !events ? '불러오는 중…' : '회차를 골라 주세요.'}</section>
-      : tab === 'steps' ? <StepList ctx={ctx} states={states} onOpen={setOpenStep} onMark={(id, on) => saveCampaign(on ? { done: { [id]: { at: new Date().toISOString(), note: '직접 완료 표시' } } } : { undone: [id] }, on ? '완료로 표시했어요.' : '완료 표시를 지웠어요.')} />
+      : tab === 'steps' ? <StepList ctx={ctx} states={states} onOpen={setOpenStep} onSettings={() => setTab('settings')} onMark={(id, on) => saveCampaign(on ? { done: { [id]: { at: new Date().toISOString(), note: '직접 완료 표시' } } } : { undone: [id] }, on ? '완료로 표시했어요.' : '완료 표시를 지웠어요.')} />
       : tab === 'recruit' ? <RecruitTab session={session} ctx={ctx} settings={settings} states={states} eventId={eventId} onChanged={() => load(true)} onError={setError} onOpenStep={setOpenStep} onSaveCampaign={saveCampaign} />
       : tab === 'contacts' ? <ContactsTab session={session} ctx={ctx} settings={settings} eventId={eventId} onChanged={() => load(true)} onError={setError} onToast={onToast} />
       : tab === 'companies' ? <CompaniesTab ctx={ctx} />
       : tab === 'history' ? <HistoryTab ctx={ctx} session={session} eventId={eventId} />
-      : <SettingsTab key={ctx.campaign?.id} settings={settings} senderName={senderName} onSave={value => saveCampaign({ settings: value }, '행사 정보를 저장했어요.')} />}
+      : <SettingsTab key={ctx.campaign?.id} settings={settings} event={ctx.event} senderName={senderName} onSave={value => saveCampaign({ settings: value }, '행사 정보를 저장했어요.')} />}
     {ctx && step && <Composer key={eventId + step.id} session={session} ctx={ctx} step={step} settings={settings} senderName={senderName} eventId={eventId}
       onClose={() => setOpenStep('')} onSent={() => load(true)} onSaveTemplate={template => saveCampaign({ templates: { [step.id]: template } }, '이 단계 문안을 저장했어요.')} onToast={onToast} />}
   </div>;
 }
 
-function StepList({ ctx, states, onOpen, onMark }) {
-  const groups = [['investor', 'AC/VC 심사역 모집·확정'], ['company', '경영체 확정·안내']];
+function StepList({ ctx, states, onOpen, onSettings, onMark }) {
+  const groups = [['investor', 'AC/VC 심사역 모집·확정'], ['company', '경영체 행사 안내']];
   return <div className="ob-steps">{groups.map(([audience, title]) => <section className="surface" key={audience}>
     <h2>{title}</h2>
     <ol className="ob-timeline">{states.filter(state => state.step.audience === audience).map(state => {
       const [label, tone] = STATUS[state.status];
-      const when = state.step.offset != null ? `${state.date ? koreanDay(state.date).replace(/^\d+년 /, '') : ''} · D${state.step.offset}` : '회신 오는 대로';
+      const own = state.step.dateSetting && ctx.campaign?.settings?.[state.step.dateSetting];
+      const when = state.step.offset != null ? `${state.date ? koreanDay(state.date).replace(/^\d+년 /, '') : ''} · ${stepDday(state.step, ctx.event, ctx.campaign?.settings) || 'D' + state.step.offset}${own ? ' (직접 지정)' : ''}` : '회신 오는 대로';
       return <li key={state.step.id} className={'ob-step is-' + state.status}>
         <div className="ob-when">{when}</div>
         <div className="ob-what"><b>{state.step.label}</b><small>{state.step.target}</small></div>
@@ -163,11 +164,12 @@ function StepList({ ctx, states, onOpen, onMark }) {
         <div className="ob-actions">
           <button type="button" className={['today', 'overdue', 'action'].includes(state.status) ? 'primary' : 'ghost-button'} onClick={() => onOpen(state.step.id)}>메일 쓰기{state.pending ? ` (${state.pending}명)` : ''}</button>
           {state.step.offset != null && !state.sentCount && state.status !== 'ended' && <button type="button" className="text-button" onClick={() => onMark(state.step.id, !state.marked)}>{state.marked ? '완료 표시 지우기' : '보내지 않고 완료'}</button>}
+          {state.step.dateSetting && state.status !== 'ended' && <button type="button" className="text-button" onClick={onSettings}>보낼 날 바꾸기</button>}
         </div>
       </li>;
     })}</ol>
   </section>)}
-  <p className="fine-print">D-21·18·15·7은 행사일({koreanDay(eventDate(ctx.event))}) 기준이에요. 확정 안내는 '모집 현황'에서 확정으로 표시한 분께 보내요. 확정이 정원(기본 10명)에 차면 남은 모집은 멈추고 확정 메일 알림이 바로 떠요.</p></div>;
+  <p className="fine-print">D-21·18·15·7은 행사일({koreanDay(eventDate(ctx.event))}) 기준이에요. 경영체 행사 안내 메일은 이번 회차 IR 발표에 선정된 경영체(포기 제외)께만 가고, 기본 D-10이며 '행사 정보·서명' 탭에서 보낼 날을 바꿀 수 있어요. 확정 안내는 '모집 현황'에서 확정으로 표시한 분께 보내요. 확정이 정원(기본 10명)에 차면 남은 모집은 멈추고 확정 메일 알림이 바로 떠요.</p></div>;
 }
 
 function Composer({ session, ctx, step, settings, senderName, eventId, onClose, onSent, onSaveTemplate, onToast }) {
@@ -186,6 +188,8 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
   const preview = candidates.find(item => item.key === previewKey) || chosen[0] || null;
   const varsFor = recipient => templateVars({ event: ctx.event, settings, recipient, senderName });
   const mailFor = recipient => renderMail({ subject, body }, varsFor(recipient));
+  // 미리보기: 빈칸은 '[미입력: 줌링크]'로 보여 보내기 전에 눈에 띄게(빈칸이 있으면 보내기 버튼은 막힌다)
+  const previewFor = recipient => renderMail({ subject, body }, varsFor(recipient), { mark: true });
   const filesFor = recipient => [...common, ...(personal[recipient.key] || [])];
   const missing = preview ? missingTokens(subject + '\n' + body, varsFor(preview)) : [];
   const oversize = chosen.filter(item => attachmentsTotal(filesFor(item)) > MAX_ATTACH_BYTES || filesFor(item).length > MAX_ATTACH_COUNT);
@@ -241,14 +245,15 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
     onSent();
   }
 
-  const previewMail = preview ? mailFor(preview) : null;
+  const previewMail = preview ? previewFor(preview) : null;
   // 가상 화면: 미리보기 중인 분께 갈 메일을 테스트 주소로 실제로 받아 보기(모집 메일이면 응답 버튼까지)
   async function sendTest() {
     if (!preview || !previewMail) return;
     setBusy('test'); setProblem(''); setTestNote('');
     try {
       const contact = ctx.contacts.find(item => item.id === preview.id) || {};
-      const out = await sendPseudoOutreachEmail(session, { recipient: testTo, subject: previewMail.subject, body: previewMail.body, recruit: step.kind === 'recruit' && preview.kind === 'investor',
+      const testMail = mailFor(preview);
+      const out = await sendPseudoOutreachEmail(session, { recipient: testTo, subject: testMail.subject, body: testMail.body, recruit: step.kind === 'recruit' && preview.kind === 'investor',
         contact: { id: preview.id, name: contact.name || preview.name, org: contact.org || preview.org, title: contact.title || '', email: preview.email, phone: contact.phone || '' },
         event: { id: ctx.event.id, round_number: ctx.event.round_number, starts_at: ctx.event.starts_at }, settings });
       setTestNote(`${out.recipient}로 보냈어요${out.buttons ? (out.inbox ? ' (응답 버튼 포함 · 누르면 이 가상 화면 모집 현황에 들어와요)' : ' (응답 버튼 포함 · 눌러도 실제 기록은 안 돼요)') : ''}. 첨부·본문 그림은 테스트 메일에서 빠져요.`);
@@ -431,8 +436,8 @@ function CompaniesTab({ ctx }) {
   const list = recipientsFor(stepById('co_all'), ctx);
   const dropped = ctx.companies.filter(company => company.status === '포기');
   return <section className="surface">
-    <div className="section-head"><div><h2>{ctx.event.round_number ? ctx.event.round_number + '회차' : ''} 발표 경영체</h2><p>회차가 지정된 경영체 {list.length}곳 · 이메일 없음 {list.filter(item => !item.email).length}곳</p></div></div>
-    <p className="fine-print ob-tight">IR 캘린더나 기업 상세에서 경영체의 IR 회차를 지정하면 여기에 들어와요. 메일은 담당자 이메일, 없으면 대표자 이메일로 가요.</p>
+    <div className="section-head"><div><h2>{ctx.event.round_number ? ctx.event.round_number + '회차' : ''} IR 발표 선정 경영체</h2><p>선정 경영체 {list.length}곳 · 이메일 없음 {list.filter(item => !item.email).length}곳</p></div></div>
+    <p className="fine-print ob-tight">IR 캘린더나 기업 상세에서 경영체의 IR 회차를 이 회차로 지정하면 여기에 들어오고, 경영체 행사 안내 메일은 이분들께만 가요. 메일은 담당자 이메일, 없으면 대표자 이메일로 가요.</p>
     {list.length ? <div className="table-wrap"><table className="ob-table"><thead><tr><th>경영체</th><th>받는 분</th><th>이메일</th><th>보낸 메일</th></tr></thead>
       <tbody>{list.map(item => <tr key={item.key}><td><b>{item.name}</b></td><td>{item.greeting}</td><td>{item.email || <span className="danger">이메일 없음</span>}</td><td>{item.badges.filter(badge => badge !== '이메일 없음').join(', ') || '—'}</td></tr>)}</tbody></table></div>
       : <p className="empty-state">이 회차로 지정된 경영체가 없어요.</p>}
@@ -446,7 +451,7 @@ function HistoryTab({ ctx }) {
     <div className="section-head"><div><h2>보낸 메일</h2><p>이 회차에서 보낸 메일 {ctx.messages.filter(item => item.status === 'sent').length}통 · 실패 {ctx.messages.filter(item => item.status === 'failed').length}통</p></div></div>
     {ctx.messages.length ? <ul className="ob-history">{ctx.messages.map(message => <li key={message.id}><details>
       <summary><span className={'pill ' + (message.status === 'sent' ? 'green' : message.status === 'failed' ? 'red' : 'amber')}>{message.status === 'sent' ? '보냄' : message.status === 'failed' ? '실패' : '보내는 중'}</span>
-        <b>{stepById(message.step)?.label || message.step}</b><span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
+        <b>{stepLabel(message.step)}</b><span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
       <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}{message.actor_name ? ` · 보낸 사람: ${message.actor_name}` : ''} · {message.status === 'sent' ? '보낸 시각' : '시도한 시각'}: {formatDateTime(message.sent_at || message.created_at)}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
         {(message.attachments || []).length > 0 && <p className="ob-mail-files">첨부 {message.attachments.map(file => file.name + (file.inline ? '(본문)' : '')).join(', ')}</p>}
         {message.error_message && <p className="field-error">{message.error_message}</p>}</div>
@@ -454,7 +459,9 @@ function HistoryTab({ ctx }) {
   </section>;
 }
 
-function SettingsTab({ settings, senderName, onSave }) {
+function SettingsTab({ settings, event, senderName, onSave }) {
+  const noticeStep = stepById('co_all');
+  const noticeDefault = stepDate(noticeStep, event);
   const [form, setForm] = useState(settings), [busy, setBusy] = useState(false);
   const field = (key, label, { wide, ...props } = {}) => <label className={wide ? 'span-two' : ''}>{label}<input value={form[key] ?? ''} onChange={event => setForm({ ...form, [key]: event.target.value })} {...props} /></label>;
   return <form className="surface" onSubmit={async event => { event.preventDefault(); setBusy(true); await onSave(form); setBusy(false); }}>
@@ -463,15 +470,17 @@ function SettingsTab({ settings, senderName, onSave }) {
       {field('title', '행사명 {{행사명}}', { wide: true })}
       {field('time', '시간 {{시간}}', { placeholder: '13:30~17:00' })}
       <label>회신 기한 {'{{회신기한}}'}<input type="date" value={form.reply_by || ''} onChange={event => setForm({ ...form, reply_by: event.target.value })} /></label>
-      {field('official_title', '공식 행사명 {{공식행사명}} (확정 메일)', { wide: true })}
+      {field('official_title', '공식 행사명 {{공식행사명}} (확정·안내 메일)', { wide: true })}
       {field('place', '장소 {{장소}} (모집 메일)', { wide: true })}
-      {field('venue', '행사장 {{행사장}} (확정 메일)')}{field('address', '행사장 주소 {{행사장주소}}')}
+      {field('venue', '행사장 {{행사장}} (확정·안내 메일)')}{field('address', '행사장 주소 {{행사장주소}}')}
       {field('content', '내용 {{내용}}')}{field('field', '분야 {{분야}}')}
       {field('fee', '수당 {{수당}} (모집 메일)')}{field('fee_amount', '수당 금액 {{수당금액}} (확정 메일)', { placeholder: '20만원' })}
       <label>선정 인원 {'{{선정인원}}'}<input type="number" min={1} max={100} value={form.quota ?? 10} onChange={event => setForm({ ...form, quota: event.target.value })} /></label>
       {field('sender', '보내는 사람 {{보내는사람}}', { placeholder: senderName ? senderName + ' 매니저' : '홍길동 매니저' })}
       {field('reply_to', '회신 받을 주소', { type: 'email', placeholder: '비우면 사이트 공통 회신 주소 (관리자 > 발송 이력)' })}
-      <h3 className="span-two ob-form-head">경영체 확정 메일</h3>
+      <h3 className="span-two ob-form-head">경영체 행사 안내 메일</h3>
+      <label>보낼 날<input type="date" value={form.notice_date || ''} max={eventDate(event) || undefined} onChange={event => setForm({ ...form, notice_date: event.target.value })} />
+        <small className="fine-print">{form.notice_date ? <>직접 지정 · <button type="button" className="text-button" onClick={() => setForm({ ...form, notice_date: '' })}>기본(D{noticeStep.offset})으로</button></> : `비우면 행사 ${-noticeStep.offset}일 전${noticeDefault ? ' (' + koreanDay(noticeDefault).replace(/^\d+년 /, '') + ')' : ''}`}</small></label>
       <label>IR 최종 자료 회신 기한 {'{{자료기한}}'}<input type="date" value={form.deck_due || ''} onChange={event => setForm({ ...form, deck_due: event.target.value })} /></label>
       {field('talk_time', '발표시간 {{발표시간}}', { placeholder: '10분 발표 & 5분 질의응답' })}
       <label>사전 줌 교육 날짜 {'{{교육일}}'}<input type="date" value={form.edu_date || ''} onChange={event => setForm({ ...form, edu_date: event.target.value })} /></label>
@@ -480,7 +489,8 @@ function SettingsTab({ settings, senderName, onSave }) {
       {field('zoom_link', '줌 링크 {{줌링크}}', { type: 'url', placeholder: 'https://zoom.us/j/…' })}
       {field('zoom_id', '회의 ID {{회의ID}}', { placeholder: '000 000 0000' })}
       {field('zoom_pw', '줌 암호 {{줌암호}}')}
-      <p className="span-two fine-print">회신 메일 {'{{회신메일}}'}은 위 '회신 받을 주소', 비어 있으면 사이트 공통 회신 주소({settings.site_reply_to || '관리자 > 발송 이력'})가 들어가요. 식순·오시는 길 그림은 메일 쓰기에서 이미지를 올리고 '본문에 넣기'를 켜면 4번 자리에 순서대로 들어가요.</p>
+      {field('max_attendees', '최대 참석 인원 {{최대참석인원}}', { inputMode: 'numeric', placeholder: '2' })}
+      <p className="span-two fine-print">회신 메일 {'{{회신메일}}'}은 위 '회신 받을 주소', 비어 있으면 사이트 공통 회신 주소({settings.site_reply_to || '관리자 > 발송 이력'})가 들어가요. 식순·오시는 길 그림은 메일 쓰기에서 이미지를 올리고 '본문에 넣기'를 켜면 4번 자리에 순서대로 들어가요. 비어 있는 칸은 미리보기에 [미입력: …]으로 보이고, 채우기 전에는 보낼 수 없어요.</p>
       <label className="span-two">서명 {'{{서명}}'}<textarea rows={4} value={form.signature ?? DEFAULT_SIGNATURE} onChange={event => setForm({ ...form, signature: event.target.value })} /></label>
     </div>
     <p className="fine-print">문안은 회차마다 저장되고, 새 회차를 처음 열면 직전 회차에서 고친 문안·서명을 이어받아요(첨부는 회차마다 새로 올려요).</p>

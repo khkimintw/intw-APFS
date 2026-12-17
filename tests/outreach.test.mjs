@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STEPS, stepById, recipientsFor, stepState, outreachReminders, templateVars, renderMail, missingTokens, mailHtml, mailText, defaultSettings, stepTemplate, parseContacts, contactPayload, campaignPayload, stepDate } from '../modules/outreach.js';
+import { STEPS, stepById, recipientsFor, stepState, outreachReminders, templateVars, renderMail, missingTokens, mailHtml, mailText, defaultSettings, stepTemplate, parseContacts, contactPayload, campaignPayload, stepDate, stepLabel } from '../modules/outreach.js';
 
 const event = { id: 'ev1', round_number: 10, kind: 'presentation', starts_at: '2026-11-26T04:30:00Z' }; // 13:30 KST
 const contacts = [
@@ -23,10 +23,15 @@ test('steps are dated from the IR day in Seoul', () => {
   assert.equal(stepDate(stepById('acvc_r2'), event), '2026-11-08');
   assert.equal(stepDate(stepById('acvc_r3'), event), '2026-11-11');
   assert.equal(stepDate(stepById('acvc_r4'), event), '2026-11-19');
-  assert.equal(stepDate(stepById('co_c1'), event), '2026-11-05');
+  assert.equal(stepDate(stepById('co_all'), event), '2026-11-16'); // 경영체 행사 안내 D-10
+  assert.equal(stepDate(stepById('co_all'), event, { notice_date: '2026-11-18' }), '2026-11-18'); // 직접 지정
+  assert.equal(stepDate(stepById('co_all'), event, { notice_date: 'nope' }), '2026-11-16');
+  assert.equal(stepById('co_c1'), null);
+  assert.equal(stepById('co_each'), null);
   assert.equal(defaultSettings(event).reply_by, '2026-11-18');
   assert.equal(defaultSettings(event).title, '2026년 정기 10차 사업설명회(IR)');
-  assert.equal(STEPS.length, 9);
+  assert.equal(STEPS.length, 7);
+  assert.deepEqual(STEPS.filter(step => step.audience === 'company').map(step => [step.id, step.label]), [['co_all', '경영체 행사 안내 메일']]);
 });
 
 test('recruit waves expand and skip people already invited or answered', () => {
@@ -47,15 +52,27 @@ test('confirmation mails go to confirmed people once (replied-only people wait f
   assert.deepEqual(sel(recipientsFor(stepById('acvc_c2'), ctx)), ['a']);
 });
 
-test('company steps use the round companies and skip 포기', () => {
-  const ctx = { event, contacts, participants: [], messages: [], companies };
-  const list = recipientsFor(stepById('co_c1'), ctx);
-  assert.deepEqual(list.map(item => item.id).sort(), ['k1', 'k4']);
-  assert.deepEqual(sel(list), ['k1']);
+test('경영체 행사 안내: 이번 회차 IR 선정 경영체만, 포기 제외, 한 곳에 한 번', () => {
+  const ctx = { event, contacts, participants: [], messages: [], companies: [...companies, companies[0], { id: 'k5', business_name: '대표메일농원', ir_round: '10', status: '완료', representative_name: '나대표', representative_email: 'k5@x.kr' }, { id: 'k6', business_name: '미지정', ir_round: null, status: '진행', contact_email: 'k6@x.kr' }] };
+  const list = recipientsFor(stepById('co_all'), ctx);
+  assert.deepEqual(list.map(item => item.id).sort(), ['k1', 'k4', 'k5']); // k2 포기 · k3 다른 회차 · k6 회차 없음 · k1 중복은 한 번
+  assert.deepEqual(sel(list).sort(), ['k1', 'k5']); // k4는 이메일 없음
   assert.equal(list.find(item => item.id === 'k1').greeting, '정담당님');
-  const later = { ...ctx, messages: [sent('co_c1', { company_id: 'k1' })] };
-  assert.deepEqual(sel(recipientsFor(stepById('co_each'), later)), []);
-  assert.deepEqual(sel(recipientsFor(stepById('co_all'), later)), ['k1']);
+  assert.equal(list.find(item => item.id === 'k5').email, 'k5@x.kr'); // 담당자 메일이 없으면 대표자 메일
+  // 이미 받은 곳은 추천에서 빠지고 배지가 붙는다
+  const later = { ...ctx, messages: [sent('co_all', { company_id: 'k1' })] };
+  const k1 = recipientsFor(stepById('co_all'), later).find(item => item.id === 'k1');
+  assert.equal(k1.selected, false); assert.equal(k1.sentThisStep, true); assert.ok(k1.badges.includes('행사 안내 메일 보냄'));
+  // 예전 단계(co_c1) 기록이 있어도 깨지지 않고, 새 안내 메일은 그대로 추천된다
+  const legacy = { ...ctx, campaign: { done: {} }, messages: [sent('co_c1', { company_id: 'k1' }), sent('co_each', { company_id: 'k5' })] };
+  const after = recipientsFor(stepById('co_all'), legacy);
+  assert.deepEqual(sel(after).sort(), ['k1', 'k5']);
+  assert.ok(after.find(item => item.id === 'k1').badges.includes('이전 확정 메일 받음'));
+  assert.equal(stepState(stepById('co_all'), legacy, '2026-11-10').status, 'upcoming');
+  assert.equal(stepLabel('co_c1'), '경영체 1차 확정 메일 (이전 단계)');
+  assert.equal(stepLabel('acvc_r1'), 'AC/VC 1차 모집');
+  assert.equal(stepLabel('zzz'), 'zzz');
+  assert.ok(outreachReminders([legacy], '2026-11-16').every(item => !['co_c1', 'co_each'].includes(item.step)));
 });
 
 test('states and reminders: dated, event-driven, done, ended', () => {
@@ -72,7 +89,11 @@ test('states and reminders: dated, event-driven, done, ended', () => {
   assert.equal(stepState(stepById('acvc_c2'), third, '2026-11-12').status, 'action');
   assert.equal(stepState(stepById('acvc_r1'), ctx, '2026-11-27').status, 'ended');
   const reminders = outreachReminders([ctx], '2026-11-05');
-  assert.deepEqual(reminders.map(item => item.step).sort(), ['acvc_r1', 'co_c1']);
+  assert.deepEqual(reminders.map(item => item.step).sort(), ['acvc_r1']); // 없앤 경영체 1차 확정(D-21)은 알림 없음
+  assert.deepEqual(outreachReminders([ctx], '2026-11-16').filter(item => item.step === 'co_all').map(item => item.status), ['today']);
+  const moved = { ...ctx, campaign: { done: {}, settings: { notice_date: '2026-11-18' } } };
+  assert.deepEqual(outreachReminders([moved], '2026-11-16').filter(item => item.step === 'co_all'), []);
+  assert.equal(outreachReminders([moved], '2026-11-18').find(item => item.step === 'co_all').date, '2026-11-18');
   assert.match(reminders[0].message, /오늘/);
   assert.deepEqual(outreachReminders([ctx], '2026-11-27'), []);
   assert.equal(outreachReminders([ctx], '2026-11-06').find(item => item.step === 'acvc_r1').message, '1일 지남 · 아직 안 보냄');
@@ -125,9 +146,13 @@ test('pasted AC/VC list with header or plain columns', () => {
 });
 
 test('campaign payload keeps known fields only', () => {
-  const out = campaignPayload({ settings: { place: '여기', quota: '500', evil: 1, reply_by: 'nope' }, templates: { acvc_r1: { subject: 's', body: 'b', attachments: [{ path: 'c/1.png', name: 'p.png', size: 10, type: 'image/png', inline: true }, { path: 5 }] }, hack: {} }, done: { co_all: { note: '건너뜀' } } });
-  assert.deepEqual(out.settings, { place: '여기', quota: 100, reply_by: '' });
-  assert.deepEqual(Object.keys(out.templates), ['acvc_r1']);
+  const out = campaignPayload({ settings: { place: '여기', quota: '500', evil: 1, reply_by: 'nope', notice_date: '2026-11-18', max_attendees: '3명' }, templates: { acvc_r1: { subject: 's', body: 'b', attachments: [{ path: 'c/1.png', name: 'p.png', size: 10, type: 'image/png', inline: true }, { path: 5 }] }, co_all: { subject: 's', body: 'b', v: 1 }, co_c1: { subject: 'x', body: 'y' }, hack: {} }, done: { co_all: { note: '건너뜀' }, co_c1: { note: 'x' } } });
+  assert.deepEqual(out.settings, { place: '여기', quota: 100, reply_by: '', notice_date: '2026-11-18', max_attendees: '3' });
+  assert.equal(campaignPayload({ settings: { notice_date: '11/18' } }).settings.notice_date, '');
+  assert.deepEqual(Object.keys(out.templates), ['acvc_r1', 'co_all']);
+  assert.equal(out.templates.co_all.v, 2); // 이 회차에서 저장한 문안 표시
+  assert.equal(out.templates.acvc_r1.v, undefined);
+  assert.deepEqual(Object.keys(out.done), ['co_all']);
   assert.equal(out.templates.acvc_r1.attachments.length, 1);
   assert.equal(out.templates.acvc_r1.attachments[0].inline, true);
   assert.equal(out.done.co_all.note, '건너뜀');
@@ -167,10 +192,20 @@ test('outreachAlarms: 전날·당일 10시, 시간 설정, 지난 날, 정원 �
   const ctx = { event: ev, campaign: { settings: { quota: 2 }, done: {} }, contacts: [], participants: [], messages: [], companies: [] };
   const at = iso => new Date(iso);
   assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-04T00:59:00Z') }).map(a => a.key), []); // 11/04 09:59 KST
-  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-04T01:00:00Z') }).map(a => a.key), ['outreach:e1:acvc_r1:2026-11-05:eve', 'outreach:e1:co_c1:2026-11-05:eve']);
+  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-04T01:00:00Z') }).map(a => a.key), ['outreach:e1:acvc_r1:2026-11-05:eve']);
   assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-04T01:00:00Z'), dayBefore: false }), []);
   assert.equal(outreachAlarms([ctx], { now: at('2026-11-05T05:35:00Z'), time: '14:36' }).length, 0); // 14:35 < 14:36
-  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-05T05:36:00Z'), time: '14:36' }).map(a => a.key.split(':').slice(2).join(':')), ['acvc_r1:2026-11-05:day', 'co_c1:2026-11-05:day']);
+  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-05T05:36:00Z'), time: '14:36' }).map(a => a.key.split(':').slice(2).join(':')), ['acvc_r1:2026-11-05:day']);
+  // 경영체 행사 안내: 기본 D-10(11/16) 전날·당일, 직접 정한 날이면 그 날 기준
+  assert.deepEqual(outreachAlarms([ctx], { now: at('2026-11-15T01:00:00Z') }).filter(a => a.step === 'co_all').map(a => a.key), ['outreach:e1:co_all:2026-11-16:eve']);
+  assert.equal(outreachAlarms([ctx], { now: at('2026-11-16T01:00:00Z') }).find(a => a.step === 'co_all').title, '오늘 10회차 경영체 행사 안내 메일 보내는 날이에요');
+  const moved = { ...ctx, campaign: { ...ctx.campaign, settings: { ...ctx.campaign.settings, notice_date: '2026-11-18' } } };
+  assert.deepEqual(outreachAlarms([moved], { now: at('2026-11-16T01:00:00Z') }).filter(a => a.step === 'co_all'), []);
+  assert.deepEqual(outreachAlarms([moved], { now: at('2026-11-17T01:00:00Z') }).filter(a => a.step === 'co_all').map(a => a.key), ['outreach:e1:co_all:2026-11-18:eve']);
+  // 행사 안내를 보낸 회차는 알림 없음, 없앤 단계 기록이 있어도 괜찮다
+  const done = { ...ctx, companies: [{ id: 'k', ir_round: 10, status: '진행', contact_email: 'k@x.kr' }], messages: [{ step: 'co_all', company_id: 'k', status: 'sent' }, { step: 'co_c1', company_id: 'k', status: 'sent' }] };
+  assert.deepEqual(outreachAlarms([done], { now: at('2026-11-16T01:00:00Z') }).filter(a => a.step !== 'acvc_r1' && a.step !== 'acvc_r2' && a.step !== 'acvc_r3' && a.step !== 'acvc_r4'), []);
+  assert.ok(outreachAlarms([done], { now: at('2026-11-16T01:00:00Z') }).every(a => stepById(a.step)));
   // 정원 2명이 확정되면: 남은 모집 알림은 멈추고 확정 메일 알림
   const full = { ...ctx, contacts: [{ id: 'a', org: '가', email: 'a@x.kr', name: 'A' }, { id: 'b', org: '나', email: 'b@x.kr', name: 'B' }, { id: 'c', org: '가', email: 'c@x.kr', name: 'C', last_year: 2026 }],
     participants: [{ contact_id: 'a', status: 'confirmed' }, { contact_id: 'b', status: 'confirmed' }] };
@@ -229,24 +264,65 @@ test('autoSendPlan: 켠 모집 단계만, 보낼 날 알림 시각 이후, 빈�
   assert.equal(autoSendPlan([sent], { now: at('2026-11-05T01:00:00Z') }).length, 0);
 });
 
-test('경영체 확정 메일: 실제 문안, 회차 값 칸, 비어 있으면 막음', async () => {
-  const { stepTemplate, stepById: byId, templateVars, renderMail, missingTokens, campaignSettings, mailHtml } = await import('../modules/outreach.js');
+test('경영체 행사 안내 메일: 실제 안내 메일 구조, 회차 값 칸, 비어 있으면 표시·막음', async () => {
+  const { stepTemplate, stepById: byId, templateVars, renderMail, missingTokens, campaignSettings, mailHtml, TOKENS } = await import('../modules/outreach.js');
   const ev = { id: 'e', kind: 'presentation', round_number: 11, starts_at: '2026-12-23T04:30:00Z' };
-  const tpl = stepTemplate({}, byId('co_c1'));
-  const settings = { ...campaignSettings({ settings: { sender: '최가은 매니저' } }, ev), site_reply_to: 'eun@intw.co.kr' };
-  const vars = templateVars({ event: ev, settings, recipient: { kind: 'company', name: '가나농장', greeting: '홍길동님' } });
+  const tpl = stepTemplate({}, byId('co_all'));
+  for (const [, key] of (tpl.subject + tpl.body).matchAll(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g)) assert.ok(TOKENS.includes(key), key);
+  const settings = { ...campaignSettings({ settings: { sender: '홍길동 매니저' } }, ev), site_reply_to: 'reply@example.com' };
+  const vars = templateVars({ event: ev, settings, recipient: { kind: 'company', name: '가나농장', greeting: '김담당님' } });
   assert.deepEqual(missingTokens(tpl.subject + tpl.body, vars).sort(), ['줌링크', '줌암호', '회의ID']);
-  const full = templateVars({ event: ev, settings: { ...settings, zoom_link: 'https://zoom.us/j/1', zoom_id: '1', zoom_pw: 'x' }, recipient: { kind: 'company', name: '가나농장' } });
+  // 미리보기: 빈칸은 [미입력: …]으로 보인다
+  const marked = renderMail(tpl, vars, { mark: true });
+  assert.match(marked.body, /줌 링크 : \[미입력: 줌링크\]/);
+  assert.match(marked.body, /암호 : \[미입력: 줌암호\]/);
+  assert.doesNotMatch(renderMail(tpl, vars).body, /미입력/);
+  const full = templateVars({ event: ev, settings: { ...settings, zoom_link: 'https://zoom.example.com/j/1', zoom_id: '000 000 0000', zoom_pw: 'pw' }, recipient: { kind: 'company', name: '가나농장' } });
+  assert.deepEqual(missingTokens(tpl.subject + tpl.body, full), []);
   const mail = renderMail(tpl, full);
-  assert.equal(mail.subject, '[인트윈] (농업정책보험금융원) 2026 정기 11차 사업설명회(IR) (12/23) 참여 확정 안내의 건');
-  assert.match(mail.body, /IR 최종 발표 자료는 12\/17일 \(목\)까지/);
-  assert.match(mail.body, /회신 메일 : eun@intw\.co\.kr/);
-  assert.match(mail.body, /안내교육 : 2026\.12\.21 \(월\)/);
-  assert.match(mail.body, /최가은 드림\./);
+  assert.equal(mail.subject, '[인트윈] (농업정책보험금융원) 2026 정기 11차 사업설명회(IR) (12/23) 참여 확정 안내');
+  assert.match(mail.body, /^안녕하세요\. 대표님\n/);
+  assert.match(mail.body, /수행 운영 담당자 인트윈 홍길동 매니저입니다\./);
+  assert.match(mail.body, /<2026 농림수산식품경영체 정기 11차 사업설명회\(IR\)> 안내드립니다/);
+  assert.match(mail.body, /★★ IR 최종 발표 자료는 12\/17일 \(목\) 까지 회신必 부탁드립니다\. ★★/);
+  assert.match(mail.body, /회신 메일 : reply@example\.com/);
+  assert.match(mail.body, /일시 : 2026\.12\.23 \(수\)\n시간 : 13:30~17:00 \(행사 당일\)/);
+  assert.match(mail.body, /장소 : 가온누리 인베지움 서울센터\n\s+서울시 영등포구 여의공원로 101/);
+  assert.match(mail.body, /발표시간 : 10분 발표 & 5분 질의응답/);
+  assert.match(mail.body, /안내교육 : 2026\.12\.21 \(월\) \(12\/23일 IR 본행사 진행 전 사전교육\)/);
+  assert.match(mail.body, /시간 : 15:00 ~ 16:00 \(약 1시간 이내\)/);
+  assert.match(mail.body, /대상 : IR 참여 경영체 10개 社/);
+  assert.match(mail.body, /3\. \[12\/23일 \(수\) 2026 농림수산식품경영체 정기 11차 사업설명회\(IR\) 참석 인원\]  \(회신 필수\)/);
+  assert.match(mail.body, /\*\*참석 인원은 최대 2명\*\*/);
+  assert.match(mail.body, /가온누리 인베지움 서울센터 건물 내에 다른 장소/); // 주차 안내도 행사장 칸으로
+  assert.match(mail.body, /식순과 오시는 길\(안내 지도\) 이미지를 함께 보내드립니다/);
+  assert.match(mail.body, /5-2\. AC\/VC 네트워킹 전시에 필요한 제품/);
+  assert.match(mail.body, /홍길동 드림\./);
+  assert.doesNotMatch(mail.body, /CCMM 빌딩 내|최가은|zoom\.us/);
   const html = mailHtml(mail.body, ['a', 'b']);
-  assert.match(html, /<b>1\. \[사업설명회\(IR\) 참여 경영체 안내\]<\/b>/);
-  assert.match(html, /<a href="https:\/\/zoom\.us\/j\/1">/);
-  assert.ok(html.indexOf('cid:a') > html.indexOf('식순') && html.indexOf('cid:b') < html.indexOf('5. [행사 당일'));
+  assert.match(html, /<b>1\. \[사업설명회\(IR\) 참여 경영체 안내 메일\]<br>|<b>1\. \[사업설명회\(IR\) 참여 경영체 안내 메일\]<\/b>/);
+  assert.match(html, /<a href="https:\/\/zoom\.example\.com\/j\/1">/);
+  assert.ok(html.indexOf('cid:a') > html.indexOf('식순]') && html.indexOf('cid:b') < html.indexOf('5. [행사 당일'));
+});
+
+test('경영체 행사 안내 문안: 예전 회차에서 이어받은 문안은 쓰지 않고, 이 회차에서 저장한 문안만 쓴다', async () => {
+  const { stepTemplate, stepById: byId, DEFAULT_TEMPLATES, campaignPayload } = await import('../modules/outreach.js');
+  const step = byId('co_all');
+  // 예전 '1주 전 전체 안내' 문안이 이어져 온 경우(버전 표시 없음) → 새 기본 문안
+  const stale = stepTemplate({ templates: { co_all: { subject: '[농금원] 행사 1주 전 안내', body: '일주일 앞으로', attachments: [{ path: 'c/old.png', name: 'old.png' }] } } }, step);
+  assert.equal(stale.subject, DEFAULT_TEMPLATES.co_notice.subject);
+  assert.equal(stale.body, DEFAULT_TEMPLATES.co_notice.body);
+  assert.equal(stale.attachments.length, 1); // 이 회차에 올린 첨부는 그대로
+  // 담당자가 이 회차에서 고쳐 저장한 문안(campaignPayload가 버전을 붙임) → 그대로
+  const saved = campaignPayload({ templates: { co_all: { subject: '고친 제목', body: '고친 본문', attachments: [] } } }).templates;
+  const edited = stepTemplate({ templates: saved }, step);
+  assert.equal(edited.subject, '고친 제목'); assert.equal(edited.body, '고친 본문');
+  // 서버처럼 새 회차로 제목·본문만 이어받으면 버전 표시가 빠져 다시 기본 문안
+  const inherited = { co_all: { subject: saved.co_all.subject, body: saved.co_all.body, attachments: [] } };
+  assert.equal(stepTemplate({ templates: inherited }, step).subject, DEFAULT_TEMPLATES.co_notice.subject);
+  // AC/VC 문안은 예전처럼 이어받는다
+  assert.equal(stepTemplate({ templates: { acvc_r1: { subject: '이어받은 제목', body: 'b' } } }, byId('acvc_r1')).subject, '이어받은 제목');
+  assert.equal(DEFAULT_TEMPLATES.co_confirm, undefined);
 });
 
 test('응답 화면: 대리 참석·차수별 명단·확정 메일은 응답 주소로', async () => {

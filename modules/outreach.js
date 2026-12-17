@@ -1,4 +1,4 @@
-// IR 회차 안내 메일(AC/VC 모집·확정, 경영체 확정·전체 안내)의 일정·대상·문안 규칙.
+// IR 회차 안내 메일(AC/VC 모집·확정, 경영체 행사 안내)의 일정·대상·문안 규칙.
 // 자동으로 보내지 않는다: 보낼 날이 되면 알림만 띄우고, 담당자가 화면에서 확인한 뒤 직접 보낸다.
 import { koreaDate, dayGap } from './operationsDashboard.js';
 
@@ -20,20 +20,23 @@ export const STEPS = [
   { id: 'acvc_r4', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 4차 모집', offset: -7, target: 'AC/VC 리스트 전체 (미회신)' },
   { id: 'acvc_c1', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 1차 확정 안내', after: ['acvc_r2'], until: ['acvc_r3', 'acvc_r4'], target: '2차 모집까지 확정한 분 먼저' },
   { id: 'acvc_c2', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 2차 확정 안내', after: ['acvc_r3', 'acvc_r4'], target: '3·4차 모집 뒤 확정한 분 · 정원 차면 바로' },
-  { id: 'co_c1', audience: 'company', kind: 'confirm', template: 'co_confirm', label: '경영체 1차 확정 메일', offset: -21, target: '모집된 경영체' },
-  { id: 'co_each', audience: 'company', kind: 'confirm', template: 'co_confirm', label: '추가 경영체 확정 메일', after: ['co_c1'], target: '이후 모집된 경영체 (개별)' },
-  { id: 'co_all', audience: 'company', kind: 'notice', template: 'co_notice', label: '행사 1주 전 전체 안내', offset: -7, target: '회차 경영체 전체' },
+  // 경영체는 'IR 발표에 선정된 경영체께 행사 안내 메일' 한 번만 보낸다. 보낼 날은 기본 D-10, '행사 정보·서명' 탭에서 바꿀 수 있다(notice_date).
+  // templateVersion: 문안 구조를 바꾼 단계. 예전 회차에서 이어받은(버전 표시 없는) 문안은 쓰지 않고 새 기본 문안을 쓴다.
+  { id: 'co_all', audience: 'company', kind: 'notice', template: 'co_notice', templateVersion: 2, label: '경영체 행사 안내 메일', offset: -10, dateSetting: 'notice_date', target: '이번 회차 IR 발표 선정 경영체' },
 ];
 export const stepById = id => STEPS.find(step => step.id === id) || null;
+// 없앤 단계(예전에 보낸 메일 기록에만 남아 있음)의 이름. 보낸 메일 목록 등에서만 쓴다.
+const RETIRED_STEPS = { co_c1: '경영체 1차 확정 메일 (이전 단계)', co_each: '추가 경영체 확정 메일 (이전 단계)' };
+export const stepLabel = id => stepById(id)?.label || RETIRED_STEPS[id] || String(id || '');
 const RECRUIT = STEPS.filter(step => step.kind === 'recruit').map(step => step.id);
 // 자동 발송을 켤 수 있는 단계: AC/VC 1·2·3·4차 모집(확정 메일은 사람이 확인하고 보낸다).
 export const AUTO_STEPS = RECRUIT;
 const INVESTOR_CONFIRM = ['acvc_c1', 'acvc_c2'];
-const COMPANY_CONFIRM = ['co_c1', 'co_each'];
+const COMPANY_RETIRED = Object.keys(RETIRED_STEPS);
 
 export const PARTICIPANT_STATUS = { applied: '참여 회신', confirmed: '확정', declined: '불참' };
 
-export const TOKENS = ['받는분', '기관', '경영체명', '회차', '사업연도', '행사명', '공식행사명', '일시', '날짜', '행사일', '월일', '월일점', '시간', '장소', '행사장', '행사장주소', '회신기한', '내용', '분야', '수당', '수당금액', '선정인원', '보내는사람', '보내는사람이름', '서명', '행사월일', '자료기한', '발표시간', '교육일', '교육시간', '참여경영체수', '줌링크', '회의ID', '줌암호', '회신메일', '요일', '이미지', '응답버튼'];
+export const TOKENS = ['받는분', '기관', '경영체명', '회차', '사업연도', '행사명', '공식행사명', '일시', '날짜', '행사일', '월일', '월일점', '시간', '장소', '행사장', '행사장주소', '회신기한', '내용', '분야', '수당', '수당금액', '선정인원', '보내는사람', '보내는사람이름', '서명', '행사월일', '자료기한', '발표시간', '교육일', '교육시간', '참여경영체수', '줌링크', '회의ID', '줌암호', '회신메일', '최대참석인원', '요일', '이미지', '응답버튼'];
 
 export const DEFAULT_SIGNATURE = '(주)인트윈 {{보내는사람}}\nwww.intw.co.kr\n서울시 영등포구 당산로41길 11 E동 1002호 | T. 02-6954-5988';
 
@@ -110,10 +113,11 @@ PS. 추후, IR자료도 미리 받아보실 수 있도록 전달 드리겠습니
 
 {{서명}}`,
   },
-  // 인트윈이 실제로 보내던 경영체 확정 메일(2026 정기 11차) 그대로. 회차마다 바뀌는 값은 {{ }} 칸('행사 정보·서명' 탭).
-  co_confirm: {
-    subject: '[인트윈] (농업정책보험금융원) {{사업연도}} 정기 {{회차}}차 사업설명회(IR) ({{행사월일}}) 참여 확정 안내의 건',
-    body: `안녕하세요, {{경영체명}} 대표님.
+  // 경영체 행사 안내 메일: 인트윈이 실제로 보낸 경영체 안내 메일(2026 정기 11차) 구조 그대로.
+  // 회차마다 바뀌는 값(날짜·시간·장소·줌·회신 주소·보내는 사람)만 {{ }} 칸('행사 정보·서명' 탭)으로 비웠다.
+  co_notice: {
+    subject: '[인트윈] (농업정책보험금융원) {{사업연도}} 정기 {{회차}}차 사업설명회(IR) ({{행사월일}}) 참여 확정 안내',
+    body: `안녕하세요. 대표님
 농업정책보험금융원(이하 농금원) {{사업연도}} 투자 전 지원사업
 수행 운영 담당자 인트윈 {{보내는사람}}입니다.
 
@@ -121,66 +125,73 @@ PS. 추후, IR자료도 미리 받아보실 수 있도록 전달 드리겠습니
 
 (첨부파일: 농업정책보험금융원_{{사업연도}} 투자 전 지원사업 (어시스트 가입 및 사업설명회) 가이드 파일 참고)
 
-★★ IR 최종 발표 자료는 {{자료기한}}까지 회신 必 부탁드립니다. ★★
+★★ IR 최종 발표 자료는 {{자료기한}} 까지 회신必 부탁드립니다. ★★
 회신 메일 : {{회신메일}}
 
 
-1. [사업설명회(IR) 참여 경영체 안내]
+1. [사업설명회(IR) 참여 경영체 안내 메일]
 
-- 행사명 : {{사업연도}} {{공식행사명}}
-- 일시 : {{행사일}}
-- 시간 : {{시간}} (행사 당일)
-- 장소 : {{행사장}}
-          {{행사장주소}}
-- 발표시간 : {{발표시간}}
-  (약 20~25P 내외의 IR 자료를 준비해 주시면 됩니다. *페이지 수 제한은 없지만 빠르게 넘겨야 할 수도 있습니다!)
+행사명 : {{사업연도}} {{공식행사명}}
+일시 : {{행사일}}
+시간 : {{시간}} (행사 당일)
+장소 : {{행사장}}
+         {{행사장주소}}
+발표시간 : {{발표시간}}
+              (10분 IR 진행으로 약 20~25P 내외의 IR자료를 준비해 주시면됩니다.  *페이지 수 제한은 없지만 빠르게 넘겨야 할 수도 있습니다!)
 
-PS. 검토의견서는 실제 AC/VC 분들께서 작성하는 양식으로, IR 발표 때 해당 내용(MARKET, PRODUCT, COMPANY) 중심으로 보시기 때문에 '가이드 자료 검토의견서(예시)' 부분을 참고해 주세요. (가이드 자료 31P)
+PS. 검토의견서 경우 실제 AC/VC 분들께서 작성하는 양식으로 IR 발표 진행시 해당 내용(MARKET, PRODUCT, COMPANY)
+       중심으로 보시기때문에 '가이드 자료 검토의견서(예시)' 부분 참고 (가이드 자료 31P)
 
 
 2. [사업설명회(IR) 참여 경영체 사전 안내 줌(ZOOM) 교육]
 
-- 행사명 : {{사업연도}} {{공식행사명}} 가이드 교육
-- 안내교육 : {{교육일}} ({{행사월일}} IR 본행사 전 사전교육)
-- 시간 : {{교육시간}} (약 1시간 이내)
-- 대상 : IR 참여 경영체 {{참여경영체수}}개 社
-- 내용 : 현장 IR 진행 관련 사항 및 안내 교육
-  사전 가이드 교육 참여가 어려우신 대표님은 행사 당일 같이 참석하시는 분이 대리 참석하셔도 됩니다.
+행사명 : {{사업연도}} {{공식행사명}} 가이드 교육
+안내교육 : {{교육일}} ({{행사월일}}일 IR 본행사 진행 전 사전교육)
+시간 : {{교육시간}} (약 1시간 이내)
+대상 : IR 참여 경영체 {{참여경영체수}}개 社
+내용 : 현장 IR 진행시 관련 사항 및 안내 교육
+          사전 가이드 교육에 참여가 어려우신 대표님은 행사 당일 같이 참석하시는 분으로 대리 참석도 가능
 
-- 줌 링크 : {{줌링크}}
-- 회의 ID : {{회의ID}}
-- 암호 : {{줌암호}}
-
-
-3. [{{월일}} {{공식행사명}} 참석 인원] (회신 필수)
-
-3-1. 참석 인원 : ㅇㅇ명 (1명 or 2명)  **참석 인원은 최대 2명**
-3-2. 발표자 : 대표자 ㅇㅇㅇ (다른 분이 발표하시면 성함과 직함을 적어 주세요.)
-3-3. 참석자 성함 : 대표자 ㅇㅇㅇ, 이사 ㅇㅇㅇ 등
-3-4. 차량 여부 : O/X (차량번호: )
-  (*농금원에서 최대 6시간 주차 지원. 중복 등록이 어려워 CCMM 빌딩 내 다른 장소(카페, 식당 등)에서 1~2시간 등록하시면 추가 등록이 안 됩니다.)
+줌 링크 : {{줌링크}}
+회의 ID : {{회의ID}}
+암호 : {{줌암호}}
 
 
-4. [{{행사월일}} ({{요일}})_{{사업연도}} {{공식행사명}} 식순 · 오시는 길]
+3. [{{행사월일}}일 ({{요일}}) {{사업연도}} {{공식행사명}} 참석 인원]  (회신 필수)
+
+3-1. 참석인원 :  ㅇㅇ명 (1명 ~ {{최대참석인원}}명)
+    **참석 인원은 최대 {{최대참석인원}}명**
+3-2. 발표자 : 대표자 ㅇㅇㅇ
+    (다른 분이 발표 시 성함과 직함 작성 부탁드립니다.)
+3-3. 참석자 성함 : 대표자 : ㅇㅇㅇ,  이사: ㅇㅇㅇ  등
+3-4. 차량여부 : O/X , (차량번호:                     )
+    (*농금원에서 최대 6시간 지원, 중복 등록이 어려워 {{행사장}} 건물 내에 다른 장소(카페, 식당 등)에서 1~2시간 등록 시 추가 중복 등록 불가X)
+
+
+4. [{{행사월일}} ({{요일}})_{{사업연도}} {{공식행사명}} 식순]
+
+식순과 오시는 길(안내 지도) 이미지를 함께 보내드립니다. (아래 이미지 / 첨부파일 참고)
 
 {{이미지}}
 
 
 5. [행사 당일 특이사항]
 
-5-1. 발표 경영체분들은 IR 발표 시작 최소 30분 전까지 여유 있게 도착하여 전시 공간을 세팅한 뒤, 발표자분은 대기실에서 대기해 주세요.
-  (대기실 공간이 협소하여, 동행하시는 일행은 전시 부스에서 상주)
+5-1. 발표 경영체분들은 IR 발표 시작 최소 30분 전까지 여유있게 도착하여 전시 공간 세팅 후 발표자 분들은 대기실에서 대기
+   (대기실 공간이 협소하여, 동행하시는 일행은 전시 부스에서 상주)
 
-  EX) 1부 첫 번째 경영체는 1시까지 도착 → 세팅·대기 후 IR 발표
-      1부 마지막 경영체는 2시까지 도착 → 세팅·대기 후 IR 발표
-      (1부 마지막 경영체 발표 후 AC/VC 네트워킹 약 15~20분 → 1부 경영체 전체 종료 및 퇴장)
-      2부 첫 번째~두 번째 경영체는 1부 IR·네트워킹이 진행 중이라 대기실에서 대기 → IR 발표 먼저 → 발표 후 전시 세팅
-      2부 마지막 발표 후 AC/VC 네트워킹 → 폐회(내부 AC/VC) 후 2부 네트워킹
+   EX) 1부 첫번째 경영체의 경우, 1시까지 도착하여, 세팅 준비, 대기 후 IR 발표 진행
+        1부 마지막 경영체의 경우, 2시까지 도착하여, 세팅 준비, 대기 후 IR 발표 진행
+         (1부 마지막 경영체 IR 발표 종료 후 AC/VC 네트워킹 진행(약 15분~20분) 후 종료, 1부 IR 경영체 전체 종료 및 퇴장)
 
-5-2. AC/VC 네트워킹 전시에 필요한 제품, 홍보물, 팜플렛, 브로슈어 등을 세팅하실 수 있어요.
-  (단, 대형 X배너는 불가(공간 협소), 전시 테이블 위에 올릴 수 있는 정도까지 가능)
+        2부 첫번째~두번째 경영체의 경우, 1부 IR 및 네트워킹 진행중으로 대기실에서 대기
+         2부 첫번째~두번째 경영체는 (1부 네트워킹 진행으로) -> 우선 IR 발표 진행 -> IR 발표 후 전시 세팅
+        2부 마지막 IR 발표 후 AC/VC 네트워킹 진행 후 폐회(내부 AC/VC) 후 2부 네트워킹 진행
 
-*추가로 궁금하신 사항은 편하게 연락 주세요.
+5-2. AC/VC 네트워킹 전시에 필요한 제품, 홍보물, 팜플렛, 브로슈어 등 세팅 가능
+   (단, 대형X 배너 불가(공간 협소), 전시 테이블 위에 올릴 수 있는 수준까지는 가능)
+
+*추가적으로 궁금하신 사항은 편하게 연락주세요.
 
 감사합니다.
 
@@ -188,30 +199,21 @@ PS. 검토의견서는 실제 AC/VC 분들께서 작성하는 양식으로, IR �
 
 {{서명}}`,
   },
-  co_notice: {
-    subject: '[농금원] {{행사명}} 행사 1주 전 안내',
-    body: `안녕하세요, {{경영체명}} {{받는분}}.
-(주)인트윈 {{보내는사람}}입니다.
-
-{{행사명}}이 일주일 앞으로 다가와 다시 안내드립니다.
-
-[행사 안내]
-- 일시 : {{날짜}} {{시간}}
-- 장소 : {{장소}}
-
-준비하실 사항과 당일 진행 순서는 첨부 파일을 확인해 주세요.
-발표 자료를 아직 제출하지 않으셨다면 이 메일로 회신해 주시기 바랍니다.
-
-{{이미지}}
-
-감사합니다.
-
-{{서명}}`,
-  },
 };
 
 export const eventDate = event => (event?.starts_at ? koreaDate(new Date(event.starts_at)) : '');
-export const stepDate = (step, event) => (step.offset != null && eventDate(event) ? addDays(eventDate(event), step.offset) : '');
+const isoDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+// 보낼 날: 단계에 따로 정한 날(설정의 dateSetting 칸, 예: 경영체 행사 안내 notice_date)이 있으면 그날, 없으면 행사일 + offset.
+export const stepDate = (step, event, settings = null) => {
+  if (step?.offset == null || !eventDate(event)) return '';
+  const own = step.dateSetting ? settings?.[step.dateSetting] : '';
+  return isoDate(own) ? own : addDays(eventDate(event), step.offset);
+};
+// 기본 보낼 날(D-n)과의 차이를 'D-10'처럼. 직접 정한 날이면 그 날 기준으로 계산한다.
+export const stepDday = (step, event, settings = null) => {
+  const send = stepDate(step, event, settings), date = eventDate(event);
+  return send && date ? 'D' + Math.round((Date.parse(send) - Date.parse(date)) / DAY) : '';
+};
 
 export function defaultSettings(event) {
   const date = eventDate(event);
@@ -235,6 +237,9 @@ export function defaultSettings(event) {
     edu_date: date ? addDays(date, -2) : '',
     edu_time: '15:00 ~ 16:00',
     company_count: '10',
+    max_attendees: '2',
+    // 경영체 행사 안내 메일 보낼 날: 비워 두면 행사 10일 전(D-10)
+    notice_date: '',
     zoom_link: '',
     zoom_id: '',
     zoom_pw: '',
@@ -247,8 +252,10 @@ export function defaultSettings(event) {
 export const campaignSettings = (campaign, event) => ({ ...defaultSettings(event), ...(campaign?.settings || {}) });
 
 // 단계 문안: 캠페인에 저장한 것이 있으면 그것, 없으면 기본 문안.
+// 문안 구조를 바꾼 단계(templateVersion)는 같은 버전으로 저장한 문안만 쓴다: 예전 문안이 새 회차로 이어져 와도 새 기본 문안이 나온다.
 export function stepTemplate(campaign, step) {
-  const saved = campaign?.templates?.[step.id] || {};
+  const stored = campaign?.templates?.[step.id] || {};
+  const saved = step.templateVersion && stored.v !== step.templateVersion ? { attachments: stored.attachments } : stored;
   const base = DEFAULT_TEMPLATES[step.template];
   return {
     subject: typeof saved.subject === 'string' && saved.subject ? saved.subject : base.subject,
@@ -300,6 +307,7 @@ export function templateVars({ event, settings, recipient, senderName }) {
     줌암호: s.zoom_pw || '',
     // 회차별 회신 주소 → 없으면 사이트 공통 회신 주소
     회신메일: s.reply_to || s.site_reply_to || '',
+    최대참석인원: s.max_attendees ? String(s.max_attendees) : '',
   };
   vars.서명 = fillTokens(s.signature ?? DEFAULT_SIGNATURE, vars);
   // 응답 버튼은 보낼 때 서버가 받는 분마다 다른 링크로 바꾼다(미리보기에서는 모양만).
@@ -308,20 +316,27 @@ export function templateVars({ event, settings, recipient, senderName }) {
 }
 
 // {{이미지}}는 남겨 둔다(HTML로 바꿀 때 본문 이미지 자리).
-export function fillTokens(text, vars) {
-  return String(text || '').replace(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g, (all, key) => (key === '이미지' ? all : key in vars ? vars[key] : all));
+// mark: 미리보기용. 비어 있는 칸을 '[미입력: 줌링크]'처럼 눈에 띄게 남긴다(보내기는 빈칸이 있으면 막힌다).
+const SPECIAL = ['이미지', '응답버튼'];
+export function fillTokens(text, vars, { mark = false } = {}) {
+  return String(text || '').replace(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g, (all, key) => {
+    if (key === '이미지') return all;
+    const value = key in vars ? vars[key] : undefined;
+    if (mark && !SPECIAL.includes(key) && !String(value ?? '').trim()) return `[미입력: ${key}]`;
+    return value === undefined ? all : value;
+  });
 }
 export function missingTokens(text, vars) {
   const out = new Set();
   for (const [, key] of String(text || '').matchAll(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g)) {
-    if (key === '이미지' || key === '응답버튼') continue;
+    if (SPECIAL.includes(key)) continue;
     if (!(key in vars) || !String(vars[key] ?? '').trim()) out.add(key);
   }
   return [...out];
 }
 
-export function renderMail(template, vars) {
-  return { subject: fillTokens(template.subject, vars).replace(/\s+/g, ' ').trim(), body: fillTokens(template.body, vars).trim() };
+export function renderMail(template, vars, options = {}) {
+  return { subject: fillTokens(template.subject, vars, options).replace(/\s+/g, ' ').trim(), body: fillTokens(template.body, vars, options).trim() };
 }
 
 const esc = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -361,7 +376,18 @@ export function mailText(body, responseUrl = null) {
 
 const emailOk = value => /^[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[^\s@<>(),;:]+$/.test(String(value || '').trim());
 export const companyEmail = company => [company?.contact_email, company?.representative_email].map(value => String(value || '').trim()).find(emailOk) || '';
-export const roundCompanies = (companies, event) => (event?.round_number ? (companies || []).filter(company => company.ir_round === event.round_number && company.status !== '포기') : []);
+// 이번 회차 IR 발표에 선정된 경영체: IR 회차가 이 회차이고 포기가 아닌 곳, 한 곳에 한 번만.
+export const DROPPED_STATUS = ['포기'];
+export function roundCompanies(companies, event) {
+  const round = Number(event?.round_number);
+  if (!round) return [];
+  const seen = new Set();
+  return (companies || []).filter(company => {
+    if (!company || Number(company.ir_round) !== round || DROPPED_STATUS.includes(company.status) || seen.has(company.id)) return false;
+    seen.add(company.id);
+    return true;
+  });
+}
 
 function sentBy(messages) {
   const map = new Map();
@@ -437,11 +463,10 @@ export function recipientsFor(step, { event, campaign, contacts = [], participan
   }
   return roundCompanies(companies, event).map(company => {
     const key = 'company:' + company.id, got = sent.get(key) || new Set();
-    const confirmMailed = COMPANY_CONFIRM.some(id => got.has(id));
-    const rule = step.kind === 'confirm' ? !confirmMailed : !got.has(step.id);
+    const rule = !got.has(step.id);
     const email = companyEmail(company);
     const who = String(company.contact_name || company.representative_name || '').trim();
-    const badges = [...(confirmMailed ? ['확정 메일 보냄'] : []), ...(got.has('co_all') ? ['1주 전 안내 보냄'] : []), ...(!email ? ['이메일 없음'] : [])];
+    const badges = [...(COMPANY_RETIRED.some(id => got.has(id)) ? ['이전 확정 메일 받음'] : []), ...(got.has('co_all') ? ['행사 안내 메일 보냄'] : []), ...(!email ? ['이메일 없음'] : [])];
     return { key, kind: 'company', id: company.id, name: company.business_name || '', org: '', email, greeting: who ? who + '님' : '담당자님', state: '', badges, selected: rule && !!email, sentThisStep: got.has(step.id) };
   }).sort((a, b) => Number(b.selected) - Number(a.selected) || a.name.localeCompare(b.name, 'ko'));
 }
@@ -453,7 +478,7 @@ export function stepState(step, ctx, today = koreaDate()) {
   const sentCount = (messages || []).filter(message => message.step === step.id && message.status === 'sent').length;
   const marked = campaign?.done?.[step.id] || null;
   const pending = recipientsFor(step, ctx).filter(item => item.selected).length;
-  const base = { step, sentCount, pending, marked, date: stepDate(step, event) };
+  const base = { step, sentCount, pending, marked, date: stepDate(step, event, campaign?.settings) };
   if (date && today > date) return { ...base, status: sentCount || marked ? 'done' : 'ended' };
   const recruit = step.audience === 'investor' ? recruitState({ contacts: ctx.contacts, participants: ctx.participants, quota: campaign?.settings?.quota }) : null;
   // 정원이 다 차면: 남은 모집은 '정원 참'으로 멈추고, 확정 메일은 보낼 사람이 있으면 바로 할 일로 띄운다.
@@ -537,7 +562,8 @@ export function campaignPayload(body) {
     const s = {};
     for (const key of ['title', 'official_title', 'time', 'place', 'venue', 'address', 'content', 'field', 'fee', 'fee_amount', 'sender', 'reply_to', 'talk_time', 'edu_time', 'company_count', 'zoom_link', 'zoom_id', 'zoom_pw']) if (key in body.settings) s[key] = String(body.settings[key] ?? '').slice(0, 300);
     if ('signature' in body.settings) s.signature = String(body.settings.signature ?? '').slice(0, 1000);
-    for (const key of ['reply_by', 'deck_due', 'edu_date']) if (key in body.settings) s[key] = /^\d{4}-\d{2}-\d{2}$/.test(body.settings[key]) ? body.settings[key] : '';
+    if ('max_attendees' in body.settings) s.max_attendees = String(body.settings.max_attendees ?? '').replace(/\D/g, '').slice(0, 2);
+    for (const key of ['reply_by', 'deck_due', 'edu_date', 'notice_date']) if (key in body.settings) s[key] = /^\d{4}-\d{2}-\d{2}$/.test(body.settings[key]) ? body.settings[key] : '';
     if ('quota' in body.settings) s.quota = Math.max(1, Math.min(100, Number(body.settings.quota) || 10));
     if ('auto_steps' in body.settings) s.auto_steps = (Array.isArray(body.settings.auto_steps) ? body.settings.auto_steps : []).filter(id => AUTO_STEPS.includes(id));
     if ('auto_confirm' in body.settings) s.auto_confirm = body.settings.auto_confirm === 'on' || body.settings.auto_confirm === true ? 'on' : 'off';
@@ -549,6 +575,8 @@ export function campaignPayload(body) {
       const item = body.templates[step.id];
       if (!item || typeof item !== 'object') continue;
       t[step.id] = { subject: String(item.subject ?? '').slice(0, 300), body: String(item.body ?? '').slice(0, MAX_BODY_CHARS), attachments: cleanAttachments(item.attachments) };
+      // 이 회차에서 담당자가 저장한 문안이라는 표시(새 회차로 이어질 때는 빠진다)
+      if (step.templateVersion) t[step.id].v = step.templateVersion;
     }
     out.templates = t;
   }
@@ -652,7 +680,8 @@ export function outreachAlarms(items, { now = new Date(), time = SITE_DEFAULTS.n
       if (step.offset == null) continue;
       const state = stepState(step, ctx, today);
       if (['done', 'full', 'ended'].includes(state.status)) continue;
-      const send = stepDate(step, ctx.event);
+      const send = state.date;
+      if (!send) continue;
       const label = `${round} ${step.label}`;
       const base = { eventId: ctx.event.id, step: step.id, kind: 'outreach_due' };
       const people = state.pending ? ` · 추천 ${state.pending}명` : '';
