@@ -148,6 +148,23 @@ function RowEditor({ item, onSave, onCancel }) {
     </form></section>;
 }
 
+// 붙여넣은 글 → 표. 탭이 있으면 엑셀 복사(TSV), 없으면 CSV로 본다. 따옴표 안의 줄바꿈·탭도 한 칸으로 읽는다.
+function pasteMatrix(text) {
+  const src = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const sep = src.includes('\t') ? '\t' : ',';
+  const rows = []; let row = [], cell = '', quoted = false;
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    if (quoted) { if (ch === '"' && src[i + 1] === '"') { cell += '"'; i += 1; } else if (ch === '"') quoted = false; else cell += ch; continue; }
+    if (ch === '"' && cell === '') quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(value => String(value).trim() !== ''));
+}
+
 // 미리보기 표의 한 칸: 그대로 글자를 고치고, 칸을 벗어나거나 Enter를 누르면 반영·다시 검사. Esc는 되돌리기.
 function CellInput({ value, label, placeholder, bad, disabled, onCommit, type = 'text', inputMode, size, strong, small, wide }) {
   const original = value == null ? '' : String(value);
@@ -171,6 +188,7 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
   const lock = useRef(false);
   const [editing, setEditing] = useState(null); // 고치는 중인 행 번호
   const [rounds, setRounds] = useState([]); // IR 일정(회차 추천용)
+  const [dragOver, setDragOver] = useState(false), [pasteText, setPasteText] = useState('');
   const [undoAsk, setUndoAsk] = useState(null), [undoBusy, setUndoBusy] = useState(false);
   const [roundPick, setRoundPick] = useState({}); // { 행 번호: 회차 번호 | '' }
   const pendingRounds = useRef([]); // 등록 뒤 회차를 연결할 경영체 [{ name, biz, round }]
@@ -232,7 +250,19 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
   async function choose(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (file) await readFile(file);
+  }
+  // 엑셀에서 복사한 내용(탭으로 나뉜 표) 또는 CSV 글을 읽는다.
+  function readPaste(text) {
+    setError(''); setResult(null);
+    const matrix = pasteMatrix(text);
+    if (matrix.length < 2) { setError('머리글 줄과 내용 줄을 함께 복사해 붙여 넣어 주세요.'); return; }
+    const preview = buildImportPreview(matrix, companies);
+    if (preview.error) { setError(preview.error); setState(preview.mapped ? { phase: 'idle', mapped: preview.mapped, ignored: preview.ignored } : { phase: 'idle' }); return; }
+    setEditing(null); setRoundPick({}); setRoundNote(''); setPasteText('');
+    setState({ phase: 'preview', name: '붙여넣기 ' + new Date().toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), ...preview });
+  }
+  async function readFile(file) {
     setError(''); setResult(null);
     if (!/\.(xlsx|xls|csv)$/i.test(file.name)) { setError('.xls, .xlsx 또는 .csv 파일만 올릴 수 있습니다.'); return; }
     if (file.size > IMPORT_LIMITS.maxFileBytes) { setError('파일이 너무 큽니다. 5MB 이하로 줄여 주세요.'); return; }
@@ -275,21 +305,46 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
   const [showRows, setShowRows] = useState(20);
   const shown = preview ? state.items.slice(0, showRows) : [];
   return <><WeeklyUploadCard session={session} weekly={weekly} onWeekly={onWeekly} /><section className="surface import-card" aria-busy={busy}>
-    <div className="section-head"><div><h2>엑셀 업로드</h2><p>.xls / .xlsx / .csv 파일에서 기업 정보를 일괄 등록합니다. 파일 열기 암호 2026을 자동으로 시도하고, 시트 편집 보호는 읽기에 영향을 주지 않습니다. 최대 {IMPORT_LIMITS.maxRows}행 · 5MB.</p></div></div>
-    <div className="alert info">관리자 전용 가져오기입니다. 경영체·대표자·담당자·주소·특이사항을 역할별 접근제어가 적용된 영역에 저장합니다. 주민등록번호·계좌번호는 가져오지 않습니다. 기업명 또는 사업자번호가 이미 있으면 중복으로 건너뜁니다.</div>
-    <section className="import-example" aria-labelledby="import-example-title">
-      <div className="import-example-head"><div><h3 id="import-example-title">예시 데이터 미리보기</h3><p>아래 표는 형식 이해를 위한 가상 예시이며 실제 경영체 목록에 등록되지 않습니다.</p></div><button type="button" className="ghost-button" onClick={downloadTemplate}>빈 CSV 양식 다운로드</button></div>
-      <div className="table-wrap"><table className="import-table sample-import-table"><caption className="sr-only">등록되지 않는 가상 예시 데이터</caption><thead><tr><th>기업명</th><th>사업자번호</th><th>설립연도</th><th>구분</th><th>상태</th><th>접수주차</th></tr></thead><tbody>{EXAMPLE_ROWS.map(row => <tr key={row.business_name}><td><b>{row.business_name}</b></td><td>{row.business_registration_number}</td><td>{row.founded_year}</td><td>{row.ir_direct ? 'IR 직행' : '컨설팅'}</td><td>{row.status}</td><td>{row.intake_date}</td></tr>)}</tbody></table></div>
-      <p className="fine-print">CSV 양식은 머리글만 있는 빈 파일입니다. 예시 행은 가상 안내용으로만 화면에 표시합니다.</p>
-    </section>
-    <label className="upload-drop"><input type="file" accept=".xls,.xlsx,.csv" onChange={choose} disabled={busy}/><span>파일 선택 (.xls, .xlsx, .csv)</span><small>첫 번째 시트의 첫 행을 머리글로 읽습니다. 파일 열기 암호가 설정된 XLSX도 암호 2026으로 브라우저에서 해독해 읽습니다. 파일·암호는 서버로 전송하지 않습니다.</small></label>
+    <header className="imp-hero">
+      <div><p className="imp-eyebrow">경영체 일괄 등록</p><h2>엑셀 업로드</h2><p className="imp-sub">파일을 올리거나 엑셀에서 복사해 붙여 넣으면, 등록 전에 표에서 바로 확인·수정할 수 있어요.</p></div>
+      <ol className="imp-steps" aria-label="진행 단계">{[['1', '불러오기'], ['2', '확인·수정'], ['3', '등록']].map(([no, label], index) => { const step = state.phase === 'done' ? 3 : preview ? 2 : 1; return <li key={no} className={index + 1 < step ? 'done' : index + 1 === step ? 'now' : ''}><b>{no}</b>{label}</li>; })}</ol>
+    </header>
+    {!preview && <div className="imp-inputs">
+      <label className={'imp-drop' + (dragOver ? ' over' : '') + (busy ? ' busy' : '')} onDragOver={event => { event.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={event => { event.preventDefault(); setDragOver(false); const file = event.dataTransfer?.files?.[0]; if (file) readFile(file); }}>
+        <input type="file" accept=".xls,.xlsx,.csv" onChange={choose} disabled={busy} aria-label="엑셀 파일 선택"/>
+        <span className="imp-drop-icon" aria-hidden="true">⇪</span>
+        <strong>파일을 끌어다 놓거나 눌러서 고르기</strong>
+        <small>.xlsx · .xls · .csv · 최대 {IMPORT_LIMITS.maxRows}행 · 5MB · 암호 2026 자동 해제</small>
+      </label>
+      <div className="imp-paste">
+        <strong>엑셀에서 복사해 붙여 넣기</strong>
+        <small>머리글 줄(경영체명·사업자번호 등)까지 같이 복사해 주세요.</small>
+        <textarea rows={5} value={pasteText} disabled={busy} onChange={event => setPasteText(event.target.value)} onPaste={event => { const text = event.clipboardData?.getData('text/plain'); if (text) { event.preventDefault(); setPasteText(text); readPaste(text); } }} placeholder={'여기에 붙여 넣으면 바로 읽어요 (Ctrl+V)\n예) 경영체명\t사업자번호\t컨설팅구분 …'} aria-label="엑셀에서 복사한 내용"/>
+        <div className="imp-paste-actions"><button type="button" className="primary small" disabled={busy || !pasteText.trim()} onClick={() => readPaste(pasteText)}>붙여 넣은 내용 읽기</button>{pasteText && <button type="button" className="text-button" onClick={() => setPasteText('')}>지우기</button>}</div>
+      </div>
+    </div>}
+    {!preview && <details className="imp-guide">
+      <summary>양식 안내 · 예시 보기</summary>
+      <div className="imp-guide-body">
+        <p>첫 번째 시트를 읽고, 머리글 줄은 자동으로 찾아요. 실제 경영체목록 양식(구분·컨설팅구분·접수일자·사업자번호·경영체명·대표자 연락처…)을 그대로 올려도 됩니다. 컨설팅구분은 <b>컨설팅 · 현장코칭 · IR 직행</b> 중 하나(띄어쓰기 상관없음)예요.</p>
+        <p className="fine-print">관리자 전용이에요. 대표자·담당자·주소·특이사항은 접근 제어가 적용된 영역에 저장하고, 주민등록번호·계좌번호는 가져오지 않아요. 파일과 암호는 서버로 보내지 않고 브라우저에서 읽어요.</p>
+        <div className="table-wrap"><table className="import-table sample-import-table"><caption className="sr-only">등록되지 않는 가상 예시 데이터</caption><thead><tr><th>기업명</th><th>사업자번호</th><th>설립연도</th><th>구분</th><th>상태</th><th>접수주차</th></tr></thead><tbody>{EXAMPLE_ROWS.map(row => <tr key={row.business_name}><td><b>{row.business_name}</b></td><td>{row.business_registration_number}</td><td>{row.founded_year}</td><td>{row.ir_direct ? 'IR 직행' : '컨설팅'}</td><td>{row.status}</td><td>{row.intake_date}</td></tr>)}</tbody></table></div>
+        <button type="button" className="ghost-button small" onClick={downloadTemplate}>빈 CSV 양식 내려받기</button>
+      </div>
+    </details>}
+    {preview && <div className="imp-file-bar"><span className="imp-file-name">{state.name}</span><button type="button" className="text-button" disabled={busy} onClick={() => { setState({ phase: 'idle' }); setEditing(null); }}>다른 파일로 바꾸기</button></div>}
     {state.phase === 'reading' && <div className="progress-box" role="status"><progress aria-label="파일 읽는 중"/><span>{state.name} 읽는 중…</span></div>}
     {error && <div className="alert error" role="alert">{error}</div>}
     {error && state.mapped && <p className="fine-print">인식한 열: {state.mapped.map(mappingLabel).join(', ') || '없음'}</p>}
     {preview && <>
-      <div className="import-summary" role="status"><span>전체 <b>{state.counts.total}</b>행</span><span className="ok">신규 <b>{state.counts.new}</b></span><span className="warn" title="이미 등록된 사업자번호(재도전이면 연도 확인)">이미 등록돼 건너뜀 <b>{state.counts.duplicate}</b></span><span className="bad">오류 <b>{state.counts.error}</b></span><span>설립연도 비움 <b>{state.items.filter(item => item.warnings?.length).length}</b></span></div>
-      <p className="fine-print">인식한 열: {state.mapped.map(mappingLabel).join(' · ')}</p>
-      {state.ignored.length > 0 && <p className="fine-print">제외한 열 {state.ignored.length}개: {state.ignored.map(item => `${item.label}(${item.reason})`).join(' · ')}</p>}
+      <div className="imp-stats" role="status">
+        <div><span>전체</span><b>{state.counts.total}</b></div>
+        <div className="ok"><span>등록할 신규</span><b>{state.counts.new}</b></div>
+        <div className="warn" title="이미 등록된 경영체(재도전이면 연도 확인)"><span>이미 등록 · 건너뜀</span><b>{state.counts.duplicate}</b></div>
+        <div className={state.counts.error ? 'bad' : ''}><span>고칠 것</span><b>{state.counts.error}</b></div>
+        <div><span>IR 직행</span><b>{state.items.filter(item => item.values.ir_direct && item.status !== 'error').length}</b></div>
+      </div>
+      <details className="imp-columns"><summary>읽은 열 {state.mapped.length}개{state.ignored.length ? ` · 쓰지 않은 열 ${state.ignored.length}개` : ''}</summary><p className="fine-print">읽은 열: {state.mapped.map(mappingLabel).join(' · ')}</p>{state.ignored.length > 0 && <p className="fine-print">쓰지 않은 열: {state.ignored.map(item => `${item.label}(${item.reason})`).join(' · ')}</p>}</details>
       <p className="import-review-hint"><b>표의 칸을 눌러 바로 고칠 수 있어요.</b> 칸을 벗어나거나 Enter를 누르면 다시 검사하고, Esc는 되돌려요. <span className="import-missing">빨간 칸</span>은 고쳐야 하는 값, 점선 칸은 비어 있는 값이에요. 담당자·이메일·사업내용 같은 나머지 항목은 <b>[확인·수정]</b>에서 고쳐요.</p>
       <div className="table-wrap"><table className="import-table import-review-table"><caption className="sr-only">가져오기 미리보기</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>구분</th><th>대표자 · 연락처</th><th>주소</th><th>IR 회차</th><th aria-label="확인·수정" /></tr></thead><tbody>{shown.map(item => <Fragment key={item.line}><tr className={item.status} aria-current={editing === item.line ? "true" : undefined}><td>{item.line}</td><td>{item.status === 'new' ? (item.edited ? '신규 · 고침' : '신규') : item.status === 'duplicate' ? '이미 등록됨 · 건너뜀' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td>{(() => { const bad = errorKeys(item.errors), lock = state.phase === 'importing', cell = (key, label, extra = {}) => <CellInput key={key + item.line} value={item.values[key]} label={`${item.line}행 ${label}`} placeholder={label + ' 없음'} bad={bad.has(key)} disabled={lock} onCommit={value => editCell(item.line, key, value)} {...extra} />; return <>
           <td>{cell('business_name', '기업명', { strong: true })}</td>
