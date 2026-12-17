@@ -29,7 +29,7 @@ import { apiRequest, sendPseudoTestEmail } from '../modules/api';
 import ReportVersions from './ReportVersions';
 import { ConsultantToday, ConsultantSchedule, useConsultantSchedule, nextEventText, EventDot } from './consultant/ConsultantViews';
 import { otherYearRecords } from '../modules/reportVersions';
-import { filterCompanies, intakeLabel, intakeOptions } from '../modules/companyFilters';
+import { companyStage, filterCompanies, intakeLabel, intakeOptions } from '../modules/companyFilters';
 import { awaitingConsultant, isSelfConsultant, phoneConsultDone, noConsultantLabel } from '../modules/phoneConsult';
 import { companyIntake } from '../modules/intakeDate';
 import ImportPanel from './ImportPanel';
@@ -898,10 +898,10 @@ function CompanyTable({rows,otherYears,peopleById,onPick,empty,intakeName='접�
         <td><button type="button" className="company-name-button" onClick={event=>{event.stopPropagation();onPick(company);}} aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`}><b>{company.business_name}</b></button>
           <small>{company.business_registration_number||'—'}</small>{newer&&<Pill tone="red">신규</Pill>}{admin&&(phoneConsultDone(company)?<Pill tone="green">유선상담 완료</Pill>:<Pill tone="amber">유선상담 미진행</Pill>)}</td>
         <td>{companyRegion(company)}</td><td>{company.ir_direct&&<Pill tone="blue">IR 직행</Pill>}{(otherYears?.get(company.id)||[]).length>0?<Pill tone="blue">재도전 ({otherYears.get(company.id).map(item=>item.program_year||'이전').join('·')} 이력)</Pill>:/재도전|^(o|y|true|1|예)$/i.test(company.reapplicant||'')&&<Pill tone="blue">재도전</Pill>}</td>
-        <td><Pill tone={statusTone(company.status)}>{company.status||'상태 미기재'}</Pill></td>
+        <td>{companyStage(company)?<Pill tone={statusTone(company.status)}>{company.status}</Pill>:company.ir_direct?<span className="muted" title="IR 직행은 배정 단계 없이 바로 IR로 가요">—</span>:<Pill tone={statusTone(company.status)}>상태 미기재</Pill>}</td>
         {nextOf?<td>{(()=>{const next=nextOf(company);return next==='unscheduled'?<span className="next-event none">일정 미정</span>:next?<span className="next-event"><EventDot type={next.type}/>{nextEventText(next)}</span>:<span className="next-event">—</span>;})()}</td>
         :<td><ConsultantNames company={company} peopleById={peopleById}/></td>}
-        <td>{companyIntake(company)||'—'}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td>{onContact&&<td onClick={event=>event.stopPropagation()}><button type="button" className="contact-button" aria-label={`${company.business_name} 연락처 보기`} onClick={()=>onContact(company)}>연락</button></td>}<td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
+        <td><span>{companyIntake(company)||'—'}</span>{company.created_at&&<small className="registered-on" title="이 사이트에 처음 등록된 날(엑셀 업로드·직접 추가)">등록 {koreaDate(new Date(company.created_at))}</small>}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td>{onContact&&<td onClick={event=>event.stopPropagation()}><button type="button" className="contact-button" aria-label={`${company.business_name} 연락처 보기`} onClick={()=>onContact(company)}>연락</button></td>}<td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
       </tr>;
     })}</tbody></table>{empty&&!rows.length&&<div className="empty-state">{onReset?<>조건에 맞는 기업이 없어요. <button type="button" className="text-button" onClick={onReset}>필터 초기화</button></>:'기업이 없습니다. 검색어와 필터를 확인하세요.'}</div>}</div>;
 }

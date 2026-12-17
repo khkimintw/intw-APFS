@@ -33,3 +33,11 @@ test('label is 접수 주차 only when a stored value contains 주; values stay 
   assert.deepEqual(intakeOptions(weekly), ['3월 2주차']);
   assert.equal(intakeLabel([]), '접수일');
 });
+
+test('IR 직행은 배정 대기 단계가 없다: 목록 단계는 빈칸(—), 배정 대기 거르기에서도 빠진다', async () => {
+  const { companyStage, filterCompanies } = await import('../modules/companyFilters.js');
+  const rows = [{ id: 'a', ir_direct: true, status: '배정 대기' }, { id: 'b', ir_direct: false, status: '배정 대기' }, { id: 'c', ir_direct: true, status: '컨설팅 진행' }, { id: 'd', ir_direct: true, status: '' }];
+  assert.deepEqual(rows.map(companyStage), ['', '배정 대기', '컨설팅 진행', '']);
+  assert.deepEqual(filterCompanies(rows, { status: '배정 대기' }).map(row => row.id), ['b']);
+  assert.deepEqual(filterCompanies(rows, { status: '컨설팅 진행' }).map(row => row.id), ['c']);
+});
