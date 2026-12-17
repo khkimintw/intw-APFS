@@ -148,6 +148,19 @@ function RowEditor({ item, onSave, onCancel }) {
     </form></section>;
 }
 
+// 미리보기 표의 한 칸: 그대로 글자를 고치고, 칸을 벗어나거나 Enter를 누르면 반영·다시 검사. Esc는 되돌리기.
+function CellInput({ value, label, placeholder, bad, disabled, onCommit, type = 'text', inputMode, size, strong, small, wide }) {
+  const original = value == null ? '' : String(value);
+  const [text, setText] = useState(original);
+  useEffect(() => { setText(original); }, [original]);
+  const changed = text !== original;
+  const commit = () => { if (changed) onCommit(text.trim()); };
+  return <input className={'import-cell-input' + (bad ? ' bad' : '') + (changed ? ' dirty' : '') + (strong ? ' strong' : '') + (small ? ' small' : '') + (wide ? ' wide' : '') + (!original ? ' empty' : '')}
+    type={type} inputMode={inputMode} size={size} aria-label={label} aria-invalid={bad || undefined} placeholder={placeholder} value={text} disabled={disabled} title={bad ? '이 칸을 고쳐 주세요' : '눌러서 바로 고칠 수 있어요'}
+    onChange={event => setText(event.target.value)} onBlur={commit}
+    onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } else if (event.key === 'Escape') { setText(original); } }} />;
+}
+
 export default function ImportPanel({ session, companies, onDone, weekly = null, onWeekly = () => {} }) {
   const [state, setState] = useState({ phase: 'idle' }); // idle | reading | preview | importing | done
   const [error, setError] = useState('');
@@ -184,6 +197,14 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
     })();
   }, [companies, session, onDone]);
 
+  // 표 칸에서 바로 고치기: 바뀐 값만 반영하고 바로 다시 검사한다(편집 패널은 그대로 둔다).
+  function editCell(line, key, value) {
+    setState(current => {
+      const item = current.items?.find(entry => entry.line === line);
+      if (!item || (item.values[key] ?? '') === value) return current;
+      return editImportItem(current, line, { ...item.values, [key]: value }, companies);
+    });
+  }
   function saveEdit(line, patch) {
     setState(current => editImportItem(current, line, patch, companies));
     setEditing(null);
@@ -268,8 +289,13 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
       <div className="import-summary" role="status"><span>전체 <b>{state.counts.total}</b>행</span><span className="ok">신규 <b>{state.counts.new}</b></span><span className="warn" title="이미 등록된 사업자번호(재도전이면 연도 확인)">이미 등록돼 건너뜀 <b>{state.counts.duplicate}</b></span><span className="bad">오류 <b>{state.counts.error}</b></span><span>설립연도 비움 <b>{state.items.filter(item => item.warnings?.length).length}</b></span></div>
       <p className="fine-print">인식한 열: {state.mapped.map(mappingLabel).join(' · ')}</p>
       {state.ignored.length > 0 && <p className="fine-print">제외한 열 {state.ignored.length}개: {state.ignored.map(item => `${item.label}(${item.reason})`).join(' · ')}</p>}
-      <p className="import-review-hint">등록 전에 한 줄씩 눈으로 확인하세요. <b>[확인·수정]</b>으로 어떤 행이든 고칠 수 있고, 빨간 행은 <b>[고치기]</b>로 고치면 바로 등록 대상에 들어가요. <span className="import-missing">회색 칸</span>은 비어 있는 값이에요.</p>
-      <div className="table-wrap"><table className="import-table import-review-table"><caption className="sr-only">가져오기 미리보기</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>구분</th><th>대표자 · 연락처</th><th>주소</th><th>IR 회차</th><th aria-label="확인·수정" /></tr></thead><tbody>{shown.map(item => <Fragment key={item.line}><tr className={item.status} aria-current={editing === item.line ? "true" : undefined}><td>{item.line}</td><td>{item.status === 'new' ? (item.edited ? '신규 · 고침' : '신규') : item.status === 'duplicate' ? '이미 등록됨 · 건너뜀' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td><td><b>{item.values.business_name || '—'}</b></td><td>{item.values.business_registration_number || '—'}</td><td>{item.values.ir_direct ? <span className="pill blue">IR 직행</span> : '컨설팅'}</td><td className="import-cell-person">{item.values.representative_name || <span className="import-missing">대표자 없음</span>}<small>{item.values.representative_phone || <span className="import-missing">번호 없음</span>}</small></td><td className="import-cell-address">{item.values.address ? <span title={item.values.address}>{item.values.address}</span> : <span className="import-missing">주소 없음</span>}</td>
+      <p className="import-review-hint"><b>표의 칸을 눌러 바로 고칠 수 있어요.</b> 칸을 벗어나거나 Enter를 누르면 다시 검사하고, Esc는 되돌려요. <span className="import-missing">빨간 칸</span>은 고쳐야 하는 값, 점선 칸은 비어 있는 값이에요. 담당자·이메일·사업내용 같은 나머지 항목은 <b>[확인·수정]</b>에서 고쳐요.</p>
+      <div className="table-wrap"><table className="import-table import-review-table"><caption className="sr-only">가져오기 미리보기</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>구분</th><th>대표자 · 연락처</th><th>주소</th><th>IR 회차</th><th aria-label="확인·수정" /></tr></thead><tbody>{shown.map(item => <Fragment key={item.line}><tr className={item.status} aria-current={editing === item.line ? "true" : undefined}><td>{item.line}</td><td>{item.status === 'new' ? (item.edited ? '신규 · 고침' : '신규') : item.status === 'duplicate' ? '이미 등록됨 · 건너뜀' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td>{(() => { const bad = errorKeys(item.errors), lock = state.phase === 'importing', cell = (key, label, extra = {}) => <CellInput key={key + item.line} value={item.values[key]} label={`${item.line}행 ${label}`} placeholder={label + ' 없음'} bad={bad.has(key)} disabled={lock} onCommit={value => editCell(item.line, key, value)} {...extra} />; return <>
+          <td>{cell('business_name', '기업명', { strong: true })}</td>
+          <td>{cell('business_registration_number', '사업자번호', { inputMode: 'numeric', size: 13 })}</td>
+          <td><select className={'import-cell-select' + (bad.has('ir_direct') ? ' bad' : '')} aria-label={`${item.line}행 구분`} disabled={lock} value={item.values.ir_direct ? 'ir' : 'consulting'} onChange={event => editCell(item.line, 'ir_direct', event.target.value === 'ir')}><option value="consulting">컨설팅</option><option value="ir">IR 직행</option></select></td>
+          <td className="import-cell-person">{cell('representative_name', '대표자')}{cell('representative_phone', '대표 연락처', { type: 'tel', small: true })}</td>
+          <td className="import-cell-address">{cell('address', '주소', { wide: true })}</td></>; })()}
         <td>{item.values.ir_direct && item.status !== 'duplicate' ? (suggestion.options.length ? <div className="import-round"><select aria-label={`${item.values.business_name || item.line + '행'} IR 회차`} value={pickFor(item)} disabled={state.phase === 'importing'} onChange={event => setRoundPick(current => ({ ...current, [item.line]: event.target.value === '' ? '' : Number(event.target.value) }))}>
             <option value="">나중에 정하기</option>{suggestion.options.map(option => <option key={option.round} value={option.round}>{roundOptionLabel(option)}{option.round === suggestion.recommended?.round ? ' (추천)' : ''}</option>)}</select>
             <small>가장 빠른 회차: {suggestion.earliest.round}차 {shortDay(suggestion.earliest.date)}</small></div> : <small className="fine-print">잡힌 회차 없음</small>) : <span className="muted">—</span>}</td>
@@ -280,7 +306,7 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
       {state.items.some(item => item.values.ir_direct && item.status === 'new') && <p className="fine-print import-round-hint">IR 직행 회차 추천: {suggestion.recommended ? <><b>{suggestion.recommended.round}차 ({shortDay(suggestion.recommended.date)} 발표)</b> · {suggestion.reason}</> : suggestion.reason} 등록하면 고른 회차에 바로 넣어요.</p>}
       {state.phase === 'importing' && <div className="progress-box" role="status"><progress max={progress.total || 1} value={progress.done} aria-label="가져오기 진행률"/><span>등록 중 · {progress.done.toLocaleString()} / {progress.total.toLocaleString()}건 ({IMPORT_LIMITS.batchRows}건씩 전송)</span></div>}
       {state.counts.error > 0 && <section className="import-errors" aria-labelledby="import-errors-title">
-        <div className="section-head"><div><h3 id="import-errors-title">오류 행 {state.counts.error}건 (등록되지 않아요)</h3><p>표에서 [고치기]를 눌러 바로 고칠 수 있어요. 고치지 않은 오류 행은 등록되지 않아요.</p></div><button type="button" className="ghost-button" onClick={downloadErrors}>오류 행 CSV 내려받기</button></div>
+        <div className="section-head"><div><h3 id="import-errors-title">오류 행 {state.counts.error}건 (등록되지 않아요)</h3><p>표의 빨간 칸을 눌러 바로 고치세요(칸을 벗어나면 다시 검사). 더 많은 항목은 [고치기]. 고치지 않은 오류 행은 등록되지 않아요.</p></div><button type="button" className="ghost-button" onClick={downloadErrors}>오류 행 CSV 내려받기</button></div>
         <ul className="error-list">{state.items.filter(item => item.status === 'error').slice(0, 30).map(item => <li key={item.line}><b>{item.line}행 · {item.values.business_name || '(경영체명 없음)'}</b><span>{item.errors.join(', ')}</span>{item.errors.map(errorHint).filter(Boolean)[0] && <small>→ {item.errors.map(errorHint).filter(Boolean)[0]}</small>}</li>)}</ul>
         {state.counts.error > 30 && <p className="fine-print">앞 30건만 표시해요. 전체는 CSV로 받을 수 있어요.</p>}
       </section>}

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { COMPANY_DOCUMENT_CATEGORIES, addCompanyDocumentLink, companyDocumentCategoryLabel, deleteCompanyDocument, deleteCompanyDocumentLink, downloadCompanyDocument, listCompanyDocumentLinks, listCompanyDocuments, moveCompanyDocument, updateCompanyDocumentLink, uploadCompanyDocument, validateCompanyDocument } from '../modules/companyDocuments';
-import { changePseudoFileCategory, listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
+import { addPseudoSampleFiles, changePseudoFileCategory, listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
 import { DragItem, DropZone, Grip } from './dnd';
 import { isAdmin } from '../modules/workflow';
 import { formatDateTime } from '../modules/format';
@@ -139,7 +139,8 @@ export default function CompanyDocuments({ company, session, profile }) {
   return <section className="surface company-documents" aria-busy={loading || busy} aria-labelledby="company-documents-title">
     <div className="section-head"><div><span className="eyebrow">COMPANY FILES</span><h2 id="company-documents-title">경영체 자료</h2><p>IR·사업계획서·회차별 보고서를 종류별로 보관하고 내려받습니다. {pseudo ? '파일은 이 브라우저에 저장됩니다.' : '파일은 비공개 저장소에 저장됩니다.'}</p></div><span className="pill status">{documents.length}개</span></div>
     {reviewCount > 0 && <div className="alert document-review-note">분류를 확인해야 할 링크 자료가 {reviewCount}개 있습니다. 내용을 보고 자료 구분을 고르거나 ‘분류 맞음’을 눌러 주세요.</div>}
-    {pseudo && <div className="alert pseudo-file-note">예전 Pseudo 자료에 파일명만 저장되어 있었다면 분석할 파일을 다시 올려 주세요.</div>}
+    {pseudo && <div className="alert pseudo-file-note pseudo-sample-row"><span>가상 화면은 시험용이라 <b>예시 자료</b>를 쓸 수 있어요. IR 자료·사업계획서·기업진단보고서·컨설팅 보고서를 2개씩 넣어 드려요(사수래 AI가 이 글로 실제 분석해요). <abbr title="가상 화면 전용. 이 경영체 이름과 사업 내용으로 만든 연습용 글(.md)이며 실제 자료가 아니에요. 이 브라우저에만 저장돼요.">?</abbr></span>
+      <button type="button" className="ghost-button small" disabled={loading} onClick={async () => { try { const added = await addPseudoSampleFiles(session, company); await refresh(); setMessage(added ? `예시 자료 ${added}개를 넣었어요.` : '예시 자료가 이미 다 있어요.'); } catch (error) { setMessage(error.message); } }}>예시 자료 넣기</button></div>}
     <div className="company-documents-tools">
       <label>자료 구분<select value={filter} onChange={event => setFilter(event.target.value)}><option value="all">전체 구분 ({documents.length})</option>{COMPANY_DOCUMENT_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label} ({categoryCounts[item.id]})</option>)}</select></label>
       <label>업로드 위치<select value={category} onChange={event => setCategory(event.target.value)}>{COMPANY_DOCUMENT_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>

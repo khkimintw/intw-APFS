@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { listPseudoFiles, readPseudoFile, PSEUDO_ANALYSIS_MAX_BYTES } from '../modules/pseudoCompanyFiles';
+import { addPseudoSampleFiles, listPseudoFiles, readPseudoFile, PSEUDO_ANALYSIS_MAX_BYTES } from '../modules/pseudoCompanyFiles';
 import { downloadWordReport, downloadPdfReport, reportMarkdown, publicReport, reportSections } from '../modules/aiReportExport';
 import { apiRequest, requestPseudoAnalysis, readAnalysisStatus } from '../modules/api';
 import { COMPANY_DOCUMENT_CATEGORIES, listCompanyDocumentLinks, listCompanyDocuments } from '../modules/companyDocuments';
@@ -138,7 +138,7 @@ export default function CompanyAIAnalysis({ company, session, profile, onOpenDoc
     </div>
     {run&&isActiveRun(run)&&<AIRunProgress run={run} estimate={estimate}/>}
     {pseudo&&permitted&&company.status!=='포기'&&<div className="ai-demo-row"><span>AI를 실제로 호출하지 않고 진행 표시와 예시 보고서를 15초 만에 체험할 수 있어요.</span><button type="button" className="ghost-button" disabled={running} onClick={simulate}>예시 분석 체험 (15초)</button></div>}
-    {!loading&&!readyFiles.length&&permitted&&<div className="report-upload-prompt"><span>사업계획서나 IR 자료를 먼저 올려주세요.</span>{onOpenDocuments&&<button className="text-button" type="button" onClick={onOpenDocuments}>받은 자료 열기 ›</button>}</div>}
+    {!loading&&!readyFiles.length&&permitted&&<div className="report-upload-prompt"><span>사업계획서나 IR 자료를 먼저 올려주세요.</span>{pseudo&&<button type="button" className="ghost-button small" title="가상 화면 전용: 이 경영체 이름·사업 내용으로 만든 연습용 예시 자료(IR 자료·사업계획서·진단·컨설팅 보고서 각 2개)를 넣어요." onClick={async()=>{try{await addPseudoSampleFiles(session,company);const files=await listPseudoFiles(session,company.id);setDocuments(files);setMessage('예시 자료를 넣었어요. [사수래 AI로 분석하기]를 눌러 보세요.');}catch(error){setMessage(error.message||'예시 자료를 넣지 못했어요.');}}}>예시 자료 넣기 (가상)</button>}{onOpenDocuments&&<button className="text-button" type="button" onClick={onOpenDocuments}>받은 자료 열기 ›</button>}</div>}
     {!permitted&&<p className="fine-print">관리자 또는 배정된 컨설턴트가 분석할 수 있습니다.</p>}
     {historyError&&<p role="alert" className="review-status failed">{historyError}</p>}
     <div className="table-wrap"><table className="report-history-table"><thead><tr><th scope="col">이름</th><th scope="col">요청일 (한국 시간)</th><th scope="col">상태</th><th scope="col"><span className="sr-only">작업</span></th></tr></thead>

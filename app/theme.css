@@ -475,3 +475,27 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .phone-save-bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 12px;margin:8px -12px 0;background:rgba(255,255,255,.96);border-top:1px solid var(--line,#d9dfdb)}
 .phone-save-bar .save-state{margin-right:auto;font-size:13px;color:var(--muted)}
 .phone-save-bar.dirty{background:#fff8e6;border-top-color:#e8b84a}.phone-save-bar.dirty .save-state{color:#8a5a00;font-weight:600}
+/* 업로드 미리보기 표: 칸에서 바로 고치기 */
+.import-cell-input{width:100%;min-width:90px;height:32px;padding:4px 8px;border:1px solid transparent;border-radius:6px;background:transparent;font:inherit;color:inherit}
+.import-cell-input:hover{border-color:var(--line,#d9dfdb);background:#fff}
+.import-cell-input:focus{border-color:var(--brand,#2f5d46);background:#fff;outline:2px solid rgba(47,93,70,.18)}
+.import-cell-input.strong{font-weight:700}
+.import-cell-input.small{height:28px;font-size:12px;color:var(--muted)}
+.import-cell-input.wide{min-width:200px}
+.import-cell-input.empty{border:1px dashed #c9cfcb;background:#fafbfa}
+.import-cell-input.bad{border:1.5px solid #d64545;background:#fff4f4}
+.import-cell-input.dirty{border-color:#e8b84a;background:#fff8e6}
+.import-cell-person{display:grid;gap:2px;min-width:140px}
+.import-cell-select{height:32px;border-radius:6px;padding:2px 6px}
+.import-cell-select.bad{border:1.5px solid #d64545;background:#fff4f4}
+.pseudo-sample-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pseudo-sample-row abbr{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:4px;border-radius:50%;background:#e7ece9;font-size:12px;text-decoration:none;cursor:help}
+.import-review-table td{vertical-align:middle}
+.import-review-table td:nth-child(2){min-width:120px;font-size:12px;line-height:1.35}
+.import-review-table td:nth-child(3) .import-cell-input{min-width:190px}
+.import-review-table td:nth-child(4) .import-cell-input{min-width:140px}
+.import-review-table td:nth-child(5){min-width:110px}
+.import-review-table .import-cell-input.wide{min-width:240px}
+.import-review-table .import-cell-input.bad,.import-review-table .import-cell-select.bad{border:2px solid #d64545!important;background:#fff4f4!important}
+.import-review-table .import-cell-input.dirty{border-color:#e8b84a!important;background:#fff8e6!important}
+.import-review-table .import-cell-input.empty{border-style:dashed!important}
+.import-review-table{min-width:1180px}
