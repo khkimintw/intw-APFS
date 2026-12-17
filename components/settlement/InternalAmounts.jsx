@@ -1,54 +1,33 @@
 'use client';
-// 보고·정산의 내부용(컨설턴트 지급) 금액: 기본 단가, 회차별 금액 고치기, 컨설턴트별 추가 항목(추가·수정·삭제). 관리자만.
+// 보고·정산의 내부용(인트윈 내부) 금액: 회차별 금액 고치기, 컨설턴트별 추가 항목(추가·수정·삭제). 단가 표는 관리자 페이지(/admin/rates). 관리자만.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PersonName } from '../people/PersonName';
-import { loadInternal, saveInternalRates, addInternalItem, updateInternalItem, removeInternalItem } from '../../modules/settlementApi';
-import { INTERNAL_KINDS, rateMap } from '../../modules/settlementInternal';
+import { loadInternal, loadRates, addInternalItem, updateInternalItem, removeInternalItem } from '../../modules/settlementApi';
+import { rateTable } from '../../modules/settlementRates';
 import './internal.css';
 
 const won = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('ko-KR') + '원';
 const digits = value => String(value ?? '').replace(/[^\d-]/g, '');
 const pretty = value => { const raw = digits(value); if (!raw || raw === '-') return raw; return (raw.startsWith('-') ? '-' : '') + Number(raw.replace('-', '')).toLocaleString('ko-KR'); };
 
-export function useInternal(session, quarter) {
-  const [state, setState] = useState({ loading: true, ready: false, rates: {}, rateRows: [], items: [], error: '' });
+/** 단가 표 + 이 분기 내부용 항목(회차 고침·추가 항목) */
+export function useSettlementMoney(session, quarter) {
+  const [state, setState] = useState({ loading: true, ready: false, table: rateTable([]), rateRows: [], items: [], error: '' });
   const reload = useCallback(async () => {
     if (!session) return;
-    try { const data = await loadInternal(session, quarter); setState({ loading: false, error: '', ready: data.ready !== false, rates: rateMap(data.rates), rateRows: data.rates || [], items: data.items || [] }); }
-    catch (problem) { setState(current => ({ ...current, loading: false, error: problem.message || '내부용 금액을 불러오지 못했습니다.' })); }
+    try {
+      const [rates, internal] = await Promise.all([loadRates(session), loadInternal(session, quarter)]);
+      setState({ loading: false, error: '', ready: rates.ready !== false && internal.ready !== false, table: rateTable(rates.rows || []), rateRows: rates.rows || [], items: internal.items || [] });
+    } catch (problem) { setState(current => ({ ...current, loading: false, error: problem.message || '금액 정보를 불러오지 못했습니다.' })); }
   }, [session, quarter]);
   useEffect(() => { reload(); }, [reload]);
   return { ...state, reload };
 }
 
-/** 기본 단가 3개. 비워 두고 저장하면 그 단가를 지운다. */
-export function InternalRates({ session, internal, onMessage }) {
-  const [editing, setEditing] = useState(false), [values, setValues] = useState({}), [busy, setBusy] = useState(false);
-  const start = () => { setValues(Object.fromEntries(INTERNAL_KINDS.map(kind => [kind.id, internal.rates[kind.id] === undefined ? '' : pretty(internal.rates[kind.id])]))); setEditing(true); };
-  async function save() {
-    if (busy) return; setBusy(true);
-    try { await saveInternalRates(session, Object.fromEntries(Object.entries(values).map(([kind, value]) => [kind, digits(value) || null]))); await internal.reload(); setEditing(false); onMessage?.('내부용 기본 단가를 저장했어요. 고친 회차 금액은 그대로 둡니다.'); }
-    catch (problem) { onMessage?.(problem.message || '단가를 저장하지 못했습니다.'); }
-    finally { setBusy(false); }
-  }
-  const unset = INTERNAL_KINDS.filter(kind => internal.rates[kind.id] === undefined);
-  return <div className="internal-rates">
-    <b>내부용 기본 단가</b>
-    {editing ? <>
-      {INTERNAL_KINDS.map(kind => <label key={kind.id}>{kind.label}<input inputMode="numeric" value={values[kind.id] ?? ''} placeholder="예: 300,000" onChange={event => setValues(current => ({ ...current, [kind.id]: pretty(event.target.value) }))} />원</label>)}
-      <button type="button" className="primary-button" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
-      <button type="button" className="text-button" disabled={busy} onClick={() => setEditing(false)}>취소</button>
-    </> : <>
-      {INTERNAL_KINDS.map(kind => <span key={kind.id}>{kind.label} <strong>{internal.rates[kind.id] === undefined ? '미설정' : won(internal.rates[kind.id])}</strong></span>)}
-      <button type="button" className="ghost-button" disabled={!internal.ready} onClick={start}>{unset.length === INTERNAL_KINDS.length ? '단가 정하기' : '단가 고치기'}</button>
-    </>}
-  </div>;
-}
-
 /** 회차 한 줄의 내부용 칸: 금액 + 고치기 / 기본 단가로 */
 export function InternalCell({ session, internal, quarter, item, value, onMessage }) {
   const [editing, setEditing] = useState(false), [amount, setAmount] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false);
-  const start = () => { setAmount(pretty(value.amount ?? '')); setNote(value.item?.note || ''); setEditing(true); };
+  const start = () => { setAmount(pretty(value.internal ?? '')); setNote(value.item?.note || ''); setEditing(true); };
   async function save() {
     if (busy) return; setBusy(true);
     try { await addInternalItem(session, { quarter, session_id: item.id, amount: digits(amount), note }); await internal.reload(); setEditing(false); }
@@ -68,9 +47,9 @@ export function InternalCell({ session, internal, quarter, item, value, onMessag
     <button type="button" className="text-button" disabled={busy} onClick={() => setEditing(false)}>취소</button>
   </span>;
   return <span className="internal-cell">
-    <span title={value.item?.note || ''}>{won(value.amount)}{value.source === 'override' && <em className="internal-tag">고침</em>}</span>
-    {internal.ready && <button type="button" className="text-button" onClick={start}>{value.amount === null ? '금액 넣기' : '수정'}</button>}
-    {value.source === 'override' && <button type="button" className="text-button" disabled={busy} onClick={reset} title="이 회차를 기본 단가로 되돌려요">기본 단가로</button>}
+    <span title={value.item?.note || ''}>{won(value.internal)}{value.internalSource === 'override' && <em className="internal-tag">고침</em>}</span>
+    {internal.ready && <button type="button" className="text-button" onClick={start}>{value.internal === null ? '금액 넣기' : '수정'}</button>}
+    {value.internalSource === 'override' && <button type="button" className="text-button" disabled={busy} onClick={reset} title="이 회차를 기본 단가로 되돌려요">기본 단가로</button>}
   </span>;
 }
 

@@ -68,3 +68,18 @@ export function handlePseudoAvailability(d, viewer, admin, method, query, body) 
   }
   return { out: { consultant_id: con.id, month: input.month, days: input.days, updated_at: now }, changed: true };
 }
+
+// 실제 DB 트리거(20261217380000)와 같게: 회차 날짜를 옮기면 그 회차 경영체(빈 날짜·예전 회차 날과 같은 날)의 IR 날짜를 같이 옮기고 담당·팀장에게 알림
+export function pseudoIrMoved(d,e,before){
+ if(e.kind!=='presentation'||!e.round_number||!e.starts_at||e.starts_at===before)return;
+ const day=v=>v?new Date(new Date(v).getTime()+9*3600e3).toISOString().slice(0,10):'';
+ const delta=before?Date.parse(e.starts_at)-Date.parse(before):0;
+ for(const c of d.companies||[]){
+  if(c.ir_round!==e.round_number||c.status==='포기')continue;
+  if(c.ir_scheduled_at&&before&&day(c.ir_scheduled_at)!==day(before))continue;
+  c.ir_scheduled_at=!c.ir_scheduled_at||!before?e.starts_at:new Date(Date.parse(c.ir_scheduled_at)+delta).toISOString();
+  if(before)for(const k of ['ir_material_due_at','ir_rehearsal_at'])if(c[k])c[k]=new Date(Date.parse(c[k])+delta).toISOString();
+  const con=(d.consultants||[]).find(x=>x.id===c.consultant_id),head=con?.head_id&&(d.consultants||[]).find(x=>x.id===con.head_id);
+  for(const who of [con,head])if(who?.profile_id)pseudoNotify(d,who.profile_id,{kind:'ir_changed',title:`${e.round_number}회차 IR 일정이 바뀌었어요`,body:`${c.business_name||'경영체'} · 새 일정 ${day(e.starts_at).slice(5).replace('-','/')} (IR 캘린더에서 옮김)`,key:`ir:${c.id}:${e.starts_at}`,companyId:c.id});
+ }
+}

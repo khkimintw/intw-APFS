@@ -1,5 +1,6 @@
 // 가상 화면(Pseudo)의 사람 상세 사이드바·IR 회차 고치기·미배정에서 빼기. 서버(lib/server/personPanel.js)와 같은 규칙·같은 응답 모양.
 import { attendeeOf, reportedOf } from './outreachResponse.js';
+import { pseudoIrMoved } from './pseudoAvailability.js';
 import { panelPermissions, panelPatchPayload, lastEditOf } from './personPanel.js';
 import { irRoundUsage, planIrRoundUpdate, planIrRoundDelete, duplicateOf, duplicateMessage } from './irRounds.js';
 import { exclusionInput } from './assignExclusion.js';
@@ -145,6 +146,7 @@ function pseudoIr(d, session, path, method, body) {
     }
     for (const rid of plan.relatedIds) { const item = events.find(x => x.id === rid); item.round_number = plan.patch.round_number; item.updated_at = now(); }
     const before = { ...event }; Object.assign(event, plan.patch, { updated_at: now() });
+    pseudoIrMoved(d, event, before.starts_at); // 회차 날짜를 옮기면 그 회차 경영체 IR 날짜도 같이(실제 DB 트리거와 같게)
     logActivity(d, session, { table_name: 'ir_events', row_id: event.id, action: 'UPDATE', old_row: before, new_row: { ...event }, changed_keys: diffKeys(before, event).filter(key => key !== 'updated_at') });
     return { out: { ...event, moved_companies: moved, moved_events: plan.relatedIds.length }, changed: true };
   }

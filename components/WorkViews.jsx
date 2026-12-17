@@ -9,11 +9,12 @@ import { downloadBlob } from '../modules/exportXlsx';
 import { sessionLabel } from '../modules/workflow';
 import { buildReportRows, roundLabel, statusText } from '../modules/reportVersions';
 import ReportUploadPanel from './consultant/ReportUploadPanel';
-import { claimPrice, CLAIM_PRICES } from '../modules/settlementClaim';
+import { sessionKind } from '../modules/settlementRates';
 import { downloadManagementLog, downloadSettlementClaim } from '../modules/reportDownloads';
 import { SettlementPeriodList, SettlementTargets, useSettlement } from './settlement/SettlementSchedule';
-import { InternalCell, InternalExtras, InternalRates, useInternal } from './settlement/InternalAmounts';
-import { internalOf, internalTotals } from '../modules/settlementInternal';
+import { InternalCell, InternalExtras, useSettlementMoney } from './settlement/InternalAmounts';
+import SettlementMoney from './settlement/SettlementMoney';
+import { internalReady, quarterSummary, regionOf, sessionAmounts } from '../modules/settlementRates';
 import { findPeriod, settlementTargets, withDefaultPeriods } from '../modules/settlementPeriods';
 import { ConsultantNames } from './people/PersonName';
 import { awaitingConsultant, isSelfConsultant } from '../modules/phoneConsult';
@@ -302,37 +303,33 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
   }
   const rows=[...groups].sort(([a],[b])=>byId[a].business_name.localeCompare(byId[b].business_name,'ko'));
   const count=rows.reduce((sum,[,items])=>sum+items.length,0);
-  const visits=rows.reduce((sum,[,items])=>sum+items.reduce((s,item)=>s+claimPrice(item),0),0);
-  const presentations=rounds.filter(event=>event.kind==='presentation'&&event.starts_at&&reportQuarter(koreaDate(new Date(event.starts_at)))===quarter).length;
-  const total=visits+presentations*CLAIM_PRICES.presentation;
-  const internal=useInternal(session,quarter);
+  const presentationDays=rounds.filter(event=>event.kind==='presentation'&&event.starts_at&&reportQuarter(koreaDate(new Date(event.starts_at)))===quarter).map(event=>koreaDate(new Date(event.starts_at)));
+  const presentations=presentationDays.length;
+  const money=useSettlementMoney(session,quarter);
   const [internalMessage,setInternalMessage]=useState('');
   const quarterSessions=rows.flatMap(([,items])=>items);
-  const inside=internalTotals({sessions:quarterSessions,rates:internal.rates,items:internal.items,consultantOf:item=>byId[item.company_id]?.consultant_id});
+  const summary=quarterSummary({sessions:quarterSessions,companyOf:item=>byId[item.company_id],table:money.table,items:money.items,presentations:presentationDays});
+  const internalOn=money.ready&&(internalReady(money.table)||money.items.length>0);
   const period=findPeriod(withDefaultPeriods(settlement.periods,[Number(quarter.slice(0,4))]),quarter);
   const targets=settlementTargets({companies:settleCompanies,sessions,peopleById,submissions:settlement.submissions,period});
   const statusOf=id=>targets.find(row=>row.consultantId===id)?.status||'';
-  const confirmed=targets.filter(row=>row.status==='확인').length;
   const consultantChoices=Object.entries(peopleById).filter(([,person])=>person?.display_name).map(([id,person])=>({id,name:person.display_name})).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
-  const internalCell=item=>internal.ready?<InternalCell session={session} internal={internal} quarter={quarter} item={item} value={internalOf(item,internal.rates,inside.overrides)} onMessage={setInternalMessage}/>:'—';
-  const companyInternal=items=>{const values=items.map(item=>internalOf(item,internal.rates,inside.overrides).amount);return values.some(value=>value!==null)?won(values.reduce((sum,value)=>sum+(value||0),0)):'—';};
+  const amountsOf=item=>sessionAmounts(item,byId[item.company_id],money.table,summary.overrides);
+  const sumOf=(items,key)=>items.reduce((sum,item)=>sum+(amountsOf(item)[key]||0),0);
+  const internalCell=item=>money.ready?<InternalCell session={session} internal={money} quarter={quarter} item={item} value={amountsOf(item)} onMessage={setInternalMessage}/>:'—';
+  const regionChip=company=>{const region=regionOf(company);return region?<span className={`region-chip ${region}`}>{region==='capital'?'수도권':'지방'}</span>:<small>미확인</small>;};
   const STATUS_TONE={미제출:'amber',제출:'blue',확인:'green'};
   return <Frame title="보고·정산" desc="분기를 선택해 경영체별 방문 회차와 청구 금액을 확인하고, 농금원 보고 파일을 내려받으세요." loading={loading} error={error}>
     <div className="settlement-toolbar"><Badge tone="amber">관리자 전용</Badge><label>조회 분기<select value={quarter} onChange={e=>{setQuarter(e.target.value);setExpanded(null);}}>
       {quarters.map(value=><option key={value} value={value}>{value.slice(0,4)}년 {value.slice(-1)}분기</option>)}
     </select></label></div>
-    <div className="stat-grid view-stats settlement-totals">
-      <div className="stat-card"><span>외부용 (농금원 청구) 합계</span><strong>{won(total)}</strong><small>진단·컨설팅 {count}건 {won(visits)} · 사업설명회 {presentations}회</small></div>
-      <div className="stat-card"><span>내부용 (컨설턴트 지급) 합계</span><strong>{internal.ready&&(Object.keys(internal.rates).length||internal.items.length)?won(inside.total):'—'}</strong><small>{!internal.ready?'DB 준비 후':inside.missing?`단가 미설정 ${inside.missing}회 · `:''}{internal.ready&&`추가 항목 ${inside.extras.length}건`}{internal.ready&&(Object.keys(internal.rates).length>0)&&` · 차액 ${won(total-inside.total)}`}</small></div>
-      <div className="stat-card"><span>정산 확인</span><strong>{confirmed}<small> / {targets.length}명</small></strong><small>제출 {targets.filter(row=>row.status==='제출').length} · 미제출 {targets.filter(row=>row.status==='미제출').length}</small></div>
-    </div>
-    <p className="settlement-note">외부용 금액은 청구내역 단가 기준입니다: 기업진단·대면 컨설팅 {won(CLAIM_PRICES.diagnosis)}, 비대면 컨설팅 {won(CLAIM_PRICES.consultingRemote)}, 사업설명회 1회 {won(CLAIM_PRICES.presentation)}. 내부용은 아래 기본 단가로 계산하고, 회차마다 '수정'으로 금액을 고칠 수 있어요.</p>
-    <section className="surface internal-box" aria-label="내부용 금액">
-      <InternalRates session={session} internal={internal} onMessage={setInternalMessage}/>
-      <InternalExtras session={session} internal={internal} quarter={quarter} consultants={consultantChoices} onMessage={setInternalMessage}/>
-      {(internalMessage||internal.error)&&<p className="fine-print" role="status">{internalMessage||internal.error}</p>}
-    </section>
-    <SettlementTargets session={session} settlement={settlement} quarter={quarter} companies={settleCompanies} sessions={sessions} peopleById={peopleById} internalByConsultant={internal.ready&&(Object.keys(internal.rates).length||internal.items.length)?inside.byConsultant:null}/>
+    <SettlementMoney summary={summary} quarter={quarter} ready={money.ready} internalOn={internalOn} count={quarterSessions.filter(sessionKind).length} presentations={presentations} targets={targets}/>
+    <details className="settle-schedule surface internal-box">
+      <summary>추가 지급·조정 항목 · {summary.extras.length}건 <small>(교통비·보완비·공제 등, 내부용에 더해져요)</small></summary>
+      <InternalExtras session={session} internal={money} quarter={quarter} consultants={consultantChoices} onMessage={setInternalMessage}/>
+    </details>
+    {(internalMessage||money.error)&&<p className="fine-print" role="status">{internalMessage||money.error}</p>}
+    <SettlementTargets session={session} settlement={settlement} quarter={quarter} companies={settleCompanies} sessions={sessions} peopleById={peopleById} moneyByConsultant={summary.byConsultant} internalOn={internalOn}/>
     <details className="settle-schedule surface"><summary>분기별 정산 마감일 (2027년 1분기, 2분기 …)</summary>
       <SettlementPeriodList session={session} settlement={settlement} years={[Number(quarter.slice(0,4)),Number(quarter.slice(0,4))+1]} highlight={quarter}/>
     </details>
@@ -344,9 +341,9 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
         const open=expanded===id;
         return <Fragment key={id}>
           <tr><td><button type="button" className="text-button" aria-expanded={open} onClick={()=>setExpanded(open?null:id)}>{open?'⌄':'›'} <b>{company.business_name}</b> <small>{items.length}건</small></button></td>
-          <td>—</td><td>—</td><td>{consultant(company)}</td><td>{won(items.reduce((s,item)=>s+claimPrice(item),0))}</td><td>{companyInternal(items)}</td><td>{statusOf(company.consultant_id)?<span className={`pill ${STATUS_TONE[statusOf(company.consultant_id)]}`}>{statusOf(company.consultant_id)}</span>:'—'}</td></tr>
+          <td>{company.address?<small>{company.address}</small>:'—'}</td><td>{regionChip(company)}</td><td>{consultant(company)}</td><td>{won(sumOf(items,'external'))}</td><td>{internalOn?won(sumOf(items,'internal')):'—'}</td><td>{statusOf(company.consultant_id)?<span className={`pill ${STATUS_TONE[statusOf(company.consultant_id)]}`}>{statusOf(company.consultant_id)}</span>:'—'}</td></tr>
           {open&&[...items].sort((a,b)=>a.scheduled_on.localeCompare(b.scheduled_on)).map(item=><tr className="settlement-round" key={item.id}>
-            <td>{sessionLabel(item)} <small>{item.scheduled_on}</small></td><td>{item.remote?'비대면':company.address||'—'}</td><td>{item.remote?'—':companyRegion(company)}</td><td>{consultant(company)}</td><td>{won(claimPrice(item))}</td><td>{internalCell(item)}</td><td>{item.report_status==='제출 완료'?<small>보고 제출</small>:<small>—</small>}</td>
+            <td>{sessionLabel(item)} <small>{item.scheduled_on}</small></td><td>{item.remote?'비대면':company.address||'—'}</td><td>{regionChip(company)} {!item.remote&&<small>{companyRegion(company)}</small>}</td><td>{consultant(company)}</td><td>{won(amountsOf(item).external)}</td><td>{internalCell(item)}</td><td>{item.report_status==='제출 완료'?<small>보고 제출</small>:<small>—</small>}</td>
           </tr>)}
         </Fragment>;
       })}

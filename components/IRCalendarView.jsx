@@ -56,7 +56,7 @@ const PICK_SORTS={
   name:(a,b)=>a.company.business_name.localeCompare(b.company.business_name,'ko'),
 };
 // IR 선발 기업이 많아도(100곳 이상) 한눈에 보도록 달력 아래 표로 보여준다. 검색·회차·제출 상태로 거르고 30곳씩 넘긴다.
-function PicksTable({picks,received,rounds,today,ready,onPick,onMail,onEditCompany}){
+function PicksTable({picks,received,rounds,today,ready,onPick,onMail,onEditCompany,onAlign,busy}){
   const [query,setQuery]=useState('');
   const [status,setStatus]=useState('all');
   const [roundFilter,setRoundFilter]=useState('');
@@ -66,7 +66,11 @@ function PicksTable({picks,received,rounds,today,ready,onPick,onMail,onEditCompa
   const rows=useMemo(()=>picks.map(company=>{
     const state=irMaterialState(received[company.id],company,today);
     const date=(company.ir_round&&roundDate.get(company.ir_round))||companyIRDate(company,today)||'';
-    return {company,state,date,due:company.ir_material_due_at?koreaDate(new Date(company.ir_material_due_at)):'',rank:{late:0,missing:1,unknown:2,ready:3}[state.tone]??2};
+    // 경영체에 저장된 IR 날짜가 회차 일정과 다르면 빨간 표시(회차를 옮길 때는 자동으로 같이 옮겨지고, 따로 다른 날로 정해 둔 곳만 남는다)
+    const roundDay=company.ir_round&&roundDate.get(company.ir_round);
+    const own=company.ir_scheduled_at?koreaDate(new Date(company.ir_scheduled_at)):'';
+    const mismatch=Boolean(roundDay&&own!==roundDay&&company.status!=='포기');
+    return {company,state,date,own,mismatch,due:company.ir_material_due_at?koreaDate(new Date(company.ir_material_due_at)):'',rank:{late:0,missing:1,unknown:2,ready:3}[state.tone]??2};
   }),[picks,received,today,roundDate]);
   const roundOptions=[...new Set(picks.map(company=>company.ir_round).filter(Boolean))].sort((a,b)=>a-b);
   const term=query.trim().toLowerCase();
@@ -83,6 +87,9 @@ function PicksTable({picks,received,rounds,today,ready,onPick,onMail,onEditCompa
   return <section className="irc-card irc-picks-table" id="irc-picks-table" aria-labelledby="irc-picks-title">
     <div className="irc-picks-head"><h3 id="irc-picks-title">IR 선발 기업 <span className="irc-count">{picks.length}곳</span></h3>
       {missing.length>0&&<button type="button" className="primary" onClick={()=>onMail(missing)}>미제출 {missing.length}곳 발표자료 안내 메일</button>}</div>
+    {rows.some(row=>row.mismatch)&&<div className="irc-mismatch-alert" role="alert"><b>회차 일정과 다른 기업 {rows.filter(row=>row.mismatch).length}곳</b>
+      <span>경영체에 저장된 IR 날짜가 IR 캘린더 회차 날짜와 달라요. 검토 의견서·일정·관리일지는 회차 날짜를 따르지만, 맞춰 두면 헷갈리지 않아요.</span>
+      {onAlign&&<button type="button" className="ghost-button" disabled={busy} onClick={()=>onAlign(rows.filter(row=>row.mismatch).map(row=>row.company))}>모두 회차 날짜로 맞추기</button>}</div>}
     <div className="irc-picks-tools">
       <div className="batch-segment" role="group" aria-label="발표자료 상태">{[['all','전체',rows.length],['missing','미제출',ready?count('missing'):'…'],['ready','제출',count('ready')],['direct','IR 직행',count('direct')]].map(([id,label,n])=>
         <button type="button" key={id} aria-pressed={status===id} onClick={()=>reset(setStatus)(id)}>{label} {n}</button>)}</div>
@@ -92,11 +99,11 @@ function PicksTable({picks,received,rounds,today,ready,onPick,onMail,onEditCompa
     </div>
     <div className="table-wrap"><table className="view-table irc-table">
       <thead><tr>{['기업명','구분','회차','IR 발표','자료 마감','테마','발표자료',''].map((label,index)=><th scope="col" key={index}>{label||<span className="sr-only">관리</span>}</th>)}</tr></thead>
-      <tbody>{visible.map(({company,state,date,due})=><tr key={company.id}>
+      <tbody>{visible.map(({company,state,date,due,own,mismatch})=><tr key={company.id} className={mismatch?'irc-row-mismatch':''}>
         <td><button type="button" className="text-button irc-member-name" onClick={()=>onPick(company)}>{company.business_name}</button></td>
         <td>{company.ir_direct?<Badge tone="direct">IR 직행</Badge>:company.ir_confirmed?<Badge tone="confirmed">IR 확정</Badge>:<Badge tone="pending">선발</Badge>}</td>
         <td>{company.ir_round?`${company.ir_round}회차`:<span className="muted">미정</span>}</td>
-        <td>{date?shortDate(date):<span className="muted">—</span>}</td>
+        <td>{date?shortDate(date):<span className="muted">—</span>}{mismatch&&<span className="irc-mismatch" title={`경영체에 저장된 날짜 ${own||'없음'} · 회차 날짜 ${date}`}>회차 일정과 다름{own?` (기업 ${shortDate(own)})`:''}{onAlign&&<button type="button" className="text-button" disabled={busy} onClick={()=>onAlign([company])}>맞추기</button>}</span>}</td>
         <td className={state.tone==='late'?'irc-late-text':''}>{due?shortDate(due):<span className="muted">—</span>}</td>
         <td>{company.theme||<span className="muted">—</span>}</td>
         <td>{state.tone==='ready'?<button type="button" className="irc-status ready" onClick={()=>onPick(company,'company-documents-title')}>제출</button>
@@ -111,7 +118,7 @@ function PicksTable({picks,received,rounds,today,ready,onPick,onMail,onEditCompa
   </section>;
 }
 
-export default function IRCalendarView({companies,rounds,roundsError,month,onMonthChange,onPick,ops,onMail,onRefresh,onMoveEvent,onSaveRound,onDeleteRound,onSetCompanyRound,onEditCompany,busy}){
+export default function IRCalendarView({companies,rounds,roundsError,month,onMonthChange,onPick,ops,onMail,onRefresh,onMoveEvent,onSaveRound,onDeleteRound,onSetCompanyRound,onEditCompany,onAlignIr,busy}){
   const {serviceSession}=useApp(); // 회차 고치기 대화상자(IrRoundEditor)가 직접 저장한다. onSaveRound·onDeleteRound는 예전 호출부 호환용.
   const today=koreaDate();
   const [selectedId,setSelectedId]=useState(null);
@@ -199,7 +206,7 @@ export default function IRCalendarView({companies,rounds,roundsError,month,onMon
           <button type="button" onClick={()=>document.getElementById('irc-picks-table')?.scrollIntoView({behavior:'smooth',block:'start'})}>아래 표에서 보기 ↓</button></section>
       </aside>
     </div>
-    <PicksTable picks={picks} received={received} rounds={rounds} today={today} ready={!!ops.irReady} onPick={onPick} onMail={onMail} onEditCompany={onEditCompany}/>
+    <PicksTable picks={picks} received={received} rounds={rounds} today={today} ready={!!ops.irReady} onPick={onPick} onMail={onMail} onEditCompany={onEditCompany} onAlign={onAlignIr} busy={busy}/>
     {undo&&<div className="assign-followup" role="status"><span>✓ <b>{undo.event.label}</b> · {shortDate(undo.from)} → {shortDate(undo.to)}로 옮겼습니다.</span><div><button type="button" onClick={revert}>되돌리기</button></div></div>}
     {dialog&&<IrRoundEditor session={serviceSession} event={dialog.id?rounds.find(item=>item.id===dialog.id)||null:null} defaults={dialog.id?null:dialog} rounds={rounds||[]} startDeleting={!!dialog.deleting}
       onSaved={onRefresh} onDeleted={()=>{setSelectedId(null);onRefresh();}} onClose={()=>setDialog(null)}/>}

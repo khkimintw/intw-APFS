@@ -74,27 +74,30 @@ export async function requestReminders(session) {
 const pseudoUid = () => 'p-int-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const cleanMoney = (value, min = 0) => { const n = Math.round(Number(String(value ?? '').replace(/[^\d-]/g, ''))); if (String(value ?? '').trim() === '' || !Number.isFinite(n) || n < min || n > 100000000) throw new Error('금액을 숫자로 적어 주세요.'); return n; };
 
-/** { ready, rates: [{kind, amount}], items: [...] } */
-export async function loadInternal(session, quarter) {
-  if (session?.pseudoMode) {
-    const store = pseudoStore();
-    return { ready: true, rates: store.internalRates || [], items: (store.internalItems || []).filter(item => !quarter || item.quarter === quarter) };
-  }
-  return liveFetch(session, '/internal?quarter=' + encodeURIComponent(quarter || ''));
+/** 단가 표 { ready, rows: [{audience, kind, region, amount}] } */
+export async function loadRates(session) {
+  if (session?.pseudoMode) return { ready: true, rows: pseudoStore().rates || [] };
+  return liveFetch(session, '/rates');
 }
-
-/** values: { diagnosis, consulting, consultingRemote } (빈 값 = 단가 지우기) */
-export async function saveInternalRates(session, values) {
+/** rows: [{audience, kind, region, amount|null}] (null = 칸 비우기) */
+export async function saveRates(session, rows) {
   if (session?.pseudoMode) {
     const store = pseudoStore(), now = new Date().toISOString();
-    let rates = store.internalRates || [];
-    for (const [kind, value] of Object.entries(values)) {
-      rates = rates.filter(row => row.kind !== kind);
-      if (value !== null && value !== '') rates.push({ id: kind, kind, amount: cleanMoney(value), updated_at: now });
+    let list = store.rates || [];
+    for (const row of rows) {
+      const id = `${row.audience}:${row.kind}:${row.region}`;
+      list = list.filter(old => old.id !== id);
+      if (row.amount !== null && row.amount !== '') list.push({ id, audience: row.audience, kind: row.kind, region: row.region, amount: cleanMoney(row.amount), updated_at: now });
     }
-    store.internalRates = rates; savePseudo(store); return rates;
+    store.rates = list; savePseudo(store); return { ready: true, rows: list };
   }
-  return liveFetch(session, '/internal/rates', { method: 'PUT', body: values });
+  return liveFetch(session, '/rates', { method: 'PUT', body: { rows } });
+}
+
+/** 분기 내부용 항목 { ready, items } */
+export async function loadInternal(session, quarter) {
+  if (session?.pseudoMode) return { ready: true, items: (pseudoStore().internalItems || []).filter(item => !quarter || item.quarter === quarter) };
+  return liveFetch(session, '/internal?quarter=' + encodeURIComponent(quarter || ''));
 }
 
 /** 회차 금액 고치기(session_id) 또는 추가 항목(consultant_id+label). 회차는 한 줄만 남는다. */

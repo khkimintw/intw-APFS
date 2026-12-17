@@ -17,6 +17,7 @@ import { FEEDBACK_KINDS, KIND_LABEL, FEEDBACK_STATUS, claudeLabel, claudeTone, c
 import AccessMatrix from './AccessMatrix';
 import { PersonLink } from '../people/PersonPanel';
 import KpiSettingsCard from './KpiSettingsCard';
+import RateTable from '../settlement/RateTable';
 import { ClaudeReadinessNote } from './ApiKeysPage';
 import { accountState } from '../../modules/accountWithdraw';
 import { formatDate } from '../../modules/format';
@@ -40,7 +41,7 @@ export function AdminHome() {
   const links = [
     ['/admin/accounts', 'shield', '계정 및 권한', '승인·역할·구성원 관리 권한', admin], ['/admin/people', 'users', '사람 관리', '프로필 정보 고치기', true],
     ['/admin/privacy', 'lock', '개인정보 공개 범위', '연락처 등 누가 볼 수 있는지', admin], ['/admin/consultants', 'users', '컨설턴트 명단', '배정 대상 등록·계정 연결', admin], ['/admin/activity', 'history', '활동 기록', '변경 내역 보기·되돌리기', admin],
-    ['/admin/kpi', 'check', 'KPI 목표·보정', '대시보드 목표·수기 보정', admin], ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
+    ['/admin/kpi', 'check', 'KPI 목표·보정', '대시보드 목표·수기 보정', admin], ['/admin/rates', 'database', '단가 설정', '외부용·내부용 × 수도권·지방', admin], ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
     ['/admin/keys', 'lock', '연동 키 (API Key)', 'Claude·GitHub·OpenAI 키 넣기', admin],
   ].filter(item => item[4]);
   return <AdminShell title="관리 홈" subtitle="계정, 구성원 정보, 기록을 한곳에서 관리해요." need="people">
@@ -252,6 +253,15 @@ export function KpiPage() {
   return <AdminShell title="KPI 목표·보정" subtitle="대시보드 맨 위 카드(기업진단·맞춤형 컨설팅·사업설명회)의 목표와 수기 보정을 정해요. 자동 집계는 그대로 두고 그 위에 더하거나 바꿔요."
     actions={<Link className="ghost-button" href="/">대시보드 보기</Link>}>
     <KpiSettingsCard session={serviceSession} />
+  </AdminShell>;
+}
+
+/* ───────── 단가 설정 ───────── */
+export function RatesPage() {
+  const { serviceSession } = useApp();
+  return <AdminShell title="단가 설정" subtitle="회차 종류별 외부용(농금원 청구)·내부용(인트윈 내부) 단가를 수도권·지방으로 나눠 정해요. 보고·정산 화면이 이 표로 금액을 계산해요."
+    actions={<Link className="ghost-button" href="/?s=settlement">보고·정산 보기</Link>}>
+    <RateTable session={serviceSession} />
   </AdminShell>;
 }
 

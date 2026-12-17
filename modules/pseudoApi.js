@@ -1,7 +1,7 @@
 const KEY='apfs-pseudo-v1';
 import { validateVersionInput } from './reportVersions.js';
 import { stageAfterAssign, stageFromReports } from './stageFlow.js';
-import { handlePseudoAvailability, pseudoNotificationsFor, pseudoWeeklyRequest } from './pseudoAvailability.js';
+import { handlePseudoAvailability, pseudoNotificationsFor, pseudoWeeklyRequest, pseudoIrMoved } from './pseudoAvailability.js';
 import { normalizeIntakeDate } from './intakeDate.js';
 import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed.js';
 import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople.js';
@@ -173,7 +173,7 @@ export function pseudoRequest(session,path,options={}){
  else if(cp&&cp[2]==='sessions'&&method==='GET'){if(!admin&&!own(d.companies.find(c=>c.id===cp[1])))throw Error('가상 계정에 배정되지 않은 경영체입니다.');out=d.sessions.filter(s=>s.company_id===cp[1])}
  else if(cp&&cp[2]&&method==='POST'){const company=d.companies.find(c=>c.id===cp[1]);if(!company||!(admin||own(company)))throw Error('경영체를 찾을 수 없거나 회차를 등록할 권한이 없습니다.');if(company.status==='포기')throw Error('포기 처리된 기업에는 새 회차를 등록할 수 없습니다.');const input=pseudoSessionInput(body,{siblings:d.sessions.filter(s=>s.company_id===cp[1])});out={...input,id:uid('session'),company_id:cp[1],created_at:new Date().toISOString()};d.sessions.push(out);save(d)}
  else if(cp&&!cp[2]&&method==='GET'){out=d.companies.find(c=>c.id===cp[1]);if(!out||(!admin&&!own(out)))throw Error('경영체를 찾을 수 없습니다.');out=scrubCompanyAssignments(out,scope,viewer?.id)}
- else if(cp&&!cp[2]&&method==='PATCH'){if(!admin)throw Error('Pseudo User는 관리자 정보 수정 권한이 없습니다.');const current=d.companies.find(c=>c.id===cp[1]);if(current?.status==='포기'&&body.status&&body.status!=='포기'&&body.status!=='배정 대기')throw Error('포기 기업은 포기 해제 후 배정 대기로만 복귀할 수 있습니다.');if(current?.status==='포기'&&(body.ir_confirmed===true||body.ir_scheduled_at))throw Error('포기 처리된 기업에는 IR 확정이나 일정을 등록할 수 없습니다.');if(body.status==='포기'){body.ir_confirmed=false;body.ir_confirmed_at=null;body.ir_scheduled_at=null;}const i=d.companies.findIndex(c=>c.id===cp[1]);if(i<0)throw Error('경영체를 찾을 수 없습니다.');{const before=d.companies[i];const merged={...before,...applyAssignment(d,pseudoCompanyPatch(body),before)};if(!('status' in body))merged.status=stageAfterAssign(before,merged);d.companies[i]=merged;}out=d.companies[i];save(d)}
+ else if(cp&&!cp[2]&&method==='PATCH'){if(!admin)throw Error('Pseudo User는 관리자 정보 수정 권한이 없습니다.');const current=d.companies.find(c=>c.id===cp[1]);if(current&&body&&body.ir_round&&body.ir_round!==current.ir_round&&body.ir_scheduled_at===undefined){const ev=(d.irEvents||[]).find(x=>x.kind==='presentation'&&Number(x.round_number)===Number(body.ir_round)&&x.starts_at);if(ev)body.ir_scheduled_at=ev.starts_at;}if(current?.status==='포기'&&body.status&&body.status!=='포기'&&body.status!=='배정 대기')throw Error('포기 기업은 포기 해제 후 배정 대기로만 복귀할 수 있습니다.');if(current?.status==='포기'&&(body.ir_confirmed===true||body.ir_scheduled_at))throw Error('포기 처리된 기업에는 IR 확정이나 일정을 등록할 수 없습니다.');if(body.status==='포기'){body.ir_confirmed=false;body.ir_confirmed_at=null;body.ir_scheduled_at=null;}const i=d.companies.findIndex(c=>c.id===cp[1]);if(i<0)throw Error('경영체를 찾을 수 없습니다.');{const before=d.companies[i];const merged={...before,...applyAssignment(d,pseudoCompanyPatch(body),before)};if(!('status' in body))merged.status=stageAfterAssign(before,merged);d.companies[i]=merged;}out=d.companies[i];save(d)}
  else if(cp&&!cp[2]&&method==='DELETE'){if(!admin)throw Error('Pseudo User는 삭제 권한이 없습니다.');if(d.sessions.some(s=>s.company_id===cp[1]))throw Error('연결된 상담 회차가 있어 경영체 삭제를 차단했습니다. 기존 기록을 먼저 검토하세요.');d.companies=d.companies.filter(c=>c.id!==cp[1]);save(d);out={id:cp[1],deleted:true}}
  else if(/^\/sessions\/[^/]+\/report$/.test(path)&&method==='GET'){const item=d.sessions.find(x=>x.id===path.split('/')[2]);out=item?.report_file_name?{name:item.report_file_name,size:item.report_file_size,uploaded_at:item.report_file_uploaded_at,url:'#pseudo-download'}:null}
  else if(/^\/sessions\/[^/]+\/report$/.test(path)&&method==='POST'){const item=d.sessions.find(x=>x.id===path.split('/')[2]);if(d.companies.find(c=>c.id===item?.company_id)?.status==='포기')throw Error('포기 처리된 기업에는 보고서를 추가할 수 없습니다.');if(!item||!body.name)throw Error('가상 보고서 파일을 찾을 수 없습니다.');item.report_file_name=body.name;item.report_file_size=body.file_size;item.report_file_uploaded_at=new Date().toISOString();save(d);out={name:item.report_file_name,size:item.report_file_size,uploaded_at:item.report_file_uploaded_at}}
@@ -188,7 +188,7 @@ export function pseudoRequest(session,path,options={}){
   if(!eid&&method==='GET')out=[...d.irEvents].sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
   else if(!eid&&method==='POST'){out={id:uid('ir'),round_number:null,title:null,note:null,...body,created_at:new Date().toISOString()};d.irEvents.push(out);}
   else{const e=d.irEvents.find(x=>x.id===eid);if(!e)throw Error('IR 일정을 찾을 수 없습니다.');
-   if(method==='DELETE'){d.irEvents=d.irEvents.filter(x=>x.id!==eid);out={id:eid};}else{Object.assign(e,body,{updated_at:new Date().toISOString()});out=e;}}
+   if(method==='DELETE'){d.irEvents=d.irEvents.filter(x=>x.id!==eid);out={id:eid};}else{const before=e.starts_at;Object.assign(e,body,{updated_at:new Date().toISOString()});out=e;pseudoIrMoved(d,e,before);}}
   if(method!=='GET')save(d);
  }
  else out=[];

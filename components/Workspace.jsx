@@ -637,7 +637,8 @@ export default function Workspace() {
     if(event.source==='round'){
       const id=event.record.id;
       setIrRounds(list=>list.map(item=>item.id===id?{...item,starts_at:at}:item));
-      const ok=await mutate(async()=>{await apiRequest(serviceSession,'/ir-events/'+id,{method:'PATCH',body:{starts_at:at}});},`${event.label} 일정을 옮겼습니다.`);
+      const linked=event.record.round_number?companies.filter(item=>item.ir_round===event.record.round_number&&item.status!=='포기').length:0;
+      const ok=await mutate(async()=>{await apiRequest(serviceSession,'/ir-events/'+id,{method:'PATCH',body:{starts_at:at}});await refresh();},`${event.label} 일정을 옮겼습니다.${linked?` 이 회차 경영체 ${linked}곳의 IR 날짜도 같이 옮기고 담당 컨설턴트·팀장에게 알렸어요.`:''}`);
       if(!ok)loadRounds();
       return ok;
     }
@@ -648,11 +649,18 @@ export default function Workspace() {
     return ok;
   }
   async function saveIrRound(id,payload){
-    const ok=await mutate(async()=>{await apiRequest(serviceSession,id?'/ir-events/'+id:'/ir-events',{method:id?'PATCH':'POST',body:payload});await loadRounds();},id?'IR 일정을 수정했습니다.':'IR 일정을 추가했습니다.');
+    const ok=await mutate(async()=>{await apiRequest(serviceSession,id?'/ir-events/'+id:'/ir-events',{method:id?'PATCH':'POST',body:payload});await loadRounds();if(id)await refresh();},id?'IR 일정을 수정했습니다. 이 회차 경영체의 IR 날짜도 같이 맞췄어요.':'IR 일정을 추가했습니다.');
     return ok;
   }
   async function deleteIrRound(round){
     return mutate(async()=>{await apiRequest(serviceSession,'/ir-events/'+round.id,{method:'DELETE'});await loadRounds();},'IR 일정을 삭제했습니다.');
+  }
+  // 회차 일정과 다른 경영체를 회차 날짜로 맞춘다(IR 캘린더의 빨간 표시에서)
+  async function alignIrDates(list){
+    const byRound=new Map(irRounds.filter(item=>item.kind==='presentation'&&item.round_number&&item.starts_at).map(item=>[item.round_number,item.starts_at]));
+    const targets=list.filter(item=>byRound.has(item.ir_round));
+    if(!targets.length)return false;
+    return mutate(async()=>{for(const item of targets)await apiRequest(serviceSession,'/companies/'+item.id,{method:'PATCH',body:{ir_scheduled_at:byRound.get(item.ir_round)}});await refresh();},`${targets.length}곳의 IR 날짜를 회차 일정으로 맞췄습니다.`);
   }
   async function setCompanyRound(company,round){
     setCompanies(list=>list.map(item=>item.id===company.id?{...item,ir_round:round}:item));
@@ -828,7 +836,7 @@ export default function Workspace() {
       {section === 'import' && admin && <ImportPanel session={serviceSession} companies={companies} weekly={weekly} onWeekly={setWeekly} onDone={async()=>{await refresh();loadWeekly();}}/>}
       {section==='ir'&&admin&&<IRCalendarView companies={companies} rounds={irRounds} roundsError={roundsError} month={irMonth} onMonthChange={setIrMonth} onPick={pick}
         ops={dashboardOps} busy={mutationBusy} onRefresh={()=>{loadOperations();loadRounds();refresh();}}
-        onMoveEvent={moveIrEvent} onSaveRound={saveIrRound} onDeleteRound={deleteIrRound} onSetCompanyRound={setCompanyRound} onEditCompany={company=>setIrEditingId(company.id)}
+        onMoveEvent={moveIrEvent} onSaveRound={saveIrRound} onDeleteRound={deleteIrRound} onSetCompanyRound={setCompanyRound} onAlignIr={alignIrDates} onEditCompany={company=>setIrEditingId(company.id)}
         onMail={targets=>setBulk({task:{id:'ir',subject:'IR 발표자료 제출 안내',body:'IR 발표에 사용할 자료를 준비해 회신 부탁드립니다.'},targets})}/>}
       {admin&&irEditingId&&(()=>{const company=companies.find(item=>item.id===irEditingId);if(!company)return null;
         return <IRScheduleDialog key={irEditingId} company={company} busy={mutationBusy} onClose={()=>setIrEditingId(null)}
