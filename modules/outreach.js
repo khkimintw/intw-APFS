@@ -1,5 +1,6 @@
 // IR 회차 안내 메일(AC/VC 모집·확정, 경영체 행사 안내)의 일정·대상·문안 규칙.
 // 자동으로 보내지 않는다: 보낼 날이 되면 알림만 띄우고, 담당자가 화면에서 확인한 뒤 직접 보낸다.
+import { attendeeOf, reportedOf, confirmRecipient } from './outreachResponse.js';
 import { koreaDate, dayGap } from './operationsDashboard.js';
 
 const DAY = 86400000;
@@ -609,7 +610,7 @@ export function recipientsFor(step, { event, campaign, contacts = [], participan
   const quota = campaign?.settings?.quota || 10;
   const sent = sentBy(messages);
   const status = new Map((participants || []).map(item => [item.contact_id, item.status]));
-  const answers = new Map((participants || []).map(item => [item.contact_id, item.response]));
+  const parts = new Map((participants || []).map(item => [item.contact_id, item]));
   const year = Number(eventDate(event).slice(0, 4)) || new Date().getFullYear();
   const recruit = recruitIds(campaign), names = new Map(campaignSteps(campaign, { all: true }).map(item => [item.id, item.label]));
   if (step.audience === 'investor') {
@@ -628,21 +629,25 @@ export function recipientsFor(step, { event, campaign, contacts = [], participan
       if (step.kind === 'recruit') rule = fits(step.upTo) && (step.resend || !invited) && !state;
       else if (step.kind === 'confirm') rule = state === 'confirmed' && !confirmMailed;
       if (step.kind === 'recruit' && (orgTaken || full)) rule = false;
-      // 확정 메일은 응답 화면에 적은 주소로(대리 참석이면 대리인께)
-      const answer = answers.get(contact.id);
-      const proxy = step.kind === 'confirm' && answer?.answer === 'proxy' && answer.name;
-      const email = String((step.kind === 'confirm' && answer?.email) || contact.email || '').trim();
+      // 확정 메일은 응답 화면에 적은 주소로. 실제 참석자(대리 참석)가 따로 있으면 그분께 보내고 받은 분은 참조(CC).
+      const part = parts.get(contact.id);
+      const attendee = attendeeOf(part, contact), reported = reportedOf(part);
+      const target = step.kind === 'confirm' ? confirmRecipient(contact, part) : null;
+      const proxy = !!(target?.toAttendee && attendee);
+      const email = String(target?.to || contact.email || '').trim();
+      const cc = target?.cc || '';
       const badges = [
         ...(tier ? [tier + '차 대상'] : []),
-        ...(answer?.answer === 'proxy' ? ['대리 참석: ' + (answer.name || '')] : []),
+        ...(attendee ? ['실참여자 다름: ' + (attendee.name || '')] : []),
+        ...(reported ? ['정보 수정 요청'] : []),
         ...recruit.filter(id => got.has(id)).map(id => String(names.get(id) || id).replace('AC/VC ', '') + ' 받음'),
         ...(state ? [PARTICIPANT_STATUS[state]] : []),
         ...(orgTaken ? [confirmedOrgs.has(orgKey) ? '같은 운용사 선정됨' : '같은 운용사 회신 있음'] : []),
         ...(confirmMailed ? ['확정 메일 보냄'] : []),
         ...(!emailOk(email) ? ['이메일 없음'] : []),
       ];
-      const greeting = proxy ? `${answer.name}${answer.title ? ' ' + answer.title : ''}님` : `${contact.name || ''}${contact.title ? ' ' + contact.title : ''}님`.trim();
-      return { key, kind: 'investor', id: contact.id, name: proxy ? `${answer.name} (${contact.name} 대리)` : contact.name || '', org: (proxy && answer.org) || contact.org || '', email, greeting, state, badges, selected: rule && emailOk(email), sentThisStep: got.has(step.id) };
+      const greeting = proxy ? `${attendee.name}${attendee.title ? ' ' + attendee.title : ''}님` : `${contact.name || ''}${contact.title ? ' ' + contact.title : ''}님`.trim();
+      return { key, kind: 'investor', id: contact.id, name: proxy ? `${attendee.name} (${contact.name} 대리)` : contact.name || '', org: (proxy && attendee.org) || contact.org || '', email, cc, toAttendee: proxy, attendee, recipientName: contact.name || '', reported: !!reported, greeting, state, badges, selected: rule && emailOk(email), sentThisStep: got.has(step.id) };
     }).sort((a, b) => Number(b.selected) - Number(a.selected) || (a.org || '').localeCompare(b.org || '', 'ko') || a.name.localeCompare(b.name, 'ko'));
   }
   return roundCompanies(companies, event).map(company => {
@@ -917,7 +922,8 @@ export function autoSendPlan(items, { now = new Date(), time = SITE_DEFAULTS.not
 
 // ───── 응답 버튼 → 회신 상태(가상 화면용. 실제는 DB 함수 outreach_respond가 같은 규칙으로 처리) ─────
 // 자동 확정이 켜져 있으면: 운용사당 1명·정원까지 먼저 누른 분을 확정. 애매하면(같은 운용사, 정원 참, 운용사 없음, 불참→가능) 확인 필요.
-export function decideResponse({ answer, contact, current = '', currentResponse = null, detail = {}, contacts = [], participants = [], quota = 10, auto = false }) {
+// differs: 적은 성함이 받는 분과 다름(실참여자 다름), wasDiffers: 지난 응답도 그랬는지.
+export function decideResponse({ answer, contact, current = '', currentResponse = null, detail = {}, contacts = [], participants = [], quota = 10, auto = false, differs = false, wasDiffers = false }) {
   const proxy = answer === 'proxy';
   if (answer === 'no') {
     if (current === 'declined') return { status: 'declined', changed: false };
@@ -926,6 +932,7 @@ export function decideResponse({ answer, contact, current = '', currentResponse 
   if (current === 'confirmed' || current === 'applied') {
     const wasProxy = (currentResponse?.answer || 'yes') === 'proxy';
     if (wasProxy !== proxy) return { status: current, changed: true, review: true, reason: proxy ? `본인 참석에서 대리 참석(${detail.name || ''}, ${detail.org || ''})으로 바꿨어요` : '대리 참석에서 본인 참석으로 바꿨어요', source: 'button', keep: true };
+    if (differs && !wasDiffers) return { status: current, changed: true, review: true, reason: '참석 가능으로 응답했지만 적은 성함이 받은 분과 달라요', source: 'button', keep: true };
     return { status: current, changed: false };
   }
   const byId = new Map(contacts.map(item => [item.id, item]));
@@ -939,6 +946,7 @@ export function decideResponse({ answer, contact, current = '', currentResponse 
   if (!auto) return { status: 'applied', changed: true, review: false, reason: proxyNote, source: 'button' };
   if (!org) return { ...wait('운용사 정보가 없어 자동 확정하지 않았어요'), reason: '운용사 정보가 없어 자동 확정하지 않았어요' };
   if (proxy && org !== normOrg(contact?.org)) return wait('다른 운용사 분이라 확인이 필요해요');
+  if (!proxy && differs) return { ...wait(''), reason: `참석 가능으로 응답했지만 적은 성함(${detail.name || ''})이 받은 분과 달라요` };
   if (taken) return wait(`같은 운용사에서 ${taken.other.name}님이 먼저 응답했어요`);
   if (confirmed >= limit) return wait(`정원(${limit}명)이 이미 찼어요`);
   if (current === 'declined') return wait('불참이라고 했다가 참석 가능으로 바꿨어요');

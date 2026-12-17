@@ -25,7 +25,7 @@ const KEY_FN = {
 };
 export const MAP_COLLECTIONS = ['avatars', 'feedbackShots', 'pseudoInboxSeen', 'seedHashes'];
 // 한 줄(_meta)로 두는 값. 여기 없는 새 칸도 _meta로 올라가지만, 테스트가 이 목록에 넣으라고 알려 준다.
-export const META_KEYS = ['seedVersion', 'privacy', 'mailReplyTo', 'notifyTime', 'notifyDayBefore', 'realRoster', 'monthlyReports'];
+export const META_KEYS = ['seedVersion', 'privacy', 'mailReplyTo', 'notifyTime', 'notifyDayBefore', 'realRoster', 'monthlyReports', 'pseudoApiKeys', 'pseudoApiKeyEvents'];
 export const SYSTEM_COLLECTIONS = ['_meta', '_order'];
 export const ALLOWED_COLLECTIONS = [...ARRAY_COLLECTIONS, ...MAP_COLLECTIONS, ...SYSTEM_COLLECTIONS];
 const BIG = new Set(['avatars', 'feedbackShots']);

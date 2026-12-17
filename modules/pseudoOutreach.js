@@ -2,9 +2,11 @@
 // 허용된 테스트 주소로 실제로 보낸 메일은 화면이 서버(/pseudo-outreach-email)로 보낸 뒤 여기에 delivered로 기록한다.
 import { stepById, activeStepById, campaignStages, inheritStages, mergeRemovedStages, contactPayload, campaignPayload, cleanAttachments, outreachReminders, outreachAlarms, autoSendPlan, decideResponse, renderMail, templateVars, upcomingPresentations, eventDate, companyEmail, addDays } from './outreach.js';
 import { koreaDate, dayGap } from './operationsDashboard.js';
+import { responseRecord, confirmRecipient, reportedOf, PERSON_FIELDS } from './outreachResponse.js';
 
 const uid = key => 'p-' + key + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
 const fail = message => { throw Error(message); };
+const keepAnswer = prev => (prev ? Object.fromEntries(['response', 'reported_info', 'reported_at', 'actual_attendee', 'actual_differs'].filter(key => key in prev).map(key => [key, prev[key]])) : {});
 
 const SAMPLE_CONTACTS = [
   ['가온벤처스', '김가온', '수석심사역', true, 2026], ['누리인베스트', '이누리', '이사', true, 2026], ['다솜파트너스', '박다솜', '심사역', true, 2025],
@@ -131,7 +133,7 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     }
     return done(outreachReminders(items, today));
   }
-  const match = path.match(/^\/outreach\/([^/?]+)(?:\/(participants|send|file|simulate-response))?/);
+  const match = path.match(/^\/outreach\/([^/?]+)(?:\/(participants|send|file|simulate-response|reported))?/);
   if (!match) return null;
   const event = (d.irEvents || []).find(item => item.id === match[1]);
   if (!event) fail('IR 일정을 찾을 수 없습니다.');
@@ -155,11 +157,13 @@ export function handlePseudoOutreach(d, session, path, method, body) {
   }
   if (match[2] === 'participants' && method === 'PATCH') {
     const contactId = body.contact_id;
+    const before = d.outreachParticipants.find(item => item.campaign_id === campaign.id && item.contact_id === contactId);
     d.outreachParticipants = d.outreachParticipants.filter(item => !(item.campaign_id === campaign.id && item.contact_id === contactId));
     if (!body.status) return done({ contact_id: contactId, status: null });
     if (!['applied', 'confirmed', 'declined'].includes(body.status)) fail('회신 상태를 선택해 주세요.');
-    const prev = (context(d, event, false).participants || []).find(item => item.contact_id === contactId);
-    const out = { campaign_id: campaign.id, contact_id: contactId, status: body.status, note: body.note || null, updated_at: new Date().toISOString(), source: 'manual', needs_review: false, responded_at: prev?.responded_at || null };
+    const prev = before;
+    // 실제 서버(upsert)처럼 응답 내용·실참여자·정보 수정 요청은 그대로 둔다.
+    const out = { ...keepAnswer(prev), campaign_id: campaign.id, contact_id: contactId, status: body.status, note: body.note || null, updated_at: new Date().toISOString(), source: 'manual', needs_review: false, responded_at: prev?.responded_at || null };
     d.outreachParticipants.push(out); return done(out);
   }
   if (match[2] === 'file') return done({ url: null });
@@ -173,25 +177,48 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     const answer = ['yes', 'proxy', 'no'].includes(body.answer) ? body.answer : 'no';
     const detail = body.detail && typeof body.detail === 'object' ? body.detail : {};
     if (answer !== 'no' && !detail.consent) fail('개인정보 수집·이용에 동의해 주세요.');
-    const response = answer === 'no' ? { answer, at: new Date().toISOString() } : { answer, name: String(detail.name || contact.name).slice(0, 50), org: String(detail.org || contact.org || '').slice(0, 100), title: String(detail.title || '').slice(0, 50), phone: String(detail.phone || '').slice(0, 40), email: String(detail.email || contact.email).toLowerCase().slice(0, 240), consent_at: new Date().toISOString(), at: new Date().toISOString() };
-    const out = decideResponse({ answer, detail: response, currentResponse: prevRow?.response, contact, current, contacts: d.investorContacts, participants, quota: campaign.settings?.quota || 10, auto: campaign.settings?.auto_confirm === 'on' });
-    if (!out.changed) { if (prevRow && answer !== 'no') prevRow.response = response; return done(out); }
     const at = new Date().toISOString();
+    // 실제 DB 함수 outreach_respond와 같은 규칙(modules/outreachResponse.js responseRecord): 실참여자 다름·정보 수정 요청
+    const rec = responseRecord({ answer, detail, contact, at });
+    const response = rec.response;
+    const extras = { actual_attendee: rec.actual_attendee, actual_differs: rec.actual_differs,
+      reported_info: answer === 'no' ? prevRow?.reported_info || null : rec.reported_info, reported_at: answer === 'no' ? prevRow?.reported_at || null : rec.reported_info ? at : null };
+    const out = decideResponse({ answer, detail: response, currentResponse: prevRow?.response, contact, current, contacts: d.investorContacts, participants, quota: campaign.settings?.quota || 10, auto: campaign.settings?.auto_confirm === 'on', differs: rec.actual_differs, wasDiffers: !!prevRow?.actual_differs });
+    if (!out.changed) { if (prevRow && answer !== 'no') Object.assign(prevRow, { response }, extras); return done(out); }
     d.outreachParticipants = d.outreachParticipants.filter(item => !(item.campaign_id === campaign.id && item.contact_id === contact.id));
-    d.outreachParticipants.push({ campaign_id: campaign.id, contact_id: contact.id, status: out.status, note: out.reason, updated_at: at, source: out.keep ? prevRow.source : out.source, responded_at: at, needs_review: out.review || (out.keep && prevRow.needs_review), response });
+    d.outreachParticipants.push({ campaign_id: campaign.id, contact_id: contact.id, status: out.status, note: out.reason, updated_at: at, source: out.keep ? prevRow.source : out.source, responded_at: at, needs_review: out.review || (out.keep && prevRow.needs_review), response, ...extras });
     const confirmed = d.outreachParticipants.filter(item => item.campaign_id === campaign.id && item.status === 'confirmed').length, quota = campaign.settings?.quota || 10;
     const round = event.round_number ? event.round_number + '회차' : 'IR';
     const push = (kind, title, text, key) => { d.notifications = d.notifications || []; if (!d.notifications.some(item => item.dedupe_key === key)) d.notifications.push({ id: uid('nt'), kind, title, body: text, dedupe_key: key, event_id: event.id, read_at: null, created_at: at }); };
-    push('outreach_reply', `${round} ${contact.name}${contact.org ? '(' + contact.org + ')' : ''} ${answer === 'no' ? '참석 어려움' : answer === 'proxy' ? '대리 참석' + (out.status === 'confirmed' && !out.keep ? ' → 자동 확정' : out.review ? ' · 확인 필요' : '') : out.status === 'confirmed' ? '참석 가능 → 자동 확정' : out.review ? '참석 가능 · 확인 필요' : '참석 가능'}`, `${out.reason ? out.reason + ' · ' : ''}확정 ${confirmed}/${quota}명`, `outreach:reply:${campaign.id}:${contact.id}:${Date.now()}`);
+    push('outreach_reply', `${round} ${contact.name}${contact.org ? '(' + contact.org + ')' : ''} ${answer === 'no' ? '참석 어려움' : answer === 'proxy' ? '대리 참석' + (out.status === 'confirmed' && !out.keep ? ' → 자동 확정' : out.review ? ' · 확인 필요' : '') : out.status === 'confirmed' ? '참석 가능 → 자동 확정' : out.review ? '참석 가능 · 확인 필요' : '참석 가능'}`, `${out.reason ? out.reason + ' · ' : ''}확정 ${confirmed}/${quota}명${rec.actual_attendee ? ` · 실참여자 다름: ${rec.actual_attendee.name}${rec.actual_attendee.org ? ' (' + rec.actual_attendee.org + ')' : ''}` : ''}${rec.reported_info ? ' · 정보 수정 요청' : ''}`, `outreach:reply:${campaign.id}:${contact.id}:${Date.now()}`);
     if (out.status === 'confirmed' && confirmed >= quota) push('outreach_full', `${round} AC/VC 확정 ${confirmed}명, 정원이 찼어요`, '확정 메일을 보내 주세요.', `outreach:${event.id}:full:${confirmed}`);
     return done(out);
+  }
+  if (match[2] === 'reported' && method === 'POST') {
+    const row = d.outreachParticipants.find(item => item.campaign_id === campaign.id && item.contact_id === body.contact_id);
+    const reported = reportedOf(row);
+    if (!reported) fail('반영할 정보 수정 요청이 없어요.');
+    if (body.action === 'apply') {
+      const contact = d.investorContacts.find(item => item.id === body.contact_id);
+      if (!contact) fail('명단에서 찾지 못했습니다.');
+      const keys = (Array.isArray(body.fields) ? body.fields : Object.keys(reported)).filter(key => PERSON_FIELDS.includes(key) && reported[key]);
+      const patch = contactPayload(Object.fromEntries(keys.map(key => [key, reported[key].to])), { create: false });
+      if (patch.email && d.investorContacts.some(item => item.id !== contact.id && String(item.email).toLowerCase() === patch.email)) fail('같은 이메일이 이미 명단에 있습니다.');
+      Object.assign(contact, patch, { updated_at: new Date().toISOString() });
+    } else if (body.action !== 'dismiss') fail('처리 방법을 골라 주세요.');
+    Object.assign(row, { reported_info: null, reported_at: null, updated_at: new Date().toISOString() });
+    return done(row);
   }
   if (match[2] === 'send' && method === 'POST') {
     const step = activeStepById(body.step, campaign);
     if (!step) fail('보낼 단계를 확인해 주세요.');
     const [kind, id] = String(body.recipient_key || '').split(':');
-    let recipient = '', contactId = null, companyId = null;
-    if (kind === 'contact' && step.audience === 'investor') { const contact = d.investorContacts.find(item => item.id === id); if (!contact) fail('명단에서 찾지 못했습니다.'); recipient = contact.email; contactId = id; }
+    let recipient = '', cc = null, contactId = null, companyId = null;
+    if (kind === 'contact' && step.audience === 'investor') {
+      const contact = d.investorContacts.find(item => item.id === id); if (!contact) fail('명단에서 찾지 못했습니다.'); recipient = contact.email; contactId = id;
+      // 확정 메일: 실제 참석자가 있으면 그분께, 받은 분은 참조(실제 서버와 같은 규칙)
+      if (step.kind === 'confirm') { const target = confirmRecipient(contact, d.outreachParticipants.find(item => item.campaign_id === campaign.id && item.contact_id === id)); if (target.to) { recipient = target.to; cc = target.cc || null; } }
+    }
     else if (kind === 'company' && step.audience === 'company') { const company = d.companies.find(item => item.id === id); if (!company) fail('경영체를 찾지 못했습니다.'); if (!event.round_number || company.ir_round !== event.round_number) fail('이 회차로 지정된 경영체가 아닙니다.'); if (company.status === '포기') fail('포기 처리된 기업에는 메일을 보낼 수 없습니다.'); recipient = companyEmail(company); companyId = id; }
     else fail('받는 사람을 확인해 주세요.');
     if (!recipient) fail('받는 사람 이메일 주소가 없습니다. 명단이나 경영체 정보에서 이메일을 먼저 입력해 주세요.');
@@ -199,11 +226,12 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     if (/\{\{[^}]+\}\}/.test(String(body.subject) + String(body.body).replace(/\{\{\s*(이미지|응답버튼)\s*\}\}/g, ''))) fail('채워지지 않은 {{ }} 칸이 있습니다. 행사 정보를 확인해 주세요.');
     if (body.again !== true && d.outreachMessages.some(item => item.campaign_id === campaign.id && item.step === step.id && item.status === 'sent' && (contactId ? item.contact_id === contactId : item.company_id === companyId))) fail('이 단계 메일을 이미 보냈습니다. 다시 보내려면 다시 보내기를 선택해 주세요.');
     const at = new Date().toISOString();
-    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', actor_name: body.actor_name ? String(body.actor_name).slice(0, 60) : '가상 관리자', status: 'sent', sent_at: at, created_at: at, pseudo_test: true, ...(body.delivered ? { pseudo_delivered: true, provider_email_id: String(body.provider_email_id || '').slice(0, 100) || null } : {}) };
+    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, cc, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', actor_name: body.actor_name ? String(body.actor_name).slice(0, 60) : '가상 관리자', status: 'sent', sent_at: at, created_at: at, pseudo_test: true, ...(body.delivered ? { pseudo_delivered: true, provider_email_id: String(body.provider_email_id || '').slice(0, 100) || null } : {}) };
     d.outreachMessages.unshift(out);
     if (contactId && step.kind === 'confirm') {
+      const prev = d.outreachParticipants.find(item => item.campaign_id === campaign.id && item.contact_id === contactId);
       d.outreachParticipants = d.outreachParticipants.filter(item => !(item.campaign_id === campaign.id && item.contact_id === contactId));
-      d.outreachParticipants.push({ campaign_id: campaign.id, contact_id: contactId, status: 'confirmed', note: null, updated_at: at });
+      d.outreachParticipants.push({ ...(prev || {}), campaign_id: campaign.id, contact_id: contactId, status: 'confirmed', note: prev?.note ?? null, updated_at: at });
     }
     return done(out);
   }

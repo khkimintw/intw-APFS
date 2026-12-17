@@ -9,6 +9,7 @@ import { initials, roleChip, ROLE_LABEL } from '../../modules/people';
 import { PANEL_LABELS, canEditAny } from '../../modules/personPanel';
 import { formatDate, formatDateTime } from '../../modules/format';
 import Link from 'next/link';
+import { AttendeeCompare, ReportedNote } from '../outreach/AttendeeNote';
 import './personPanel.css';
 
 const PanelContext = createContext(null);
@@ -140,6 +141,14 @@ function PersonDrawer({ target, onClose, onSaved, onOpen }) {
     } catch (problem) { setError(problem.message || '저장하지 못했어요. 입력을 확인해 주세요.'); }
     finally { setBusy(false); }
   }
+  // 응답 화면에서 받은 본인 정보 수정 요청 반영/무시(안내 메일 화면과 같은 API)
+  async function resolveReported(row, action) {
+    if (action === 'apply' && !window.confirm(`${data.name}님 명단 정보를 받은 정보로 고칠까요? (활동 기록에 남아요)`)) return;
+    setBusy(true); setError(''); setNote('');
+    try { await apiRequest(session, `/outreach/${row.event_id}/reported`, { method: 'POST', body: { contact_id: target.id, action } }); await load(); setNote(action === 'apply' ? '받은 정보로 고쳤어요.' : '수정 요청을 지웠어요.'); onSaved(); if (typeof window !== 'undefined') window.dispatchEvent(new Event('apfs-outreach-changed')); }
+    catch (problem) { setError(problem.message || '처리하지 못했어요.'); }
+    finally { setBusy(false); }
+  }
   const perms = data?.permissions || {};
   const editable = canEditAny(perms);
   const p = data?.profile, c = data?.consultant, k = data?.contact;
@@ -184,7 +193,12 @@ function PersonDrawer({ target, onClose, onSaved, onOpen }) {
           {data.companies.length > 12 && <p className="pp-meta">외 {data.companies.length - 12}곳</p>}</section>}
         {data.company && <section className="pp-section"><h3>소속 경영체</h3><p>{companyLink(data.company)}</p></section>}
         {c && data.sessions?.length > 0 && <section className="pp-section"><h3>최근 상담 일정</h3><ul className="pp-list">{data.sessions.map(s => <li key={s.id}><span>{s.business_name} · {s.kind === 'diagnosis' ? '기업진단' : `${s.round_number || ''}차 컨설팅`}</span><small>{formatDate(s.scheduled_on)} · {s.report_status || '미제출'}</small></li>)}</ul></section>}
-        {k && <section className="pp-section"><h3>IR 참여 이력</h3>{data.participation.length ? <ul className="pp-list">{data.participation.map((row, i) => <li key={i}><span>{row.round_number ? `${row.round_number}회차` : '회차 미정'}</span><small>{STATUS_LABEL[row.status] || row.status} · {formatDate(row.responded_at || row.updated_at)}</small></li>)}</ul> : <p className="pp-masked">아직 회신 기록이 없어요.</p>}
+        {k && data.participation.some(row => row.attendee) && <section className="pp-section"><h3><span className="ob-red-dot" aria-hidden="true" /> 실참여자 다름</h3>
+          {data.participation.filter(row => row.attendee).map((row, i) => <div key={i}><p className="pp-meta">{row.round_number ? `${row.round_number}회차` : '회차 미정'} · {row.answer === 'proxy' ? '대리 참석' : '참석 가능'} · 확정 메일은 실제 참석자에게(받은 분 참조)</p><AttendeeCompare contact={k} attendee={row.attendee} /></div>)}</section>}
+        {k && data.participation.some(row => row.reported_info) && <section className="pp-section"><h3>정보 수정 요청</h3>
+          {data.participation.filter(row => row.reported_info).map((row, i) => <div key={i}><p className="pp-meta">{row.round_number ? `${row.round_number}회차` : ''} 응답 화면에서 받은 정보</p>
+            <ReportedNote participant={row} busy={busy} onApply={row.event_id ? () => resolveReported(row, 'apply') : null} onDismiss={row.event_id ? () => resolveReported(row, 'dismiss') : null} /></div>)}</section>}
+        {k && <section className="pp-section"><h3>IR 참여 이력</h3>{data.participation.length ? <ul className="pp-list">{data.participation.map((row, i) => <li key={i}><span>{row.round_number ? `${row.round_number}회차` : '회차 미정'}{row.attendee && <> <span className="ob-red-dot" aria-hidden="true" title="실참여자 다름" /></>}</span><small>{STATUS_LABEL[row.status] || row.status}{row.attendee ? ` · 실제 참석: ${row.attendee.name}` : ''} · {formatDate(row.responded_at || row.updated_at)}</small></li>)}</ul> : <p className="pp-masked">아직 회신 기록이 없어요.</p>}
           {data.messages.length > 0 && <><h3 style={{ marginTop: 10 }}>보낸 안내 메일</h3><ul className="pp-list">{data.messages.map((m, i) => <li key={i}><span>{m.round_number ? `${m.round_number}회차 · ` : ''}{m.step}</span><small>{m.status === 'sent' ? '보냄' : m.status === 'failed' ? '실패' : '보내는 중'} · {formatDateTime(m.sent_at)}</small></li>)}</ul></>}</section>}
         {data.account && <section className="pp-section"><h3>계정 (관리자만 보임)</h3><dl className="pp-dl">
           <dt>역할</dt><dd>{ROLE_LABEL[data.account.role] || data.account.role} · {data.account.user_kind === 'consultant' ? '컨설턴트' : '경영체·운영'}</dd>

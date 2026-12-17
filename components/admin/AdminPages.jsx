@@ -16,6 +16,7 @@ import { FEEDBACK_KINDS, KIND_LABEL, FEEDBACK_STATUS, claudeLabel, claudeTone, c
 import AccessMatrix from './AccessMatrix';
 import { PersonLink } from '../people/PersonPanel';
 import KpiSettingsCard from './KpiSettingsCard';
+import { ClaudeReadinessNote } from './ApiKeysPage';
 import { accountState } from '../../modules/accountWithdraw';
 import { formatDate } from '../../modules/format';
 
@@ -39,6 +40,7 @@ export function AdminHome() {
     ['/admin/accounts', 'shield', '계정 및 권한', '승인·역할·구성원 관리 권한', admin], ['/admin/people', 'users', '사람 관리', '프로필 정보 고치기', true],
     ['/admin/privacy', 'lock', '개인정보 공개 범위', '연락처 등 누가 볼 수 있는지', admin], ['/admin/consultants', 'users', '컨설턴트 명단', '배정 대상 등록·계정 연결', admin], ['/admin/activity', 'history', '활동 기록', '변경 내역 보기·되돌리기', admin],
     ['/admin/kpi', 'check', 'KPI 목표·보정', '대시보드 목표·수기 보정', admin], ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
+    ['/admin/keys', 'lock', '연동 키 (API Key)', 'Claude·GitHub·OpenAI 키 넣기', admin],
   ].filter(item => item[4]);
   return <AdminShell title="관리 홈" subtitle="계정, 구성원 정보, 기록을 한곳에서 관리해요." need="people">
     {admin && <div className="stat-row">
@@ -299,6 +301,7 @@ export function FeedbackPage() {
   const urgentCount = all.filter(item => item.urgent && item.status !== 'done').length;
   return <AdminShell title="받은 의견" subtitle="‘의견 보내기’로 들어온 의견이에요. 긴급 의견은 Claude가 수정안을 만들고, 관리자가 검토한 뒤 반영해요.">
     <section className="tile">
+      <ClaudeReadinessNote session={serviceSession} />
       <div className="tabs" role="tablist">{[['all', '전체'], ['new', '새 의견'], ['read', '확인함'], ['done', '처리 완료']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
       <div className="fb-filters">
         <label className={`fb-urgent-filter${urgentOnly ? ' on' : ''}`}><input type="checkbox" checked={urgentOnly} onChange={event => setUrgentOnly(event.target.checked)} /> 긴급만 {urgentCount > 0 && <span className="pill red">{urgentCount}</span>}</label>

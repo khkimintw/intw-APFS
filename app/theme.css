@@ -385,3 +385,11 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .fb-patch summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--brand-ink)}
 .fb-patch pre{margin:6px 0 0;max-height:360px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:4px;padding:10px;font-size:12px;line-height:1.45;white-space:pre}
 @media (max-width:640px){.fb-body{flex-direction:column}}
+
+/* 관리자 > 연동 키(API Key) */
+.key-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.key-row{border:1px solid var(--line,#e5ebef);border-radius:10px;padding:14px 16px;background:#fff}
+.key-row p{margin:4px 0}
+.key-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.key-form,.key-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.key-form input{flex:1 1 280px;min-width:0;border:1px solid #dbe3e8;border-radius:6px;padding:9px 11px;font-family:ui-monospace,monospace}

@@ -1,4 +1,5 @@
 // 가상 화면(Pseudo)의 사람 상세 사이드바·IR 회차 고치기·미배정에서 빼기. 서버(lib/server/personPanel.js)와 같은 규칙·같은 응답 모양.
+import { attendeeOf, reportedOf } from './outreachResponse.js';
 import { panelPermissions, panelPatchPayload, lastEditOf } from './personPanel.js';
 import { irRoundUsage, planIrRoundUpdate, planIrRoundDelete, duplicateOf, duplicateMessage } from './irRounds.js';
 import { exclusionInput } from './assignExclusion.js';
@@ -40,7 +41,7 @@ export function buildPseudoPanel(d, session, type, id) {
     const roundOf = campaignId => { const c = campaigns.find(x => x.id === campaignId); const e = c && events.find(x => x.id === c.ir_event_id); return e || null; };
     return {
       type, id, name: contact.name, contact,
-      participation: (d.outreachParticipants || []).filter(p => p.contact_id === id).map(p => { const e = roundOf(p.campaign_id); return { status: p.status, updated_at: p.updated_at, responded_at: p.responded_at || null, round_number: e?.round_number || null, starts_at: e?.starts_at || null }; }),
+      participation: (d.outreachParticipants || []).filter(p => p.contact_id === id).map(p => { const e = roundOf(p.campaign_id); return { status: p.status, updated_at: p.updated_at, responded_at: p.responded_at || null, event_id: e?.id || null, attendee: attendeeOf(p, contact), reported_info: reportedOf(p), answer: p.response?.answer || null, round_number: e?.round_number || null, starts_at: e?.starts_at || null }; }),
       messages: (d.outreachMessages || []).filter(m => m.contact_id === id).slice(0, 10).map(m => ({ step: m.step, status: m.status, sent_at: m.sent_at || m.created_at, round_number: roundOf(m.campaign_id)?.round_number || null })),
       permissions: panelPermissions(actor, { type }), last_edit: lastEditFor(d, 'investor_contacts', id),
     };

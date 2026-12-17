@@ -17,6 +17,7 @@ import { planBulkAccess } from './accessBulk.js';
 import { handlePseudoAccount } from './pseudoAccount.js';
 import { upgradeSeed, withSeedHashes, notifyPseudoWrite, seedIdSet, countUserRecords } from './pseudoSync.js';
 import { handlePseudoPersonPanel } from './pseudoPersonPanel.js'; // 사람 상세·IR 회차 고치기·미배정에서 빼기
+import { handlePseudoApiKeys } from './pseudoApiKeys.js'; // 관리자 > 연동 키(가상: 값은 저장하지 않음)
 const makeSeed=makePseudoSeed;
 // 가상 데이터 읽기. 처음이면 예시 데이터. 예시 버전이 바뀌면 통째로 바꾸지 않고, 새 예시 기록만 더하고 손대지 않은 예시만 새 것으로(사람이 만든 기록은 남김).
 function read(){let d;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch{d=null}
@@ -40,7 +41,7 @@ export function pseudoRequest(session,path,options={}){
  const own=c=>!!c&&(viewer?.user_kind==='consultant'?!!scope&&(scope.has(c.consultant_id)||assigned.some(row=>row.company_id===c.id&&scope.has(row.consultant_id))):!!viewer?.company_id&&viewer.company_id===c.id);
  const body=dropMaskedContacts(options.body&&typeof options.body==='object'&&'intake_date' in options.body&&/^\/companies(\/[^/]+)?$/.test(path)?{...options.body,intake_date:normalizeIntakeDate(options.body.intake_date,options.body.program_year)||null}:(options.body||{}));
  let out;const cp=path.match(/^\/companies\/([^/?]+)(?:\/(sessions|emails))?/);
- const handled=handlePseudoPersonPanel(d,session,path,method,body)||handlePseudoAccount(d,session,path,method,body)||handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
+ const handled=handlePseudoApiKeys(d,session,path,method,body)||handlePseudoPersonPanel(d,session,path,method,body)||handlePseudoAccount(d,session,path,method,body)||handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
  const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;
  if(handled){out=handled.out;if(handled.changed)save(d)}
  else if(path==='/companies'&&method==='GET')out=withPseudoAssignments(d,d.companies.filter(c=>!c.archived_at&&(admin||own(c))).map(maskCompanyContacts)).map(c=>scrubCompanyAssignments(c,scope,viewer?.id));

@@ -1095,6 +1095,18 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .ob-form-head{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line,#e3e9e7);font-size:15px}
 .ob-testmail{margin-top:12px;padding:12px;border:1px dashed #c9a24a;border-radius:10px;background:#fffaf0}.ob-testmail .ob-row input{flex:1;min-width:0}
 .ob-detail{display:block;color:#33403b;margin-top:2px}
+/* 실참여자 다름(받은 분과 실제 참석자가 다른 사람) — 한눈에 보이게 빨간 점·배지 */
+.ob-differs{display:block;margin-top:4px;padding:5px 8px;border-left:3px solid #d33;border-radius:6px;background:#fff1f1;color:#7a1d1d;font-size:12.5px;line-height:1.5;white-space:normal;max-width:360px}
+.ob-differs-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ob-red-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e02424;box-shadow:0 0 0 3px #fde0e0;flex:none}
+.ob-differs-badge{display:inline-block;padding:1px 7px;border-radius:999px;background:#d32f2f;color:#fff;font-size:11.5px;font-weight:700}
+.ob-differs b{color:#a11}.ob-differs .ob-differs-to{display:block;color:#33403b}
+.ob-reported{display:block;margin-top:4px;padding:5px 8px;border-left:3px solid #d99a00;border-radius:6px;background:#fff8e6;color:#6b4a00;font-size:12.5px;line-height:1.5;white-space:normal;max-width:360px}
+.ob-reported-badge{display:inline-block;padding:1px 7px;border-radius:999px;background:#e9a400;color:#fff;font-size:11.5px;font-weight:700;margin-right:4px}
+.ob-reported ul{margin:3px 0;padding-left:16px}.ob-reported .ob-row{gap:6px;margin-top:3px}.ob-reported button{font-size:12px}
+.ob-pill-red{background:#d32f2f!important;color:#fff!important;border:0;cursor:pointer}
+.ob-to-attendee{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:#fde0e0;color:#a11;font-size:11.5px;font-weight:700}
+.ob-compare{display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 10px;font-size:13px;margin:6px 0 0}.ob-compare>span{padding:2px 0}.ob-compare .h{font-weight:700;color:#33403b}.ob-compare .k{color:var(--ctl-sub,#667)}.ob-compare .diff{color:#a11;font-weight:700}
 
 .phone-consult .phone-blank input,.phone-consult .phone-blank select,.phone-consult .phone-blank textarea{border-color:#e4b24e;background:#fffaf0}.phone-consult .phone-blank small{color:#a26b10;font-weight:600}.phone-consult .check-row{display:flex;align-items:center;gap:8px;font-size:12px}.phone-consult .phone-log b small{display:block;font-weight:400;color:var(--muted)}
 

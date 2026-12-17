@@ -12,6 +12,8 @@ import { uploadOutreachFile } from '../modules/outreachFiles';
 import RecruitTab from './outreach/RecruitTab';
 import IrRoundEditor from './ir/IrRoundEditor';
 import { PersonLink } from './people/PersonPanel';
+import { AttendeeLine, ReportedNote } from './outreach/AttendeeNote';
+import { attendeeOf, reportedOf } from '../modules/outreachResponse';
 import { testRecipientProblem, splitPseudoSend, MAX_REAL_PSEUDO_SENDS } from '../modules/pseudoTestMail';
 import { sendButtonState, sendSummary } from '../modules/outreachComposer';
 import { useApp } from './AppProvider';
@@ -442,8 +444,9 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
           {!candidates.length && <p className="empty-state">{step.audience === 'investor' ? 'AC/VC 명단이 비어 있어요. "AC/VC 명단·회신" 탭에서 엑셀 명단을 붙여 넣어 주세요.' : `${ctx.event.round_number || ''}회차로 지정된 경영체가 없어요. IR 캘린더에서 경영체의 회차를 지정해 주세요.`}</p>}
           <ul className="ob-recipients">{visible.map(item => <li key={item.key} className={(picked.has(item.key) ? 'on ' : '') + (previewKey === item.key ? 'previewing' : '')}>
             <label><input type="checkbox" checked={picked.has(item.key)} disabled={!item.email} onChange={() => setPicked(current => { const next = new Set(current); if (next.has(item.key)) next.delete(item.key); else next.add(item.key); return next; })} />
-              <span><b>{String(item.key).startsWith('contact:') ? <PersonLink type="contact" id={String(item.key).slice(8)}>{item.name}</PersonLink> : item.name}</b>{item.org && <em>{item.org}</em>}<small>{item.email || '이메일 없음'}</small></span></label>
-            <div className="ob-badges">{item.selected && <span className="pill green">추천</span>}{item.sentThisStep && <span className="pill amber">이 단계 받음</span>}{item.badges.map(badge => <span className="pill" key={badge}>{badge}</span>)}</div>
+              <span><b>{String(item.key).startsWith('contact:') ? <PersonLink type="contact" id={String(item.key).slice(8)}>{item.name}</PersonLink> : item.name}</b>{item.org && <em>{item.org}</em>}<small>{item.email || '이메일 없음'}{item.toAttendee && <span className="ob-to-attendee">→ 실참여자에게</span>}{item.cc ? ` · 참조(CC) ${item.recipientName ? item.recipientName + ' ' : ''}${item.cc}` : ''}</small>
+              {item.attendee && <AttendeeLine contact={ctx.contacts.find(row => row.id === item.id)} attendee={item.attendee} />}</span></label>
+            <div className="ob-badges">{item.selected && <span className="pill green">추천</span>}{item.sentThisStep && <span className="pill amber">이 단계 받음</span>}{item.badges.map(badge => <span className={'pill' + (badge.startsWith('실참여자 다름') ? ' ob-pill-red' : badge === '정보 수정 요청' ? ' amber' : '')} key={badge}>{badge.startsWith('실참여자 다름') ? '● ' + badge : badge}</span>)}</div>
             <div className="ob-row">
               <button type="button" className="text-button" onClick={() => setPreviewKey(item.key)}>미리보기</button>
               <label className="text-button ob-upload-small">＋ 이분께만 첨부<input type="file" multiple hidden disabled={!!busy} onChange={event => { upload(event.target.files, item.key); event.target.value = ''; }} /></label>
@@ -538,12 +541,23 @@ function FileList({ files, onOpen, onRemove, onInline, small }) {
 function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onToast }) {
   const [query, setQuery] = useState(''), [paste, setPaste] = useState(false), [editing, setEditing] = useState(null), [filter, setFilter] = useState('all');
   const status = new Map(ctx.participants.map(item => [item.contact_id, item.status]));
+  const part = new Map(ctx.participants.map(item => [item.contact_id, item]));
+  const differs = contact => !!attendeeOf(part.get(contact.id), contact);
+  const differsCount = ctx.contacts.filter(differs).length, reportedCount = ctx.participants.filter(item => reportedOf(item)).length;
+  const [busy, setBusy] = useState(false);
+  async function handleReported(contact, action) {
+    if (action === 'apply' && !window.confirm(`${contact.name}님 명단 정보를 받은 정보로 고칠까요? (활동 기록에 남아요)`)) return;
+    setBusy(true);
+    try { await apiRequest(session, `/outreach/${eventId}/reported`, { method: 'POST', body: { contact_id: contact.id, action } }); onChanged(); }
+    catch (problem) { onError(problem.message); }
+    finally { setBusy(false); }
+  }
   const tiers = tierChoices(ctx.campaign);
   const sharedPseudo = !!useApp()?.pseudoShare?.shared; // 관리자 공유 가상 저장소
   const counts = { applied: 0, confirmed: 0, declined: 0 };
   for (const item of ctx.participants) counts[item.status] = (counts[item.status] || 0) + 1;
   const rows = ctx.contacts.filter(item => (!query || [item.org, item.name, item.email, item.title].join(' ').toLowerCase().includes(query.toLowerCase()))
-    && (filter === 'all' || (filter === 'none' ? !status.get(item.id) : status.get(item.id) === filter)));
+    && (filter === 'all' || (filter === 'none' ? !status.get(item.id) : filter === 'differs' ? differs(item) : filter === 'reported' ? !!reportedOf(part.get(item.id)) : status.get(item.id) === filter)));
   async function setStatus(contactId, value) {
     try { await apiRequest(session, `/outreach/${eventId}/participants`, { method: 'PATCH', body: { contact_id: contactId, status: value || null } }); onChanged(); }
     catch (problem) { onError(problem.message); }
@@ -553,14 +567,14 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
     catch (problem) { onError(problem.message); }
   }
   return <section className="surface">
-    <div className="section-head"><div><h2>AC/VC 명단 · 이번 회차 회신{session?.pseudoMode && sharedPseudo && <span className="ob-shared-tag" title="가상 화면에서 추가·수정한 명단은 다른 관리자 가상 화면에도 보여요(실제 명단과는 따로).">공유 테스트 명단 · 모두에게 보여요</span>}</h2><p>참여 회신 {counts.applied} · 확정 {counts.confirmed}/{settings.quota || 10} · 불참 {counts.declined} · 명단 {ctx.contacts.length}명</p></div>
+    <div className="section-head"><div><h2>AC/VC 명단 · 이번 회차 회신{session?.pseudoMode && sharedPseudo && <span className="ob-shared-tag" title="가상 화면에서 추가·수정한 명단은 다른 관리자 가상 화면에도 보여요(실제 명단과는 따로).">공유 테스트 명단 · 모두에게 보여요</span>}</h2><p>참여 회신 {counts.applied} · 확정 {counts.confirmed}/{settings.quota || 10} · 불참 {counts.declined} · 명단 {ctx.contacts.length}명{differsCount > 0 && <> · <b className="danger">● 실참여자 다름 {differsCount}명</b></>}{reportedCount > 0 && <> · <b>정보 수정 요청 {reportedCount}명</b></>}</p></div>
       <div className="ob-row"><button type="button" className="ghost-button" onClick={() => setEditing({})}>＋ 한 명 추가</button><button type="button" className="primary" onClick={() => setPaste(true)}>엑셀에서 붙여넣기</button></div></div>
     <p className="fine-print ob-tight">회신 메일이 오면 '이번 회차 회신'을 바꿔 주세요. 검토 중이면 <b>참여 회신</b>, 모시기로 하면 <b>확정</b>. 확정된 분의 운용사는 다음 차수 모집에서 빠지고, 확정된 분께 확정 메일 알림이 떠요(정원이 차면 바로). '안내 차수'가 있으면 그 차수 모집부터 받아요(1차 대상은 1차부터, 3차 대상은 3차부터). 차수가 비어 있으면 '최근 참여'는 1차, 최근 1년 참여는 2차부터예요.</p>
     <div className="ob-row ob-filters"><input className="ob-search" placeholder="기관·이름·이메일 검색" value={query} onChange={event => setQuery(event.target.value)} />
-      <div className="tabs" role="tablist" aria-label="회신 상태">{[['all', '전체'], ['applied', '참여 회신'], ['confirmed', '확정'], ['declined', '불참'], ['none', '회신 없음']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div></div>
+      <div className="tabs" role="tablist" aria-label="회신 상태">{[['all', '전체'], ['applied', '참여 회신'], ['confirmed', '확정'], ['declined', '불참'], ['none', '회신 없음'], ['differs', `● 실참여자 다름${differsCount ? ' ' + differsCount : ''}`], ['reported', `정보 수정 요청${reportedCount ? ' ' + reportedCount : ''}`]].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div></div>
     {ctx.contacts.length ? <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>안내 차수</th><th>최근 참여</th><th>참여 연도</th><th>이번 회차 회신</th><th aria-label="관리" /></tr></thead>
       <tbody>{rows.map(contact => <tr key={contact.id} className={contact.active === false ? 'off' : ''}>
-        <td>{contact.org || '—'}</td><td><b><PersonLink type="contact" id={contact.id}>{contact.name}</PersonLink></b>{contact.title && <small>{contact.title}</small>}</td><td>{contact.email}</td>
+        <td>{contact.org || '—'}</td><td><b><PersonLink type="contact" id={contact.id}>{contact.name}</PersonLink></b>{contact.title && <small>{contact.title}</small>}<AttendeeLine contact={contact} participant={part.get(contact.id)} /><ReportedNote participant={part.get(contact.id)} busy={busy} onApply={() => handleReported(contact, 'apply')} onDismiss={() => handleReported(contact, 'dismiss')} /></td><td>{contact.email}</td>
         <td><select aria-label={contact.name + ' 안내 차수'} value={contact.tier || ''} onChange={event => patch(contact, { tier: event.target.value ? Number(event.target.value) : null })}><option value="">—</option>{[...new Set([...tiers, ...(contact.tier ? [contact.tier] : [])])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n}차</option>)}</select></td>
         <td><input type="checkbox" aria-label={contact.name + ' 최근 참여'} checked={!!contact.recent_participant} onChange={event => patch(contact, { recent_participant: event.target.checked })} /></td>
         <td>{contact.last_year || '—'}</td>
@@ -645,13 +659,17 @@ function CompaniesTab({ ctx }) {
 
 function HistoryTab({ ctx }) {
   const names = new Map([...ctx.contacts.map(item => ['contact:' + item.id, item.name + (item.org ? ' · ' + item.org : '')]), ...ctx.companies.map(item => ['company:' + item.id, item.business_name])]);
+  const contactById = new Map(ctx.contacts.map(item => [item.id, item]));
+  const partById = new Map(ctx.participants.map(item => [item.contact_id, item]));
+  const attendeeFor = message => (message.contact_id ? attendeeOf(partById.get(message.contact_id), contactById.get(message.contact_id)) : null);
   return <section className="surface">
     <div className="section-head"><div><h2>보낸 메일</h2><p>이 회차에서 보낸 메일 {ctx.messages.filter(item => item.status === 'sent').length}통 · 실패 {ctx.messages.filter(item => item.status === 'failed').length}통</p></div></div>
     {ctx.messages.length ? <ul className="ob-history">{ctx.messages.map(message => <li key={message.id}><details>
       <summary><span className={'pill ' + (message.status === 'sent' ? 'green' : message.status === 'failed' ? 'red' : 'amber')}>{message.status === 'sent' ? '보냄' : message.status === 'failed' ? '실패' : '보내는 중'}</span>
-        <b>{stepLabel(message.step, ctx.campaign)}</b>{message.pseudo_delivered && <span className="pill green">실제 테스트 메일</span>}<span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
-      <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}{message.actor_name ? ` · 보낸 사람: ${message.actor_name}` : ''} · {message.status === 'sent' ? '보낸 시각' : '시도한 시각'}: {formatDateTime(message.sent_at || message.created_at)}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
+        <b>{stepLabel(message.step, ctx.campaign)}</b>{message.pseudo_delivered && <span className="pill green">실제 테스트 메일</span>}<span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}{attendeeFor(message) && <> <span className="ob-red-dot" aria-hidden="true" /> <span className="ob-differs-badge">실참여자 다름 · {attendeeFor(message).name}</span></>}{message.contact_id && contactById.get(message.contact_id) && String(message.recipient || '').toLowerCase() !== String(contactById.get(message.contact_id).email || '').toLowerCase() && <span className="ob-to-attendee">→ {message.recipient}</span>}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
+      <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}{message.cc ? ` · 참조(CC): ${message.cc}` : ''}{message.actor_name ? ` · 보낸 사람: ${message.actor_name}` : ''} · {message.status === 'sent' ? '보낸 시각' : '시도한 시각'}: {formatDateTime(message.sent_at || message.created_at)}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
         {(message.attachments || []).length > 0 && <p className="ob-mail-files">첨부 {message.attachments.map(file => file.name + (file.inline ? '(본문)' : '')).join(', ')}</p>}
+        {attendeeFor(message) && <AttendeeLine contact={contactById.get(message.contact_id)} attendee={attendeeFor(message)} />}
         {message.error_message && <p className="field-error">{message.error_message}</p>}</div>
     </details></li>)}</ul> : <p className="empty-state">아직 보낸 메일이 없어요.</p>}
   </section>;
