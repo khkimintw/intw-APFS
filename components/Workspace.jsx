@@ -94,7 +94,7 @@ export default function Workspace() {
   const [allSessions, setAllSessions] = useState([]), [sessionsBusy, setSessionsBusy] = useState(false), [sessionsError, setSessionsError] = useState('');
   const [statusFilter, setStatusFilter] = useState(uiSeed.statusFilter || '전체'), [consultantFilter, setConsultantFilter] = useState((urlParams?.get('k') && (pseudoMode || !/^p-/.test(urlParams.get('k'))) ? urlParams.get('k') : '') || uiSeed.consultantFilter || '전체'), [intakeFilter, setIntakeFilter] = useState(uiSeed.intakeFilter || '전체');
   const [busy, setBusy] = useState(true), [mutationBusy, setMutationBusy] = useState(false), [detailBusy, setDetailBusy] = useState(false);
-  const [previewId,setPreviewId]=useState(null);
+  const [previewId,setPreviewId]=useState(()=>uiSeed.previewId||null), previewSnap=useRef(null);
   const [irEditingId,setIrEditingId]=useState(null);
   const [irRounds,setIrRounds]=useState([]),[roundsError,setRoundsError]=useState('');
   // 안내 메일 알림에서 들어올 때 열 회차·단계. n이 바뀌면 화면을 새로 연다.
@@ -125,7 +125,7 @@ export default function Workspace() {
   const [emailMessages,setEmailMessages]=useState([]),[emailComposeOpen,setEmailComposeOpen]=useState(false),[emailSending,setEmailSending]=useState(false),[notifyKey,setNotifyKey]=useState(0),[emailDraft,setEmailDraft]=useState({recipient:'',subject:'',body:'',replyToPrevious:true});
   const [sessionForm, setSessionForm] = useState({ kind: 'consulting', round_number: 1, scheduled_on: '', scheduled_time:'' });
   const [pageSize, setPageSize] = useState(uiSeed.pageSize === 'all' ? 'all' : [10,20,30,40,50].includes(Number(uiSeed.pageSize)) ? Number(uiSeed.pageSize) : 10), [page, setPage] = useState(uiSeed.page || 1), [sortKey, setSortKey] = useState(Object.keys(SORTS).includes(uiSeed.sortKey) ? uiSeed.sortKey : 'recent'), [sortDir, setSortDir] = useState(uiSeed.sortKey ? (uiSeed.sortDir === 'desc' ? 'desc' : 'asc') : 'desc');
-  useEffect(() => { try { sessionStorage.setItem(uiKey, JSON.stringify({section,selectedId,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir})); } catch {} }, [profile.id,section,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir]);
+  useEffect(() => { try { sessionStorage.setItem(uiKey, JSON.stringify({section,selectedId,previewId,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir})); } catch {} }, [profile.id,section,returnTo,search,regionFilter,phoneFilter,categoryFilter,statusFilter,consultantFilter,intakeFilter,pageSize,page,sortKey,sortDir,previewId]);
   // 화면 전환을 브라우저 히스토리에 기록해 뒤로가기/앞으로가기가 직전 화면(필터·스크롤 포함)으로 돌아가게 한다.
   useEffect(()=>{
     const onPop=event=>{
@@ -527,7 +527,8 @@ export default function Workspace() {
     window.addEventListener('apfs-company-documents-updated',onDocs);
     return ()=>{operationRequest.current++;clearInterval(timer);window.removeEventListener('apfs-company-documents-updated',onDocs);};
   },[admin,section,loadOperations]);
-  useEffect(()=>{setPreviewId(null);setIrEditingId(null);setOps(EMPTY_OPS);setBatches(null);setWeekly(null);},[profile.id]);
+  const lastProfileId=useRef(profile.id);
+  useEffect(()=>{if(lastProfileId.current===profile.id)return;lastProfileId.current=profile.id;setPreviewId(null);setIrEditingId(null);setOps(EMPTY_OPS);setBatches(null);setWeekly(null);},[profile.id]);
   // 주간 엑셀 업로드 상태: 관리자가 화면을 열거나 업로드 화면으로 오면 다시 읽는다(수·목·금 미업로드 알림도 이때 만들어진다).
   const loadWeekly=useCallback(()=>{if(!admin)return;apiRequest(serviceSession,'/weekly-upload').then(setWeekly).catch(()=>setWeekly(null));},[admin,serviceSession]);
   useEffect(()=>{loadWeekly();},[loadWeekly,section]);
@@ -689,7 +690,10 @@ export default function Workspace() {
   }
   const {saturday,friday}=reportingWeek(koreaDate());
   const pendingUpload=weekly?uploadPending(weekly):Array.isArray(batches)&&!batches.some(batch=>!batch.undone_at&&Number(batch.inserted_count||0)+Number(batch.duplicate_count||0)>0&&batch.created_at&&within(koreaDate(new Date(batch.created_at)),saturday,friday));
-  const preview=section==='companies'?companies.find(company=>company.id===previewId):null;
+  // 목록을 다시 불러오는 잠깐 동안 그 기업이 목록에 없더라도 열어 둔 미리보기를 닫지 않는다.
+  const previewLive=previewId?companies.find(company=>company.id===previewId):null;
+  if(previewLive)previewSnap.current=previewLive; else if(!previewId||previewSnap.current?.id!==previewId)previewSnap.current=null;
+  const preview=section==='companies'&&previewId?(previewLive||previewSnap.current):null;
   async function sendNotice(company,draft){
     if(pseudoMode){
       const sent=await sendPseudoTestEmail(session,{mode:'pseudo',...draft});
