@@ -416,3 +416,6 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .fb-urgent-mini{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--bad);cursor:pointer;padding:2px 8px;border:1px solid var(--line);border-radius:999px;line-height:1.6}
 .fb-urgent-mini input{width:13px;height:13px;margin:0;accent-color:var(--bad)}
 .fb-urgent-mini.on{border-color:var(--bad);background:var(--bad-soft)}
+
+/* 연동 키: 비밀번호 칸이 아니라서 브라우저가 "비밀번호 저장"을 묻지 않게, 글자만 가린다 */
+.key-masked { -webkit-text-security: disc; text-security: disc; font-family: ui-monospace, monospace; }

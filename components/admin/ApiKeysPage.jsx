@@ -79,13 +79,17 @@ function KeyRow({ item, row, rows, data, session, onChanged, pseudo }) {
     const problem = apiKeyProblem(item.name, typed);
     if (problem) { setNote({ tone: 'error', text: problem }); return; }
     setBusy('save'); setNote(null);
+    let saved = false;
     try {
       await apiRequest(session, '/admin-keys/' + item.name, { method: 'PUT', body: { value: typed } });
+      saved = true;
       setNote({ tone: 'ok', text: pseudo ? '(가상) 저장한 것처럼 보여 줘요. 실제로는 아무것도 저장하지 않았어요.'
-        : item.secret ? '저장했어요. 이 키는 다시 볼 수 없어요. [연결 확인]으로 잘 되는지 확인해 보세요.' : '저장했어요.' });
+        : item.secret ? '저장했어요. 바로 연결을 확인할게요.' : '저장했어요.' });
       await onChanged();
     } catch (error) { setNote({ tone: 'error', text: error.message }); }
     finally { if (alive.current) setBusy(''); }
+    // 비밀 키는 저장하자마자 연결 확인까지 자동으로 한다(따로 [연결 확인]을 누르지 않아도 됨).
+    if (saved && item.secret && !pseudo && alive.current) await check();
   }
 
   async function check() {
@@ -137,7 +141,7 @@ function KeyRow({ item, row, rows, data, session, onChanged, pseudo }) {
   } else if (open) {
     control = <form className="key-form" onSubmit={save} autoComplete="off">
       <label className="sr-only" htmlFor={inputId}>{item.label}</label>
-      <input id={inputId} name={'apfs-key-' + item.name} type={item.secret ? 'password' : 'text'} autoComplete={item.secret ? 'new-password' : 'off'}
+      <input id={inputId} name={'apfs-key-' + item.name} type="text" className={item.secret ? 'key-masked' : undefined} autoComplete="off" data-form-type="other"
         spellCheck={false} autoCapitalize="off" autoCorrect="off" data-1p-ignore data-lpignore="true" placeholder={item.placeholder} value={value} onChange={event => setValue(event.target.value)} />
       <button className="primary" disabled={!String(value || '').trim() || !!busy || unchanged}>{busy === 'save' ? '저장 중…' : saveLabel}</button>
       {item.kind === 'secret' && (set || fromEnv) && <button type="button" className="ghost-button" onClick={() => { setValue(''); setOpen(false); }}>취소</button>}
