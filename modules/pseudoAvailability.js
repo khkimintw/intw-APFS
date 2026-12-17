@@ -83,3 +83,27 @@ export function pseudoIrMoved(d,e,before){
   for(const who of [con,head])if(who?.profile_id)pseudoNotify(d,who.profile_id,{kind:'ir_changed',title:`${e.round_number}회차 IR 일정이 바뀌었어요`,body:`${c.business_name||'경영체'} · 새 일정 ${day(e.starts_at).slice(5).replace('-','/')} (IR 캘린더에서 옮김)`,key:`ir:${c.id}:${e.starts_at}`,companyId:c.id});
  }
 }
+
+const CATEGORY_LABEL = { ir_materials: 'IR 자료', business_plan: '사업계획서', diagnosis_report: '기업진단보고서', consulting_report_1: '컨설팅 보고서 1회차', consulting_report_2: '컨설팅 보고서 2회차', consulting_report_3: '컨설팅 보고서 3회차', performance_confirmation: '수행 확인서', ai_report: '사수래 AI 보고서', review_opinion: '검토의견서', other: '기타 자료' };
+/**
+ * 가상 화면: 자료·Drive 링크가 들어오면 관리자와 담당 컨설턴트·헤드에게 알림(실제 화면의 DB 트리거와 같은 규칙).
+ * 받는 사람마다 경영체 × 하루 한 건, 새로 오면 '오늘 N건'으로 고쳐 다시 안 읽음.
+ */
+export function pseudoNotifyUpload(d, { companyId, actorId, category, fileName, count = 1, link = false, version = 1 }) {
+  const company = (d.companies || []).find(item => item.id === companyId);
+  if (!company) return;
+  const con = (d.consultants || []).find(item => item.id === company.consultant_id);
+  const head = con?.head_id ? (d.consultants || []).find(item => item.id === con.head_id) : null;
+  const actor = (d.profiles || []).find(item => item.id === actorId);
+  const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10).replace(/-/g, '');
+  const area = ['ai_report', 'review_opinion'].includes(category) ? 'out' : 'file';
+  const key = `${area}:${companyId}:${day}`;
+  const label = (CATEGORY_LABEL[category] || '기타 자료') + (link ? ` Drive 링크${version > 1 ? ' V' + version : ''}` : '');
+  const targets = new Set([ADMIN_IDS.has(actorId) ? null : 'p-admin', con?.profile_id, head?.profile_id].filter(id => id && id !== actorId));
+  for (const userId of targets) {
+    const found = (d.notifications || []).find(item => item.user_id === userId && item.dedupe_key === key);
+    const total = (found?.upload_count || 0) + count;
+    const row = pseudoNotify(d, userId, { kind: 'file_uploaded', title: `${company.business_name} · 새 자료 ${total}건(오늘)`, body: `${label} · ${fileName || '파일'}${actor?.display_name ? ' · ' + actor.display_name + ' 올림' : ''}`, key, companyId, refresh: true });
+    if (row) Object.assign(row, { title: `${company.business_name} · 새 자료 ${total}건(오늘)`, upload_count: total });
+  }
+}

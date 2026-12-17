@@ -5,6 +5,8 @@ import { COMPANY_DOCUMENT_CATEGORIES, companyDocumentCategoryLabel, deleteCompan
 import { addPseudoSampleFiles, changePseudoFileCategory, listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
 import { OUTPUT_CATEGORIES, SHARE_GUIDE, addLink, deleteLink, groupVersions, listLinks, updateLink } from '../modules/fileLinks';
 import { DragItem, DropZone, Grip } from './dnd';
+import { readPseudoData, writePseudoData } from '../modules/pseudoApi';
+import { pseudoNotifyUpload } from '../modules/pseudoAvailability';
 import { isAdmin } from '../modules/workflow';
 import { formatDateTime } from '../modules/format';
 import './companyDocuments.css';
@@ -107,6 +109,7 @@ export default function CompanyDocuments({ company, session, profile }) {
         else await uploadCompanyDocument(company.id, category, file);
       }
       setProgress({ done: chosen.length, total: chosen.length, name: '' });
+      if (pseudo) { const data = readPseudoData(); pseudoNotifyUpload(data, { companyId: company.id, actorId: profile?.id, category, fileName: chosen.length > 1 ? `${chosen[0].name} 외 ${chosen.length - 1}개` : chosen[0].name, count: chosen.length }); writePseudoData(data); }
       await refresh();
       setMessage(`${companyDocumentCategoryLabel(category)}에 자료 ${chosen.length}개를 올렸어요.` + (big.length ? ` 큰 파일(${big.map(file => file.name).join(', ')})은 Drive에 올리고 'Drive 링크로'를 누르면 저장소가 가벼워져요.` : ''));
     } catch (error) {

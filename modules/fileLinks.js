@@ -4,6 +4,7 @@
 //  - 가상 화면: 가상 데이터의 docLinks 묶음(관리자끼리 공유)
 import { supabase } from '../lib/supabase';
 import { readPseudoData, writePseudoData } from './pseudoApi';
+import { pseudoNotifyUpload } from './pseudoAvailability';
 
 export const LINK_COLUMNS = 'id,company_id,category,title,url,drive_file_id,source,basis,needs_review,note,source_kind,source_ref,version,created_by,updated_by,created_at,updated_at';
 export const OUTPUT_CATEGORIES = ['ai_report', 'review_opinion'];
@@ -67,7 +68,10 @@ export async function addLink(session, { companyId, category, title, url, source
     if (rows.some(link => link.company_id === companyId && link.url === row.url)) throw new Error('이미 등록된 링크예요.');
     const now = new Date().toISOString();
     const saved = { ...row, id: 'p-link-' + crypto.randomUUID(), created_by: userId, created_at: now, updated_at: now };
-    savePseudoRows([saved, ...rows]);
+    const data = readPseudoData();
+    const next = { ...data, docLinks: [saved, ...rows] };
+    pseudoNotifyUpload(next, { companyId, actorId: userId, category, fileName: saved.title, link: true, version });
+    writePseudoData(next);
     return saved;
   }
   const { data, error } = await db().insert(row).select(LINK_COLUMNS).single();
