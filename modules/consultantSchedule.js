@@ -83,7 +83,7 @@ export function scheduleEvents({ companies = [], sessions = [], versions = [], r
 export function unscheduledCompanies({ companies = [], sessions = [], today = koreaDate() }) {
   const out = [];
   for (const company of companies) {
-    if (!live(company) || company.status === '완료') continue;
+    if (!live(company) || company.status === '완료' || company.self_consultant === true) continue; // 자체 컨설턴트는 일정 조율 대상 아님
     const own = sessions.filter(item => item.company_id === company.id);
     const undated = own.filter(item => !item.scheduled_on);
     if (undated.length) { out.push({ company, reason: undated.map(sessionLabel).join(' · ') + ' 날짜 미정' }); continue; }

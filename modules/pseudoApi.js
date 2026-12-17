@@ -10,6 +10,7 @@ import { handlePseudoOutreach } from './pseudoOutreach.js';
 import { SITE_DEFAULTS, validTime } from './outreach.js';
 import { weeklyUploadStatus } from './weeklyUpload.js';
 import { handlePseudoTeam, withPseudoAssignments } from './pseudoTeam.js';
+import { callLogInput } from './phoneConsult.js';
 const makeSeed=makePseudoSeed;
 function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function pseudoSite(d){return {reply_to:d.mailReplyTo||SITE_DEFAULTS.reply_to,notify_time:validTime(d.notifyTime)?d.notifyTime:SITE_DEFAULTS.notify_time,notify_day_before:d.notifyDayBefore==='off'?'off':'on',defaults:SITE_DEFAULTS,updated_at:null};}
@@ -78,6 +79,14 @@ export function pseudoRequest(session,path,options={}){
  else if(path==='/companies/import-undo'&&method==='POST'){const b=d.batches.find(x=>x.id===body.batch_id);if(!b)throw Error('시뮬레이션 업로드를 찾을 수 없습니다.');d.companies=d.companies.filter(c=>c.import_batch_id!==body.batch_id);b.undone_at=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(d));out={undone:true}}
  else if(path==='/companies'&&method==='POST'){if(!admin)throw Error('경영체 등록은 관리자만 할 수 있습니다.');out={id:uid('company'),assigned_consultant_id:null,consultant_id:null,...applyAssignment(d,admin?body:{...body,consultant_id:undefined,assigned_consultant_id:'p-user'}),status:admin?body.status:'등록 검토',created_at:new Date().toISOString(),pseudo_pending:!admin};d.companies.unshift(out);localStorage.setItem(KEY,JSON.stringify(d))}
  else if(cp&&cp[2]==='emails'&&method==='GET'){if(!session.pseudoMode)throw Error('Pseudo 미리보기에서만 테스트 발송 내역을 확인할 수 있습니다.');out=d.emails.filter(item=>item.company_id===cp[1]).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))}
+ else if(/^\/companies\/[^/]+\/call-logs$/.test(path)){
+  if(!admin)throw Error('관리자만 유선상담 이력을 볼 수 있습니다.');
+  const cid=path.split('/')[2],company=d.companies.find(c=>c.id===cid);if(!company)throw Error('경영체를 찾을 수 없습니다.');
+  if(!Array.isArray(d.callLogs))d.callLogs=[];
+  if(method==='GET')out=d.callLogs.filter(x=>x.company_id===cid).sort((a,b)=>String(b.called_at).localeCompare(String(a.called_at)));
+  else if(method==='POST'){const input=callLogInput(options.body||{}),now=new Date().toISOString();const log={id:uid('call'),company_id:cid,called_at:now,actor_id:'p-admin',actor_name:'가상 관리자',note:input.note,filled_fields:input.filled_fields,marked_done:input.mark_done,created_at:now};d.callLogs.unshift(log);if(input.mark_done){company.phone_consult_done_at=now;company.phone_consult_by='p-admin';}localStorage.setItem(KEY,JSON.stringify(d));out={log,company:input.mark_done?company:null};}
+  else throw Error('지원하지 않는 요청입니다.');
+ }
  else if(cp&&cp[2]==='emails'&&method==='POST'){if(!session.pseudoMode)throw Error('Pseudo 미리보기에서만 테스트 메일을 보낼 수 있습니다.');if(d.companies.find(c=>c.id===cp[1])?.status==='포기')throw Error('포기 처리된 기업에는 메일을 보낼 수 없습니다.');const sendNumber=d.emails.filter(item=>item.company_id===cp[1]&&item.status==='sent').length+1;out={id:uid('email'),company_id:cp[1],actor_id:'p-admin',recipient:body.recipient,subject:body.subject,body:body.body,send_number:sendNumber,is_resend:sendNumber>1,status:'sent',sent_at:body.sent_at||new Date().toISOString(),created_at:new Date().toISOString(),provider_email_id:body.provider_email_id||null,error_message:null,pseudo_test:true};d.emails.unshift(out);localStorage.setItem(KEY,JSON.stringify(d))}
  else if(cp&&cp[2]==='sessions'&&method==='GET'){if(!admin&&!own(d.companies.find(c=>c.id===cp[1])))throw Error('가상 계정에 배정되지 않은 경영체입니다.');out=d.sessions.filter(s=>s.company_id===cp[1])}
  else if(cp&&cp[2]&&method==='POST'){out={id:uid('session'),company_id:cp[1],...body,created_at:new Date().toISOString()};d.sessions.push(out);localStorage.setItem(KEY,JSON.stringify(d))}

@@ -53,7 +53,7 @@ export function settlementTargets({ companies = [], sessions = [], peopleById = 
   for (const session of sessions) {
     if (!isDay(session.scheduled_on) || session.scheduled_on < start || session.scheduled_on > end) continue;
     const company = byCompany.get(session.company_id);
-    if (!company?.consultant_id) continue;
+    if (!company?.consultant_id || company.self_consultant === true) continue; // 자체 컨설턴트: 컨설턴트 정산 제외(경영체 별도 정산)
     const id = company.consultant_id;
     if (!rows.has(id)) rows.set(id, { consultantId: id, name: peopleById[id]?.display_name || '이름 없음', sessions: 0, reported: 0, amount: 0, companies: new Set() });
     const row = rows.get(id);

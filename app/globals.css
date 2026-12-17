@@ -1095,3 +1095,5 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .ob-form-head{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line,#e3e9e7);font-size:15px}
 .ob-testmail{margin-top:12px;padding:12px;border:1px dashed #c9a24a;border-radius:10px;background:#fffaf0}.ob-testmail .ob-row input{flex:1;min-width:0}
 .ob-detail{display:block;color:#33403b;margin-top:2px}
+
+.phone-consult .phone-blank input,.phone-consult .phone-blank select,.phone-consult .phone-blank textarea{border-color:#e4b24e;background:#fffaf0}.phone-consult .phone-blank small{color:#a26b10;font-weight:600}.phone-consult .check-row{display:flex;align-items:center;gap:8px;font-size:12px}.phone-consult .phone-log b small{display:block;font-weight:400;color:var(--muted)}

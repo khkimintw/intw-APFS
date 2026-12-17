@@ -1,5 +1,6 @@
 // Pure list filtering shared by the company table and the XLSX export (both use the same `visible` rows).
 import { companyIntake } from './intakeDate.js';
+import { phoneConsultDone, isSelfConsultant } from './phoneConsult.js';
 export const ALL = '전체';
 
 /** Distinct, non-empty intake_date values; date-like values unified to YYYY-MM-DD (week labels kept as-is), newest first. */
@@ -20,8 +21,9 @@ export function filterCompanies(companies, f) {
     (f.theme === ALL || !f.theme || company.theme === f.theme)
     && (f.status === ALL || !f.status || company.status === f.status)
     && (intake === ALL || companyIntake(company) === intake)
-    && (f.consultant === ALL || !f.consultant || (f.consultant === 'none' ? !company.consultant_id : company.consultant_id === f.consultant))
+    && (f.consultant === ALL || !f.consultant || (f.consultant === 'none' ? !company.consultant_id && !isSelfConsultant(company) : f.consultant === 'self' ? isSelfConsultant(company) : company.consultant_id === f.consultant))
     && categoryMatch(company)
+    && (!f.phone || f.phone === ALL || (f.phone === 'done' ? phoneConsultDone(company) : f.phone === 'todo' ? !phoneConsultDone(company) : true))
     && (!query || String(company.business_name || '').toLowerCase().includes(query)
       || (digits.length >= 3 && String(company.business_registration_number || '').replace(/\D/g, '').includes(digits))));
 }

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { AIRunInline, isActiveRun, estimateMs } from './AIProgress';
 import { aiLabel, dashboardRows, dayGap, koreaDate, koreaTimestamp, reportingWeek, TASKS } from '../modules/operationsDashboard';
 import { consultantText } from '../modules/team';
+import { kpiCounts } from '../modules/phoneConsult';
 
 export function aiStatus(ops, id) {
   return aiLabel(ops.aiRuns.find(run => run.company_id === id));
@@ -21,7 +22,9 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
   const day = Number(today.slice(-2));
   const days = new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7)),0)).getUTCDate();
   const eligible = new Map(companies.filter(c => c.status !== '포기' && (!c.program_year || String(c.program_year) === today.slice(0,4))).map(c=>[c.id,c]));
-  const completed = kind => sessions.filter(s => eligible.has(s.company_id) && s.kind === kind && s.report_status === '제출 완료');
+  // KPI: 제출 완료 회차 수. 경영체에서 컨설턴트를 구한 곳(자체 컨설턴트)은 회차 대신 1곳 = 맞춤형 컨설팅 1건으로 더한다.
+  const kpi = kpiCounts(eligible, sessions);
+  const completed = kind => kpi[kind] || [];
   const dates = new Map();
   for (const row of rows) {
     if (eligible.has(row.company.id) && row.irDate) dates.set(row.irDate, dates.get(row.irDate) || Boolean(row.company.ir_confirmed));
@@ -40,14 +43,15 @@ export function OperationsDashboard({ companies, sessions, peopleById, ops, load
     {(loading || sessionsError || ops.error) && <p className="alert info" role="status">{sessionsError || ops.error || '최신 업무 현황을 불러오는 중입니다.'}</p>}
     <div className="ops-kpis">{metrics.map(item=>{
       const done = item.kind ? completed(item.kind) : [];
-      const count = item.kind ? done.length : irDates.filter(date=>date<today).length;
+      const extra = item.kind === 'consulting' ? kpi.self : 0;
+      const count = item.kind ? done.length + extra : irDates.filter(date=>date<today).length;
       const pct = Math.round(count/item.target*100);
       const pace = item.kind ? done.filter(s=>s.scheduled_on?.startsWith(month)).length - Math.floor(item.monthly*day/days) : null;
       return <article key={item.label} className="ops-card"><header><span>{item.label}</span><b className={pace<0?'ops-amber':'ops-green'}>{loading ? <i className="skel" aria-label="불러오는 중" /> : sessionsError ? '—' : pct+'%'}</b></header>
         <strong>{loading ? <i className="skel wide" aria-label="불러오는 중" /> : sessionsError ? '—' : count}<small> / {item.target}{item.kind?'건':'회'}</small></strong>
         <progress className={pace<0?'ops-amber':'ops-green'} max="100" value={Math.min(pct,100)} aria-label={item.label+' 목표 진행률'}/>
         <p>{item.kind ? <>이번 달 목표 {item.monthly}건 · <b className={pace<0?'ops-amber':'ops-green'}>{loading || sessionsError?'집계 중':pace===0?'계획대로':pace>0?`+${pace}건 앞섬`:`${Math.abs(pace)}건 뒤처짐`}</b></> :
-          <>경과한 발표일 기준 · 다음 IR {next || '미정'}</>}</p></article>;
+          <>경과한 발표일 기준 · 다음 IR {next || '미정'}</>}{extra>0&&<><br/><small>자체 컨설턴트 {extra}곳 포함 (1곳 1건)</small></>}</p></article>;
     })}</div>
     <div className="ops-columns">
       <section className="ops-card"><header><h2>지금 처리할 것</h2><small>보기를 눌러 해당 경영체 확인</small></header>

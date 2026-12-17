@@ -1,6 +1,7 @@
 import { companyReportState, groupByBusiness } from './reportVersions.js';
 import { formatDateTime } from './format.js';
 import { needsAssignment } from './team.js';
+import { phoneConsultDone, isSelfConsultant } from './phoneConsult.js';
 export const SEOUL = 'Asia/Seoul';
 const DAY = 86400000;
 export const koreaDate = (value = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: SEOUL, year:'numeric', month:'2-digit', day:'2-digit' }).format(value);
@@ -37,7 +38,7 @@ const REGIONS = [
 ];
 export const companyRegion = company => REGIONS.find(([, pattern]) => pattern.test(company.address?.trim() || ''))?.[0] || '미확인';
 export const TASKS = [
-  { id:'phone', label:'초기 유선 진단 미완료', hint:'초기 유선 상담 완료 기록이 없는 경영체' },
+  { id:'phone', label:'초기 유선 진단 미완료', hint:'유선상담 완료 표시가 없는 경영체' },
   { id:'unassigned', label:'컨설턴트 미배정', hint:'담당 컨설턴트 지정이 필요한 경영체', urgent:true },
   { id:'visit', label:'방문 일정 미정', hint:'담당자가 배정됐으며 확정 일정이 없는 경영체' },
   { id:'report', label:'보고서 미제출', hint:'일정이 지난 회차 중 제출 완료 상태가 아닌 경영체', urgent:true, subject:'보고서 제출 안내', body:'기한이 지난 진단·컨설팅 회차의 보고서를 확인하고 등록해 주세요.' },
@@ -47,10 +48,6 @@ export const TASKS = [
 export function aiLabel(run) {
   if (['queued','running'].includes(run?.status) && Date.now() - Date.parse(run.started_at) > 5 * 60000) return '재시도 필요';
   return ({queued:'분석 대기',running:'만드는 중', completed:'생성 완료', failed:'실패'})[run?.status] || '기록 없음';
-}
-function phoneLogged(company) {
-  const value=String(company.source_payload?.['초기 사전 진단(유선 상담)'] || '').trim();
-  return Boolean(value && !/^(?:no|false|n|미완료|미진행|미실시|미확인|대기|없음|x|-)$/i.test(value));
 }
 export function dashboardRows(companies, sessions, ops, today) {
   // 보고서 누락은 사업체(사업자번호) 기준으로 한 번만 센다: 가장 최근 연도 기록만 대상.
@@ -68,10 +65,10 @@ export function dashboardRows(companies, sessions, ops, today) {
     const due = irDate && company.ir_confirmed ? dayGap(irDate,today) : Infinity;
     const finished = /완료|종료/.test(company.status || '');
     if (company.status !== '포기') {
-      if (!finished && !phoneLogged(company)) tasks.push('phone');
+      if (!finished && !phoneConsultDone(company)) tasks.push('phone');
       // 기업진단·맞춤형 어느 쪽이든 배정돼 있으면 배정된 것. IR 직행·원본 '없음'은 배정 대상이 아니다.
       if (!finished && needsAssignment(company, company.assignments || (company.consultant_id ? { diagnosis: [company.consultant_id], custom: [] } : null))) tasks.push('unassigned');
-      if (!finished && company.consultant_id && !rounds.some(s => s.scheduled_on && s.appointment_confirmed)) tasks.push('visit');
+      if (!finished && company.consultant_id && !isSelfConsultant(company) && !rounds.some(s => s.scheduled_on && s.appointment_confirmed)) tasks.push('visit');
       if (latestIds.has(company.id) && companyReportState({ company, sessions, versions: ops.reportVersions || [], today }).missing.length) tasks.push('report');
       if (company.ir_confirmed && ops.irFiles[company.id] === false) tasks.push('ir');
       if (ops.emailReady && finished && !mailed.has(company.id)) tasks.push('survey');

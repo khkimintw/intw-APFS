@@ -9,13 +9,14 @@ import BootstrapRoster from './roster/BootstrapRoster';
 import AssignPreview from './assign/AssignPreview';
 import { companyRegion } from '../modules/operationsDashboard';
 import { recommend } from '../modules/consultantRecommend';
+import { isSelfConsultant } from '../modules/phoneConsult';
 
 const PAGE = 80;
 
 // 배정 보드. 왼쪽은 경영체 목록(기본 미배정, 권역 탭·검색·체크박스), 오른쪽은 컨설턴트 카드.
 // 경영체를 체크하고 컨설턴트를 고른 뒤 “배정 미리보기”에서 확정한다. 끌어 놓기는 보조 수단이다.
 export default function AssignBoard({ companies, consultants, onMove, onQuickAssign, onPick, busy, roster, onAutoAssign, onApplyBatch, session, onBootstrapDone }) {
-  const [view, setView] = useState('unassigned'); // 'unassigned' | 컨설턴트 id
+  const [view, setView] = useState('unassigned'); // 'unassigned' | 'self'(경영체에서 컨설턴트 구함) | 컨설턴트 id
   const [region, setRegion] = useState('전체'), [query, setQuery] = useState(''), [checked, setChecked] = useState([]), [limit, setLimit] = useState(PAGE);
   const [target, setTarget] = useState(''), [preview, setPreview] = useState(false), [rowMenu, setRowMenu] = useState(null);
   const [adding, setAdding] = useState(false), [editing, setEditing] = useState(null), [menu, setMenu] = useState(null), [pasting, setPasting] = useState(false), [bootstrap, setBootstrap] = useState(false);
@@ -30,8 +31,11 @@ export default function AssignBoard({ companies, consultants, onMove, onQuickAss
   const activeConsultants = useMemo(() => consultants.filter(item => item.active), [consultants]);
   const teams = useMemo(() => [...new Set(consultants.map(item => item.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko')), [consultants]);
   const load = useMemo(() => Object.fromEntries(consultants.map(item => [item.id, item.load || 0])), [consultants]);
-  const focus = view === 'unassigned' ? null : consultants.find(item => item.id === view) || null;
-  const base = useMemo(() => open.filter(company => (focus ? company.consultant_id === focus.id : !company.consultant_id)), [open, focus]);
+  const focus = view === 'unassigned' || view === 'self' ? null : consultants.find(item => item.id === view) || null;
+  const selfView = view === 'self';
+  const selfCount = open.filter(isSelfConsultant).length;
+  // 자체 컨설턴트(경영체에서 구함)는 미배정으로 세지 않고 따로 묶는다.
+  const base = useMemo(() => open.filter(company => (focus ? company.consultant_id === focus.id : selfView ? isSelfConsultant(company) : !company.consultant_id && !isSelfConsultant(company))), [open, focus, selfView]);
   // 권역 탭: 현재 보는 목록 기준 개수
   const regionCounts = useMemo(() => { const map = new Map(); for (const company of base) { const key = companyRegion(company); map.set(key, (map.get(key) || 0) + 1); } return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')); }, [base]);
   const q = query.trim().toLowerCase();
@@ -39,7 +43,7 @@ export default function AssignBoard({ companies, consultants, onMove, onQuickAss
   useEffect(() => { setLimit(PAGE); }, [view, region, q]);
   useEffect(() => { setChecked(current => current.filter(id => base.some(company => company.id === id))); }, [base]);
   useEffect(() => { if (region !== '전체' && !regionCounts.some(([name]) => name === region)) setRegion('전체'); }, [regionCounts, region]);
-  const unassignedCount = open.filter(company => !company.consultant_id).length;
+  const unassignedCount = open.filter(company => !company.consultant_id && !isSelfConsultant(company)).length;
   const allOn = list.length > 0 && list.every(company => checked.includes(company.id));
   const toggle = id => setChecked(current => (current.includes(id) ? current.filter(item => item !== id) : [...current, id]));
   const suggestion = company => recommend(company, activeConsultants, companies, { limit: 1, load }).find(item => !item.full) || null;
@@ -71,6 +75,7 @@ export default function AssignBoard({ companies, consultants, onMove, onQuickAss
       <div className="assign-list">
         <div className="seg-row" role="group" aria-label="보는 목록">
           <button type="button" className={view === 'unassigned' ? 'on' : ''} aria-pressed={view === 'unassigned'} onClick={() => setView('unassigned')}>미배정 <b>{unassignedCount}</b></button>
+          {selfCount > 0 && <button type="button" className={selfView ? 'on' : ''} aria-pressed={selfView} onClick={() => setView(selfView ? 'unassigned' : 'self')} title="경영체에서 컨설턴트를 직접 구한 곳. 배정·일정 조율 대상이 아니에요.">자체 컨설턴트 <b>{selfCount}</b></button>}
           {focus && <button type="button" className="on" aria-pressed="true">{focus.display_name}의 경영체 <b>{base.length}</b></button>}
         </div>
         <div className="region-tabs" role="tablist" aria-label="권역">
@@ -79,18 +84,19 @@ export default function AssignBoard({ companies, consultants, onMove, onQuickAss
         </div>
         <div className="list-tools">
           <label className="search-box"><Icon name="search" size={16} /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="경영체 이름·사업자번호" aria-label="경영체 찾기" /></label>
-          <label className="check-row"><input type="checkbox" checked={allOn} disabled={!list.length || busy} onChange={() => setChecked(allOn ? current => current.filter(id => !list.some(company => company.id === id)) : current => [...new Set([...current, ...list.map(company => company.id)])])} /> 전체 선택 ({list.length})</label>
+          <label className="check-row"><input type="checkbox" checked={allOn} disabled={!list.length || busy || selfView} onChange={() => setChecked(allOn ? current => current.filter(id => !list.some(company => company.id === id)) : current => [...new Set([...current, ...list.map(company => company.id)])])} /> 전체 선택 ({list.length})</label>
         </div>
-        {!list.length ? <p className="empty">{focus ? '조건에 맞는 경영체가 없어요.' : unassignedCount ? '조건에 맞는 미배정 경영체가 없어요.' : '미배정 경영체가 없어요. 모두 배정됐어요.'}</p>
+        {selfView && <p className="hint">경영체에서 컨설턴트를 직접 구한 곳이에요. 배정할 필요가 없고, 해제는 기업 상세의 유선상담 칸에서 해요.</p>}
+        {!list.length ? <p className="empty">{focus || selfView ? '조건에 맞는 경영체가 없어요.' : unassignedCount ? '조건에 맞는 미배정 경영체가 없어요.' : '미배정 경영체가 없어요. 모두 배정됐어요.'}</p>
           : <ul className="assign-rows" aria-label="경영체 목록">{list.slice(0, limit).map(company => {
             const tip = !focus && rowMenu === company.id ? suggestion(company) : null;
             return <li key={company.id}><DragItem payload={{ type: 'company', id: company.id }} disabled={busy} className={`assign-row${checked.includes(company.id) ? ' checked' : ''}`} label={`${company.business_name} 카드`}>
-              <input type="checkbox" aria-label={`${company.business_name} 선택`} checked={checked.includes(company.id)} disabled={busy} onChange={() => toggle(company.id)} />
-              <button type="button" className="ar-main" onClick={() => onPick(company)}><b>{company.business_name}</b><small>{companyRegion(company)} · {company.status}{company.ir_direct ? ' · IR 직행' : ''}</small></button>
+              <input type="checkbox" aria-label={`${company.business_name} 선택`} checked={checked.includes(company.id)} disabled={busy || selfView} onChange={() => toggle(company.id)} />
+              <button type="button" className="ar-main" onClick={() => onPick(company)}><b>{company.business_name}</b><small>{companyRegion(company)} · {company.status}{company.ir_direct ? ' · IR 직행' : ''}{isSelfConsultant(company) ? ` · 자체 컨설턴트${company.self_consultant_note ? ' (' + company.self_consultant_note + ')' : ''}` : ''}</small></button>
               <span className="row-menu"><button type="button" className="icon-button" aria-label={`${company.business_name} 메뉴`} aria-expanded={rowMenu === company.id} onClick={() => setRowMenu(rowMenu === company.id ? null : company.id)}>⋯</button>
                 {rowMenu === company.id && <div className="menu-pop">
                   <button type="button" onClick={() => { setRowMenu(null); onPick(company); }}>상세 보기</button>
-                  <button type="button" disabled={busy || !activeConsultants.length} onClick={() => assignOne(company)}>이 곳만 담당 지정…</button>
+                  {!selfView && <button type="button" disabled={busy || !activeConsultants.length} onClick={() => assignOne(company)}>이 곳만 담당 지정…</button>}
                   {tip && <button type="button" disabled={busy} onClick={() => { setRowMenu(null); onQuickAssign(company, tip.consultant.id); }}>추천: {tip.consultant.display_name}에게 배정</button>}
                   {company.consultant_id && <button type="button" disabled={busy} onClick={() => { setRowMenu(null); onMove(company, null); }}>미배정으로</button>}
                 </div>}</span>

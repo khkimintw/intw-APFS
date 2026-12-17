@@ -13,6 +13,7 @@ import { claimPrice, CLAIM_PRICES } from '../modules/settlementClaim';
 import { downloadManagementLog, downloadSettlementClaim } from '../modules/reportDownloads';
 import { SettlementPeriodList, SettlementTargets, useSettlement } from './settlement/SettlementSchedule';
 import { consultantText } from '../modules/team';
+import { awaitingConsultant, isSelfConsultant } from '../modules/phoneConsult';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
 const Badge = ({ children, tone: t }) => <span className={`pill ${t || ''}`}>{children}</span>;
@@ -36,9 +37,9 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
   const { consultant } = useJoin(companies, peopleById);
   const [noticeFilter,setNoticeFilter]=useState('unsent');
   const [checked,setChecked]=useState([]);
-  const assigned=useMemo(()=>companies.filter(item=>item.consultant_id&&item.status!=='포기')
+  const assigned=useMemo(()=>companies.filter(item=>item.consultant_id&&item.status!=='포기'&&!isSelfConsultant(item))
     .sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))),[companies]);
-  const unassignedCount=companies.filter(item=>!item.consultant_id&&item.status!=='포기').length;
+  const unassignedCount=companies.filter(awaitingConsultant).length;
   const sentOf=company=>assignNoticeSent(emails,company.id);
   const unsent=assigned.filter(company=>!sentOf(company));
   const rows=noticeFilter==='unsent'&&emailReady?unsent:assigned;
@@ -51,7 +52,7 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
   const consultantUnsent=notice.ready?consultantNotices.filter(item=>item.state!=='sent').length:0;
   return <Frame title="배정 관리" desc={admin?'미배정 기업을 지역 기준으로 배정하고, 배정 결과를 기업에 안내 메일로 알립니다.':'나에게 배정된 기업입니다.'} loading={loading} error={error}>
     {admin&&(()=>{
-      const live=companies.filter(item=>item.status!=='포기');
+      const live=companies.filter(item=>item.status!=='포기'&&!isSelfConsultant(item)); // 자체 컨설턴트는 배정 절차 대상 아님
       const done1=live.length-unassignedCount;
       const done2=emailReady?assigned.length-unsent.length:0;
       const scheduled=new Set(sessions.filter(item=>item.kind==='diagnosis'&&(item.scheduled_on||item.appointment_confirmed)).map(item=>item.company_id));
@@ -138,7 +139,7 @@ export function RegionMatchingPanel({companies,people,sessions,onAssign,onBatchA
   const [areaFilter,setAreaFilter]=useState('전체');
   const [chosen,setChosen]=useState({});
   const [checked,setChecked]=useState([]);
-  const unassigned=useMemo(()=>companies.filter(item=>!item.consultant_id&&item.status!=='포기'),[companies]);
+  const unassigned=useMemo(()=>companies.filter(awaitingConsultant),[companies]);
   const areas=useMemo(()=>['전체',...Array.from(new Set(unassigned.map(item=>areaParts(item.address)?.label||'행정구역 미확인'))).sort((a,b)=>a.localeCompare(b,'ko'))],[unassigned]);
   const rows=useMemo(()=>unassigned.filter(item=>areaFilter==='전체'||(areaParts(item.address)?.label||'행정구역 미확인')===areaFilter),[unassigned,areaFilter]);
   const missingAddress=unassigned.filter(item=>!areaParts(item.address)).length;
@@ -261,10 +262,13 @@ const reportQuarter = date => date?.match(/^\d{4}-\d{2}-\d{2}$/)
 
 const won = value => value ? value.toLocaleString('ko-KR') + '원' : '—';
 
-export function SettlementView({ sessions, companies, peopleById = {}, rounds = [], session, loading, error }) {
+export function SettlementView({ sessions, companies, peopleById = {}, rounds = [], session, loading, error, onPick }) {
   const [quarter,setQuarter]=useState(()=>reportQuarter(koreaDate()));
   const [expanded,setExpanded]=useState(null);
-  const {byId,consultant}=useJoin(companies,peopleById);
+  // 경영체에서 컨설턴트를 직접 구한 곳은 컨설턴트 정산에서 빼고 아래에 따로 보여 준다(경영체 별도 정산).
+  const selfCompanies=useMemo(()=>companies.filter(item=>isSelfConsultant(item)&&item.status!=='포기').sort((a,b)=>String(a.business_name).localeCompare(String(b.business_name),'ko')),[companies]);
+  const settleCompanies=useMemo(()=>companies.filter(item=>!isSelfConsultant(item)),[companies]);
+  const {byId,consultant}=useJoin(settleCompanies,peopleById);
   const settlement=useSettlement(session);
   const quarters=[...new Set([reportQuarter(koreaDate()),...sessions.map(item=>reportQuarter(item.scheduled_on)).filter(Boolean)])].sort().reverse();
   const groups=new Map();
@@ -288,7 +292,7 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
       <div className="stat-card"><span>정산 확인</span><strong>—<small> / {count}건</small></strong></div>
     </div>
     <p className="settlement-note">외부용 금액은 청구내역 단가 기준입니다: 기업진단·대면 컨설팅 {won(CLAIM_PRICES.diagnosis)}, 비대면 컨설팅 {won(CLAIM_PRICES.consultingRemote)}, 사업설명회 1회 {won(CLAIM_PRICES.presentation)}. 내부용·정산 확인은 원본 자료 연결 후 표시됩니다.</p>
-    <SettlementTargets session={session} settlement={settlement} quarter={quarter} companies={companies} sessions={sessions} peopleById={peopleById}/>
+    <SettlementTargets session={session} settlement={settlement} quarter={quarter} companies={settleCompanies} sessions={sessions} peopleById={peopleById}/>
     <details className="settle-schedule surface"><summary>분기별 정산 마감일 (2027년 1분기, 2분기 …)</summary>
       <SettlementPeriodList session={session} settlement={settlement} years={[Number(quarter.slice(0,4)),Number(quarter.slice(0,4))+1]} highlight={quarter}/>
     </details>
@@ -308,6 +312,10 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
       })}
       {!rows.length&&<tr><td colSpan={7}>이 분기에 등록된 방문 회차가 없습니다.</td></tr>}</tbody>
     </table></div>
+    <details className="settle-schedule surface self-consultant-list"><summary>경영체 자체 진행 (정산 별도) · {selfCompanies.length}곳</summary>
+      <p className="fine-print">경영체에서 컨설턴트를 직접 구한 곳이에요. 컨설턴트 정산·청구 금액에는 들어가지 않고, KPI에는 1곳당 맞춤형 컨설팅 1건으로 셉니다.</p>
+      {selfCompanies.length?<ul className="overview-checklist">{selfCompanies.map(company=><li key={company.id}><span>{onPick?<button type="button" className="text-button" onClick={()=>onPick(company)}>{company.business_name} ›</button>:company.business_name}</span><b>{company.self_consultant_note||'메모 없음'}</b></li>)}</ul>:<p className="fine-print">해당 경영체가 없습니다.</p>}
+    </details>
     <details className="legacy-export"><summary>업무 기록 상세 XLSX (예전 형식)</summary>
       <WeeklyConsultingExport sessions={sessions} companies={companies} peopleById={peopleById} disabled={!!error}/>
     </details>
