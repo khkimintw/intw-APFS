@@ -3,7 +3,7 @@ import { roleChip } from '../../modules/people.js';
 export const MEMBER_NAV = [
   ['', [['overview', 'home', '대시보드', false], ['schedule', 'calendar', '내 일정', 'member']]],
   ['접수', [['import', 'upload', '엑셀 업로드', true], ['companies', 'building', '기업 목록', false]]],
-  ['수행', [['team', 'users', '컨설턴트 관리', 'team'], ['assign', 'assign', '배정 관리', true], ['roster', 'users', '컨설턴트 명단', true, '/consultants'], ['review', 'edit', '검토 의견서', true]]],
+  ['수행', [['team', 'users', '컨설턴트 관리', 'team'], ['assign', 'assign', '배정 관리', true], ['review', 'edit', '검토 의견서', true]]],
   ['보고·정산', [['reports', 'check', '보고 현황', false], ['settlement', 'coin', '보고·정산', true], ['monthly', 'mail', '월간 보고서 발송', true]]],
   ['일정', [['ir', 'calendar', 'IR 캘린더', true], ['outreach', 'mail', '안내 메일', true]]],
 ];

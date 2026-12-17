@@ -136,6 +136,7 @@ export default function ConsultantRoster({ variant = 'member' }) {
     {pasting && <RosterPaste existing={rows} onImport={async list => { const out = await roster.importRows(list); setNote({ tone: 'ok', text: `${out.inserted}명을 추가했어요.${out.duplicate ? ` 이미 있는 ${out.duplicate}명은 건너뛰었어요.` : ''}` }); return out; }} onClose={() => setPasting(false)} />}
   </>;
 
+  if (variant === 'embed') return <div className="roster-embed">{body}</div>;
   if (variant === 'admin') return <AdminShell title="컨설턴트 명단" subtitle="배정 대상이 되는 컨설턴트를 등록하고 관리해요.">{body}</AdminShell>;
   return <MemberShell active="roster" title="컨설턴트 명단" crumbs={<span>수행</span>}>{body}</MemberShell>;
 }

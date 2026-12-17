@@ -70,7 +70,7 @@ export default function AssignBoard({ companies, consultants, onMove, onQuickAss
     <div className="tile-head"><div><h2 id="assign-board-title">배정 보드</h2><p>경영체를 체크하고 컨설턴트를 고른 뒤 미리보기에서 확정해요. 컨설턴트 카드로 끌어 놓아도 돼요.</p></div>
       <div className="board-tools">
         <button type="button" className="primary" disabled={busy || !unassignedCount || !activeConsultants.length} onClick={onAutoAssign}>자동 배정 제안</button>
-        <Link className="button-link" href="/consultants">컨설턴트 명단</Link>
+        <Link className="button-link" href="/?s=team&tab=roster">컨설턴트 명단</Link>
       </div></div>
     {empty && <div className="roster-empty" role="note">
       <h3>아직 등록된 컨설턴트가 없어요</h3>

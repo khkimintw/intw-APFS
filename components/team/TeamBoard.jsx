@@ -7,6 +7,7 @@ import { KINDS, KIND_LABEL, KIND_SHORT, COMPANY_LABEL, isCompanyConsultant, grou
 import AccountIssueDialog from './AccountIssueDialog';
 import AddConsultantDialog from './AddConsultantDialog';
 import TeamOverview from './TeamOverview';
+import ConsultantRoster from '../roster/ConsultantRoster';
 import ConsultantFitEditor, { FitSummary } from './ConsultantFitEditor';
 import { expertiseSuggestions, planAutoAssign } from '../../modules/consultantRecommend';
 import { canEditFit } from '../../modules/teamScope';
@@ -29,7 +30,8 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
   const [over, setOver] = useState(null);
   const [issuing, setIssuing] = useState(null);
   const [adding, setAdding] = useState(null); // { headId, headName }
-  const [view, setView] = useState('overview'); // overview: 팀 현황(컨설턴트 관리) · board: 배정 보드
+  const [view, setViewState] = useState(() => { if (typeof window === 'undefined') return 'overview'; const fromUrl = new URLSearchParams(window.location.search).get('tab'); return ['overview', 'board', 'roster'].includes(fromUrl) ? fromUrl : (sessionStorage.getItem('apfs-team-view') || 'overview'); });
+  const setView = next => { setViewState(next); try { sessionStorage.setItem('apfs-team-view', next); } catch { /* 저장 못 해도 괜찮음 */ } }; // overview: 팀 현황(컨설턴트 관리) · board: 배정 보드
   const [fitting, setFitting] = useState(null);
   const [plan, setPlan] = useState(null);
   const [newTeam, setNewTeam] = useState(false);
@@ -80,7 +82,11 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
     const fake = Object.entries(loadOf).flatMap(([id, n]) => Array.from({ length: n }, () => ({ consultant_id: id, status: '컨설팅 진행' })));
     setPlan(planAutoAssign(open, members, fake).map(item => ({ ...item, pick: item.consultant?.id || '' })));
   }
-  const tabs = <div className="team-tabs-row"><div className="seg team-view-tabs" role="tablist" aria-label="팀 화면">{[['overview', admin ? '팀 현황' : '우리 팀 현황'], ['board', '배정 보드']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={view === id} className={view === id ? 'selected' : ''} onClick={() => setView(id)}>{label}</button>)}</div>{admin && <button type="button" className="primary team-new" disabled={busy} onClick={() => setNewTeam(true)}>+ 새 팀 만들기</button>}</div>;
+  const TAB_LIST = [['overview', admin ? '팀 현황' : '우리 팀 현황', '팀별 구성원과 담당 경영체'], ['board', '배정 보드', '경영체를 끌어 놓아 배정'], ...(admin ? [['roster', '컨설턴트 명단', '등록·연락처·정원·계정']] : [])];
+  const tabs = <div className="team-tabs-row">
+    <div className="team-cat" role="tablist" aria-label="컨설턴트 관리">{TAB_LIST.map(([id, label, hint]) => <button type="button" role="tab" key={id} aria-selected={view === id} className={view === id ? 'on' : ''} onClick={() => setView(id)}><b>{label}</b><small>{hint}</small></button>)}</div>
+    {admin && view !== 'roster' && <button type="button" className="primary team-new" disabled={busy} onClick={() => setNewTeam(true)}>+ 새 팀 만들기</button>}
+  </div>;
   const dialogs = <>
     {newTeam && <NewTeamDialog consultants={consultants} pseudo={!!session?.pseudoMode} busy={busy} onClose={() => setNewTeam(false)}
       onCreate={({ pickId, name }) => run(async () => {
@@ -94,7 +100,8 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
     {plan && <TeamPlanDialog plan={plan} kind={kind} members={consultants} busy={busy} onPick={(companyId, id) => setPlan(rows => rows.map(row => row.company.id === companyId ? { ...row, pick: id } : row))} onClose={() => setPlan(null)}
       onApply={rows => run(async () => { for (const row of rows) await apiRequest(session, '/team/assignments', { method: 'POST', body: { company_id: row.company.id, consultant_id: row.pick, kind } }); setPlan(null); }, `${rows.length}곳을 ${KIND_LABEL[kind]}(으)로 배정했어요.`)} />}
   </>;
-  if (view === 'overview') return <div className="team-board">{tabs}
+  if (view === 'roster' && admin) return <div className="team-board">{tabs}<ConsultantRoster variant="embed" /></div>;
+  if (view === 'overview' || (view === 'roster' && !admin)) return <div className="team-board">{tabs}
     {error && <p className="alert error" role="alert">{error}</p>}{notice && <p className="alert info" role="status">{notice}</p>}
     <TeamOverview data={data} viewer={viewer} onOpenCompany={onOpenCompany} onEditFit={member => canFit(member) ? setFitting(member) : null} />{dialogs}</div>;
   return <div className="team-board">{tabs}
