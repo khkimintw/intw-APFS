@@ -383,3 +383,53 @@ test('명단 정리: 이름에 붙은 직급, 같은 운용사 다른 표기', a
   assert.equal(normOrg('아이엠투자파트너스(iM, 구.하이투자파트너스)'), normOrg('아이엠투자파트너스'));
   assert.notEqual(normOrg('비하이인베스트먼트'), normOrg('비엔케이벤처투자'));
 });
+
+test('메일 쓰기 값 패널: 쓰인 칸 뽑기·종류·저장 검사·빈 값 세기', async () => {
+  const { usedTokens, tokenKind, tokenPanel, tokenSettingPatch, TOKENS, TOKEN_FIELDS, fillTokens, splitTagged } = await import('../modules/outreach.js');
+  // 제목·본문에서 나온 순서대로 한 번씩
+  assert.deepEqual(usedTokens('[{{행사명}}] {{일시}}', '{{받는분}}님\n{{ 일시 }} {{회신기한}}\n{{응답버튼}}\n{{없는칸}}'), ['행사명', '일시', '받는분', '회신기한', '응답버튼', '없는칸']);
+  assert.deepEqual(usedTokens('', ''), []);
+  // 종류
+  assert.equal(tokenKind('행사명'), 'event'); assert.equal(tokenKind('선정인원'), 'event'); assert.equal(tokenKind('서명'), 'event');
+  assert.equal(tokenKind('날짜'), 'calendar'); assert.equal(tokenKind('회차'), 'calendar');
+  assert.equal(tokenKind('받는분'), 'recipient'); assert.equal(tokenKind('경영체명'), 'recipient');
+  assert.equal(tokenKind('응답버튼'), 'auto'); assert.equal(tokenKind('이미지'), 'auto');
+  assert.equal(tokenKind('없는칸'), 'unknown');
+  for (const token of TOKENS) assert.notEqual(tokenKind(token), 'unknown', token);
+  // 고칠 수 있는 칸은 모두 저장 검사(campaignPayload)를 통과하는 키
+  for (const [token, field] of Object.entries(TOKEN_FIELDS)) assert.ok(field.key in tokenSettingPatch(field.key, '1'), token);
+  // 저장 검사: 날짜 모양·인원 범위·숫자만
+  assert.deepEqual(tokenSettingPatch('reply_by', '2026-11-18'), { reply_by: '2026-11-18' });
+  assert.deepEqual(tokenSettingPatch('reply_by', '11/18'), { reply_by: '' });
+  assert.deepEqual(tokenSettingPatch('quota', '500'), { quota: 100 });
+  assert.deepEqual(tokenSettingPatch('max_attendees', '3명'), { max_attendees: '3' });
+  assert.deepEqual(tokenSettingPatch('evil', 'x'), {});
+  // 패널: 빈 값 세기, 같은 설정 칸(시간·일시)은 한 줄, 받는 분 칸은 읽기 전용 종류
+  const settings = { ...defaultSettings(event), zoom_link: '', sender: '가상 매니저' };
+  const vars = templateVars({ event, settings, recipient: { greeting: '김가온 심사역님', org: '가온벤처스', kind: 'investor' } });
+  const panel = tokenPanel({ subject: '{{행사명}} {{시간}}', body: '{{받는분}} {{일시}} {{줌링크}} {{경영체명}} {{응답버튼}} {{보내는사람이름}} {{보내는사람}}', vars });
+  assert.deepEqual(panel.rows.map(row => row.id), ['title', 'time', '받는분', 'zoom_link', '경영체명', '응답버튼', 'sender']);
+  assert.deepEqual(panel.rows.find(row => row.id === 'time').tokens.map(item => item.token), ['시간', '일시']);
+  assert.equal(panel.rows.find(row => row.id === 'sender').tokens[0].value, '가상');
+  assert.equal(panel.emptyCount, 2); assert.deepEqual(panel.missing.sort(), ['경영체명', '줌링크'].sort());
+  assert.ok(panel.rows.find(row => row.id === 'zoom_link').empty); assert.ok(!panel.rows.find(row => row.id === '응답버튼').empty);
+  // 값을 채우면(창에서 고친 값) 빈 값이 줄어든다
+  const filled = templateVars({ event, settings: { ...settings, ...tokenSettingPatch('zoom_link', 'https://zoom.us/j/1') }, recipient: { greeting: 'x', kind: 'company', name: '가나농장' } });
+  assert.equal(tokenPanel({ subject: '', body: '{{줌링크}} {{경영체명}}', vars: filled }).emptyCount, 0);
+  // 미리보기 표시: 어느 칸에서 온 값인지 나눌 수 있고, 응답버튼 자리는 그대로
+  const tagged = fillTokens('안녕 {{받는분}}, {{줌링크}}\n{{응답버튼}}', { 받는분: 'A님', 줌링크: '', 응답버튼: '{{응답버튼}}' }, { mark: true, tag: true });
+  assert.ok(tagged.endsWith('\n{{응답버튼}}'));
+  assert.deepEqual(splitTagged(tagged), [{ text: '안녕 ' }, { text: 'A님', token: '받는분' }, { text: ', ' }, { text: '[미입력: 줌링크]', token: '줌링크' }, { text: '\n{{응답버튼}}' }]);
+});
+
+test('가상 화면: 메일 쓰기 창에서 고친 값이 회차 설정에 합쳐져 저장된다', async () => {
+  const { handlePseudoOutreach } = await import('../modules/pseudoOutreach.js');
+  const { tokenSettingPatch } = await import('../modules/outreach.js');
+  const d = { irEvents: [{ ...event, id: 'p-ir-17' }], companies: [] };
+  const session = { pseudoMode: 'admin' };
+  handlePseudoOutreach(d, session, '/outreach/p-ir-17', 'GET');
+  const out = handlePseudoOutreach(d, session, '/outreach/p-ir-17', 'PUT', { settings: tokenSettingPatch('quota', '7') }).out;
+  assert.equal(out.settings.quota, 7); assert.equal(out.settings.sender, '가상 매니저');
+  const again = handlePseudoOutreach(d, session, '/outreach/p-ir-17', 'PUT', { settings: tokenSettingPatch('edu_date', '2026-11-24') }).out;
+  assert.equal(again.settings.quota, 7); assert.equal(again.settings.edu_date, '2026-11-24');
+});

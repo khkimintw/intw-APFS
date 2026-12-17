@@ -318,13 +318,28 @@ export function templateVars({ event, settings, recipient, senderName }) {
 // {{이미지}}는 남겨 둔다(HTML로 바꿀 때 본문 이미지 자리).
 // mark: 미리보기용. 비어 있는 칸을 '[미입력: 줌링크]'처럼 눈에 띄게 남긴다(보내기는 빈칸이 있으면 막힌다).
 const SPECIAL = ['이미지', '응답버튼'];
-export function fillTokens(text, vars, { mark = false } = {}) {
+// tag: 미리보기용. 채운 값을 표시 문자(TAG_OPEN 칸 TAG_MID 값 TAG_CLOSE)로 감싸 어느 칸에서 왔는지 알 수 있게 한다(splitTagged로 나눔).
+export const TAG_OPEN = '\uE000', TAG_MID = '\uE001', TAG_CLOSE = '\uE002';
+export function fillTokens(text, vars, { mark = false, tag = false } = {}) {
   return String(text || '').replace(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g, (all, key) => {
     if (key === '이미지') return all;
     const value = key in vars ? vars[key] : undefined;
-    if (mark && !SPECIAL.includes(key) && !String(value ?? '').trim()) return `[미입력: ${key}]`;
-    return value === undefined ? all : value;
+    const wrap = out => (tag && !SPECIAL.includes(key) ? TAG_OPEN + key + TAG_MID + out + TAG_CLOSE : out);
+    if (mark && !SPECIAL.includes(key) && !String(value ?? '').trim()) return wrap(`[미입력: ${key}]`);
+    return value === undefined ? all : wrap(value);
   });
+}
+// 감싼 글을 [{ text, token }] 조각으로(token이 없으면 문안 그대로인 부분).
+export function splitTagged(text) {
+  const out = [], re = /\uE000([^\uE001]*)\uE001([^\uE002]*)\uE002/g;
+  let at = 0;
+  for (const m of String(text || '').matchAll(re)) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    out.push({ text: m[2], token: m[1] });
+    at = m.index + m[0].length;
+  }
+  if (at < String(text || '').length) out.push({ text: String(text).slice(at) });
+  return out;
 }
 export function missingTokens(text, vars) {
   const out = new Set();
@@ -337,6 +352,75 @@ export function missingTokens(text, vars) {
 
 export function renderMail(template, vars, options = {}) {
   return { subject: fillTokens(template.subject, vars, options).replace(/\s+/g, ' ').trim(), body: fillTokens(template.body, vars, options).trim() };
+}
+
+// ── 메일 쓰기 창의 '이 메일에 들어가는 값' 패널 ──
+// 칸 종류: event = 회차 행사 정보(캠페인 설정, 창에서 바로 고침) · calendar = IR 캘린더의 행사 일정에서 옴(읽기 전용)
+//          recipient = 받는 분마다 자동 · auto = 보낼 때 자동(응답 버튼·본문 이미지) · unknown = 모르는 칸(채울 수 없음)
+// field: 고칠 설정 칸(campaignPayload가 받는 키)과 입력 모양.
+export const TOKEN_FIELDS = {
+  행사명: { key: 'title', label: '행사명' },
+  공식행사명: { key: 'official_title', label: '공식 행사명' },
+  시간: { key: 'time', label: '시간', placeholder: '13:30~17:00' },
+  일시: { key: 'time', label: '시간', placeholder: '13:30~17:00', note: '날짜는 IR 캘린더의 IR 발표 일정에서 와요. 여기서는 시간만 고쳐요.' },
+  장소: { key: 'place', label: '장소' },
+  행사장: { key: 'venue', label: '행사장' },
+  행사장주소: { key: 'address', label: '행사장 주소' },
+  회신기한: { key: 'reply_by', label: '회신 기한', input: 'date' },
+  내용: { key: 'content', label: '내용' },
+  분야: { key: 'field', label: '분야' },
+  수당: { key: 'fee', label: '수당' },
+  수당금액: { key: 'fee_amount', label: '수당 금액', placeholder: '20만원' },
+  선정인원: { key: 'quota', label: '선정 인원', input: 'number', min: 1, max: 100 },
+  보내는사람: { key: 'sender', label: '보내는 사람', placeholder: '홍길동 매니저' },
+  보내는사람이름: { key: 'sender', label: '보내는 사람', placeholder: '홍길동 매니저', note: "'홍길동 매니저'면 이름 '홍길동'만 들어가요." },
+  서명: { key: 'signature', label: '서명', input: 'textarea' },
+  자료기한: { key: 'deck_due', label: 'IR 자료 회신 기한', input: 'date' },
+  발표시간: { key: 'talk_time', label: '발표시간', placeholder: '10분 발표 & 5분 질의응답' },
+  교육일: { key: 'edu_date', label: '사전 줌 교육 날짜', input: 'date' },
+  교육시간: { key: 'edu_time', label: '교육 시간', placeholder: '15:00 ~ 16:00' },
+  참여경영체수: { key: 'company_count', label: '참여 경영체 수', input: 'number', min: 1, max: 999 },
+  줌링크: { key: 'zoom_link', label: '줌 링크', input: 'url', placeholder: 'https://zoom.us/j/…' },
+  회의ID: { key: 'zoom_id', label: '회의 ID', placeholder: '000 000 0000' },
+  줌암호: { key: 'zoom_pw', label: '줌 암호' },
+  회신메일: { key: 'reply_to', label: '회신 받을 주소', input: 'email', note: '비우면 사이트 공통 회신 주소가 들어가요.' },
+  최대참석인원: { key: 'max_attendees', label: '최대 참석 인원', input: 'number', min: 1, max: 99 },
+};
+const CALENDAR_TOKENS = ['회차', '사업연도', '날짜', '행사일', '월일', '월일점', '행사월일', '요일'];
+const RECIPIENT_TOKENS = ['받는분', '기관', '경영체명'];
+const AUTO_TOKENS = ['응답버튼', '이미지'];
+export const TOKEN_KIND_LABEL = { event: '행사 정보', calendar: 'IR 캘린더에서', recipient: '받는 분마다 자동', auto: '자동', unknown: '알 수 없는 칸' };
+
+// 제목·본문에 실제로 쓰인 칸(나온 순서대로, 한 번씩).
+export function usedTokens(subject, body) {
+  const out = [];
+  for (const [, key] of `${subject || ''}\n${body || ''}`.matchAll(/\{\{\s*([가-힣a-zA-Z]+)\s*\}\}/g)) if (!out.includes(key)) out.push(key);
+  return out;
+}
+export function tokenKind(token) {
+  if (TOKEN_FIELDS[token]) return 'event';
+  if (CALENDAR_TOKENS.includes(token)) return 'calendar';
+  if (RECIPIENT_TOKENS.includes(token)) return 'recipient';
+  if (AUTO_TOKENS.includes(token)) return 'auto';
+  return 'unknown';
+}
+// 패널 줄: 같은 설정 칸을 쓰는 칸(시간·일시, 보내는사람·보내는사람이름)은 한 줄로 묶는다.
+export function tokenPanel({ subject, body, vars }) {
+  const missing = new Set(missingTokens(`${subject || ''}\n${body || ''}`, vars || {}));
+  const rows = [], byKey = {};
+  for (const token of usedTokens(subject, body)) {
+    const kind = tokenKind(token), field = TOKEN_FIELDS[token] || null;
+    const item = { token, value: token === '응답버튼' || token === '이미지' ? '' : String(vars?.[token] ?? ''), empty: missing.has(token) };
+    if (field && byKey[field.key]) { byKey[field.key].tokens.push(item); byKey[field.key].empty ||= item.empty; continue; }
+    const row = { id: field ? field.key : token, kind, field, tokens: [item], empty: item.empty };
+    if (field) byKey[field.key] = row;
+    rows.push(row);
+  }
+  return { rows, emptyCount: missing.size, missing: [...missing] };
+}
+// 창에서 고친 한 칸을 저장할 모양으로(행사 정보 탭과 같은 검사: campaignPayload).
+export function tokenSettingPatch(key, value) {
+  return campaignPayload({ settings: { [key]: value } }).settings || {};
 }
 
 const esc = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));

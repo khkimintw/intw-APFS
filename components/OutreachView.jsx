@@ -6,7 +6,7 @@ import { koreaDate } from '../modules/operationsDashboard';
 import { koreanDay } from '../modules/irCalendar';
 import {
   STEPS, stepById, stepLabel, stepDday, stepDate, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
-  eventDate, upcomingPresentations, parseContacts, parseContactBook, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
+  eventDate, upcomingPresentations, splitTagged, tokenKind, TOKEN_FIELDS, tokenPanel, tokenSettingPatch, TOKEN_KIND_LABEL, parseContacts, parseContactBook, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
 } from '../modules/outreach';
 import { uploadOutreachFile } from '../modules/outreachFiles';
 import RecruitTab from './outreach/RecruitTab';
@@ -143,9 +143,9 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
       : tab === 'contacts' ? <ContactsTab session={session} ctx={ctx} settings={settings} eventId={eventId} onChanged={() => load(true)} onError={setError} onToast={onToast} />
       : tab === 'companies' ? <CompaniesTab ctx={ctx} />
       : tab === 'history' ? <HistoryTab ctx={ctx} session={session} eventId={eventId} />
-      : <SettingsTab key={ctx.campaign?.id} settings={settings} event={ctx.event} senderName={senderName} onSave={value => saveCampaign({ settings: value }, '행사 정보를 저장했어요.')} />}
+      : <SettingsTab key={(ctx.campaign?.id || '') + (ctx.campaign?.updated_at || '')} settings={settings} event={ctx.event} senderName={senderName} onSave={value => saveCampaign({ settings: value }, '행사 정보를 저장했어요.')} />}
     {ctx && step && <Composer key={eventId + step.id} session={session} ctx={ctx} step={step} settings={settings} senderName={senderName} eventId={eventId}
-      onClose={() => setOpenStep('')} onSent={() => load(true)} onSaveTemplate={template => saveCampaign({ templates: { [step.id]: template } }, '이 단계 문안을 저장했어요.')} onToast={onToast} />}
+      onClose={() => setOpenStep('')} onSent={() => load(true)} onSaveSettings={patch => saveCampaign({ settings: patch })} onSaveTemplate={template => saveCampaign({ templates: { [step.id]: template } }, '이 단계 문안을 저장했어요.')} onToast={onToast} />}
   </div>;
 }
 
@@ -172,7 +172,10 @@ function StepList({ ctx, states, onOpen, onSettings, onMark }) {
   <p className="fine-print">D-21·18·15·7은 행사일({koreanDay(eventDate(ctx.event))}) 기준이에요. 경영체 행사 안내 메일은 이번 회차 IR 발표에 선정된 경영체(포기 제외)께만 가고, 기본 D-10이며 '행사 정보·서명' 탭에서 보낼 날을 바꿀 수 있어요. 확정 안내는 '모집 현황'에서 확정으로 표시한 분께 보내요. 확정이 정원(기본 10명)에 차면 남은 모집은 멈추고 확정 메일 알림이 바로 떠요.</p></div>;
 }
 
-function Composer({ session, ctx, step, settings, senderName, eventId, onClose, onSent, onSaveTemplate, onToast }) {
+function Composer({ session, ctx, step, settings: savedSettings, senderName, eventId, onClose, onSent, onSaveSettings, onSaveTemplate, onToast }) {
+  // 창에서 고치는 중인 행사 정보 값(저장 전에도 미리보기에 바로 반영)
+  const [draft, setDraft] = useState({}), [saveState, setSaveState] = useState({});
+  const settings = useMemo(() => ({ ...savedSettings, ...draft }), [savedSettings, draft]);
   const base = stepTemplate(ctx.campaign, step);
   const [subject, setSubject] = useState(base.subject), [body, setBody] = useState(base.body);
   const [common, setCommon] = useState(base.attachments);
@@ -182,16 +185,18 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
   const [previewKey, setPreviewKey] = useState(() => candidates.find(item => item.selected)?.key || candidates[0]?.key || '');
   const [busy, setBusy] = useState(''), [problem, setProblem] = useState(''), [confirm, setConfirm] = useState(false), [progress, setProgress] = useState(null), [query, setQuery] = useState('');
   const [testTo, setTestTo] = useState('khkim.intw@gmail.com'), [testNote, setTestNote] = useState('');
-  const bodyRef = useRef(null);
+  const bodyRef = useRef(null), panelRef = useRef(null), timers = useRef({});
   const dirty = subject !== base.subject || body !== base.body || JSON.stringify(common) !== JSON.stringify(base.attachments);
   const chosen = candidates.filter(item => picked.has(item.key));
   const preview = candidates.find(item => item.key === previewKey) || chosen[0] || null;
   const varsFor = recipient => templateVars({ event: ctx.event, settings, recipient, senderName });
   const mailFor = recipient => renderMail({ subject, body }, varsFor(recipient));
   // 미리보기: 빈칸은 '[미입력: 줌링크]'로 보여 보내기 전에 눈에 띄게(빈칸이 있으면 보내기 버튼은 막힌다)
-  const previewFor = recipient => renderMail({ subject, body }, varsFor(recipient), { mark: true });
+  const previewFor = recipient => renderMail({ subject, body }, varsFor(recipient), { mark: true, tag: true });
   const filesFor = recipient => [...common, ...(personal[recipient.key] || [])];
   const missing = preview ? missingTokens(subject + '\n' + body, varsFor(preview)) : [];
+  // 값 패널: 받는 사람이 없으면 받는 분 칸 없이 행사 값만 계산한다.
+  const panel = tokenPanel({ subject, body, vars: varsFor(preview) });
   const oversize = chosen.filter(item => attachmentsTotal(filesFor(item)) > MAX_ATTACH_BYTES || filesFor(item).length > MAX_ATTACH_COUNT);
   // 모집 메일: 응답 버튼 자리(받는 분마다 전용 링크). 문안에 {{응답버튼}}이 없으면 맨 아래에 들어간다.
   const BUTTONS_MARK = '▶ [참석 가능]  [대리 참석]  [참석 어려움]  ← 받는 분 전용 응답 버튼';
@@ -200,7 +205,33 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
 
   useEffect(() => { const esc = event => { if (event.key === 'Escape' && !busy && !progress?.running) onClose(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [busy, progress, onClose]);
 
+  const draftRef = useRef(draft); draftRef.current = draft;
+  const saveRef = useRef(onSaveSettings); saveRef.current = onSaveSettings;
+  // 창을 닫을 때 아직 저장 안 된 값은 바로 저장한다.
+  useEffect(() => () => { for (const [key, timer] of Object.entries(timers.current)) { window.clearTimeout(timer); if (key in draftRef.current) saveRef.current(tokenSettingPatch(key, draftRef.current[key])); } }, []);
+  // 값 하나 저장: 입력을 멈추고 0.8초 뒤(또는 칸을 벗어날 때) 행사 정보·서명 탭과 같은 곳에 저장한다.
+  async function saveValue(key, value) {
+    window.clearTimeout(timers.current[key]); delete timers.current[key];
+    setSaveState(current => ({ ...current, [key]: 'saving' }));
+    const ok = await onSaveSettings(tokenSettingPatch(key, value));
+    setSaveState(current => ({ ...current, [key]: ok ? 'saved' : 'error' }));
+    if (ok) setDraft(current => { if (current[key] !== value) return current; const next = { ...current }; delete next[key]; return next; });
+  }
+  function editValue(key, value) {
+    setDraft(current => ({ ...current, [key]: value }));
+    setSaveState(current => ({ ...current, [key]: 'dirty' }));
+    window.clearTimeout(timers.current[key]);
+    timers.current[key] = window.setTimeout(() => saveValue(key, value), 800);
+  }
+  function flushValue(key) { if (timers.current[key]) saveValue(key, settings[key] ?? ''); }
+  function focusValue(token) {
+    const row = panelRef.current?.querySelector(`[data-token~="${token}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  }
   function insertToken(token) {
+    window.setTimeout(() => focusValue(token), 60);
     const el = bodyRef.current, text = `{{${token}}}`;
     if (!el) { setBody(body + text); return; }
     const start = el.selectionStart ?? body.length, end = el.selectionEnd ?? body.length;
@@ -272,7 +303,8 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
           <label className="ob-field">제목<input value={subject} maxLength={300} onChange={event => setSubject(event.target.value)} /></label>
           <label className="ob-field">본문<textarea ref={bodyRef} rows={16} value={body} onChange={event => setBody(event.target.value)} /></label>
           <div className="ob-tokens" aria-label="자동으로 채워지는 칸">{TOKENS.map(token => <button type="button" key={token} onClick={() => insertToken(token)}>{token}</button>)}</div>
-          <p className="fine-print">{'{{받는분}}'} 같은 칸은 받는 사람마다 자동으로 채워져요. {'{{이미지}}'} 자리에 '본문에 넣기'를 켠 이미지(포스터 등)가 들어가요.</p>
+          <p className="fine-print">{'{{받는분}}'} 같은 칸은 받는 사람마다 자동으로 채워져요. {'{{이미지}}'} 자리에 '본문에 넣기'를 켠 이미지(포스터 등)가 들어가요. 칸 이름을 누르면 본문에 넣고, 아래 값 칸으로 이동해요.</p>
+          <TokenValues panel={panel} settings={settings} saveState={saveState} panelRef={panelRef} onEdit={editValue} onFlush={flushValue} />
           <div className="ob-row">
             <button type="button" className="ghost-button" disabled={!dirty || !!busy} onClick={async () => { setBusy('save'); await onSaveTemplate({ subject, body, attachments: common }); setBusy(''); }}>이 문안·공통 첨부 저장</button>
             <button type="button" className="text-button" onClick={() => { setSubject(DEFAULT_TEMPLATES[step.template].subject); setBody(DEFAULT_TEMPLATES[step.template].body); }}>기본 문안으로</button>
@@ -301,11 +333,11 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
           <h3>미리보기 {preview && <small>{preview.name}</small>}</h3>
           {previewMail ? <div className="ob-mail">
             <p className="ob-mail-to">받는 사람: {preview.email || '이메일 없음'}</p>
-            <p className="ob-mail-subject">{previewMail.subject}</p>
-            <pre>{withButtons(mailText(previewMail.body.replace(/^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m, filesFor(preview).some(file => file.inline) ? '[본문 이미지: ' + filesFor(preview).filter(file => file.inline).map(file => file.name).join(', ') + ']' : '').replace(/^[ \t]*\{\{\s*응답버튼\s*\}\}[ \t]*$/m, BUTTONS_MARK)))}</pre>
+            <p className="ob-mail-subject"><Tagged text={previewMail.subject} /></p>
+            <pre><Tagged text={withButtons(mailText(previewMail.body.replace(/^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m, filesFor(preview).some(file => file.inline) ? '[본문 이미지: ' + filesFor(preview).filter(file => file.inline).map(file => file.name).join(', ') + ']' : '').replace(/^[ \t]*\{\{\s*응답버튼\s*\}\}[ \t]*$/m, BUTTONS_MARK)))} /></pre>
             {filesFor(preview).filter(file => !file.inline).length > 0 && <p className="ob-mail-files">첨부 {filesFor(preview).filter(file => !file.inline).map(file => file.name).join(', ')}</p>}
           </div> : <p className="empty-state">받는 사람을 고르면 실제로 갈 메일이 보여요.</p>}
-          {missing.length > 0 && <p className="field-error" role="alert">비어 있는 칸: {missing.join(', ')} — '행사 정보·서명' 탭에서 채워 주세요.</p>}
+          {missing.length > 0 && <p className="field-error" role="alert">비어 있는 칸: {missing.join(', ')} — 왼쪽 '이 메일에 들어가는 값'에서 바로 채울 수 있어요.</p>}
           {session?.pseudoMode && previewMail && <div className="ob-testmail"><b>테스트 메일로 받아 보기</b><p className="fine-print">미리보기 중인 {preview.name}님께 갈 메일을 아래 테스트 주소로 실제로 보내요(허용된 주소만).</p>
             <div className="ob-row"><input type="email" aria-label="테스트 받는 주소" value={testTo} onChange={event => setTestTo(event.target.value)} /><button type="button" className="ghost-button" disabled={!!busy || missing.length > 0} onClick={sendTest}>{busy === 'test' ? '보내는 중…' : '테스트 발송'}</button></div>
             {testNote && <p className="fine-print" role="status">{testNote}</p>}</div>}
@@ -327,6 +359,45 @@ function Composer({ session, ctx, step, settings, senderName, eventId, onClose, 
         <div className="modal-actions"><button type="button" onClick={() => setConfirm(false)}>취소</button><button type="button" className="primary" onClick={send}>보내기</button></div>
       </div>}
     </div>
+  </div>;
+}
+
+// 미리보기 글: 칸에서 채운 부분에 마우스를 올리면 어느 칸·어디 값인지 보인다.
+function Tagged({ text }) {
+  return splitTagged(text).map((part, index) => (part.token
+    ? <span key={index} className={'ob-filled' + (/^\[미입력: /.test(part.text) ? ' empty' : '')} title={tokenSource(part.token)}>{part.text}</span>
+    : part.text));
+}
+const tokenSource = token => {
+  const kind = tokenKind(token), field = TOKEN_FIELDS[token];
+  return `{{${token}}} · ${TOKEN_KIND_LABEL[kind]}${field ? ` '${field.label}'` : ''}${token === '일시' ? ' (날짜는 IR 캘린더)' : ''}`;
+};
+const SAVE_LABEL = { dirty: '입력 중…', saving: '저장 중…', saved: '저장됨', error: '저장 못 함' };
+// 메일 쓰기 창의 '이 메일에 들어가는 값': 문안에 쓰인 칸만, 지금 들어갈 값과 함께. 행사 정보 칸은 여기서 바로 고친다.
+function TokenValues({ panel, settings, saveState, panelRef, onEdit, onFlush }) {
+  if (!panel.rows.length) return null;
+  const input = row => {
+    const { key, input: type = 'text', placeholder, min, max } = row.field;
+    const props = { id: 'ob-v-' + key, value: settings[key] ?? '', placeholder, onChange: event => onEdit(key, event.target.value), onBlur: () => onFlush(key), 'aria-invalid': row.empty || undefined };
+    return type === 'textarea' ? <textarea rows={3} {...props} /> : <input type={type} min={min} max={max} {...props} />;
+  };
+  return <div className="ob-values" ref={panelRef} aria-label="이 메일에 들어가는 값">
+    <div className="ob-row ob-between"><h3>이 메일에 들어가는 값</h3>
+      {panel.emptyCount > 0 ? <span className="pill red" role="status">빈 값 {panel.emptyCount}개 — 채워야 보낼 수 있어요</span> : <span className="pill green">모두 채워짐</span>}</div>
+    <p className="fine-print">행사 정보 칸은 여기서 고치면 '행사 정보·서명' 탭에도 같이 저장되고 미리보기에 바로 보여요.</p>
+    <ul>{panel.rows.map(row => <li key={row.id} data-token={row.tokens.map(item => item.token).join(' ')} className={'ob-value ' + row.kind + (row.empty ? ' empty' : '')}>
+      <div className="ob-value-head"><span>{row.tokens.map(item => <code key={item.token}>{`{{${item.token}}}`}</code>)}</span>
+        <small>{row.field ? row.field.label : TOKEN_KIND_LABEL[row.kind]}{row.field && saveState[row.field.key] && <em className={'ob-save ' + saveState[row.field.key]}> · {SAVE_LABEL[saveState[row.field.key]]}</em>}</small></div>
+      {row.kind === 'event' ? <>
+        {input(row)}
+        {row.tokens.some(item => item.value && item.value !== String(settings[row.field.key] ?? '')) && <small className="fine-print">들어가는 모양: {row.tokens.map(item => item.value || '[미입력]').join(' / ')}</small>}
+        {row.field.note && <small className="fine-print">{row.field.note}</small>}
+      </>
+      : row.kind === 'calendar' ? <p className="ob-value-ro">{row.tokens[0].value || '[미입력]'} <small>IR 캘린더의 IR 발표 일정에서 와요 · 바꾸려면 IR 캘린더에서 일정을 고쳐 주세요</small></p>
+      : row.kind === 'recipient' ? <p className="ob-value-ro">{row.tokens[0].value || (row.empty ? '[미입력]' : '')} <small>받는 분마다 자동{row.tokens[0].value ? ' · 지금은 미리보기 중인 분 값' : ''}</small></p>
+      : row.kind === 'auto' ? <p className="ob-value-ro">{row.tokens[0].token === '응답버튼' ? '[참석 가능] [대리 참석] [참석 어려움]' : '본문에 넣기를 켠 이미지'} <small>{row.tokens[0].token === '응답버튼' ? '받는 분 전용 버튼 (자동) · 버튼 이름은 고정이에요' : '보낼 때 자동'}</small></p>
+      : <p className="ob-value-ro">[미입력] <small>모르는 칸이에요 · 칸 이름을 확인해 주세요</small></p>}
+    </li>)}</ul>
   </div>;
 }
 

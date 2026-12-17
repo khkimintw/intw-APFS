@@ -1148,3 +1148,18 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .pseudo-mini-menu>button em{font-style:normal;color:#9a8650;font-size:10.5px;font-weight:400}
 .pseudo-mini-tools{display:flex;justify-content:space-between;gap:6px;margin-top:2px}
 .pseudo-mini-menu .pseudo-mini-tools button{border:0;background:none;padding:2px 0;font-size:11px;color:#8a7440;text-decoration:underline}
+/* 안내 메일 쓰기: 이 메일에 들어가는 값 */
+.ob-values{border:1px solid #dbe3e8;border-radius:10px;padding:10px 12px;background:#fbfcfd;display:grid;gap:6px}
+.ob-values ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:340px;overflow:auto}
+.ob-value{display:grid;gap:3px;padding:6px 8px;border-radius:8px;border:1px solid transparent;transition:background .3s}
+.ob-value.empty{border-color:#f0b9b3;background:#fff5f4}
+.ob-value.flash{animation:ob-flash 1.2s ease}
+@keyframes ob-flash{0%{background:#fff1c2}100%{background:transparent}}
+.ob-value-head{display:flex;justify-content:space-between;gap:6px;align-items:baseline;flex-wrap:wrap}
+.ob-value-head code{font-size:11px;background:#e8f1ee;color:#1d4a3c;border-radius:6px;padding:1px 6px;margin-right:4px}
+.ob-value-head small{font-size:11px;color:var(--muted)}
+.ob-value input,.ob-value textarea{border:1px solid #dbe3e8;border-radius:7px;padding:6px 8px;font-size:12.5px;width:100%;box-sizing:border-box}
+.ob-value input[aria-invalid],.ob-value textarea[aria-invalid]{border-color:#d9534f}
+.ob-value-ro{margin:0;font-size:12.5px}.ob-value-ro small{color:var(--muted);font-size:11px;margin-left:4px}
+.ob-save{font-style:normal}.ob-save.saved{color:#0a7a5a}.ob-save.error{color:#c0392b}.ob-save.saving,.ob-save.dirty{color:#9a7b1c}
+.ob-filled{background:#eef6f2;border-bottom:1px dotted #7fb39c;cursor:help}.ob-filled.empty{background:#fdecea;border-bottom-color:#d9534f;color:#b03a2e}
