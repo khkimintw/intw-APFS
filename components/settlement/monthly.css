@@ -46,3 +46,8 @@
 .monthly-report mark.monthly-unknown{background:#fde3e1;color:#b83c35;border-radius:3px;padding:0 2px;text-decoration:underline wavy #b83c35}
 .monthly-kind-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .monthly-add{max-width:320px;border:1px dashed var(--brand);border-radius:10px;padding:6px 10px;color:var(--brand-ink);background:#fff}
+.monthly-company-link{all:unset;display:block;cursor:pointer;font-size:12px;font-weight:700;color:var(--brand-ink);margin-bottom:4px}
+.monthly-company-link:hover{text-decoration:underline}
+.monthly-row-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.monthly-row-tools label{cursor:pointer}
+.monthly-kind-zip{white-space:nowrap}

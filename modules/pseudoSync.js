@@ -14,18 +14,19 @@ export const PSEUDO_STORES = [{ key: PSEUDO_KEY, prefix: '' }, { key: SETTLEMENT
 // 기록 묶음(collection). 배열은 id(또는 KEY_FN)로 한 줄씩, 맵은 키마다 한 줄, 그 밖의 값은 _meta 한 줄.
 export const ARRAY_COLLECTIONS = [
   'companies', 'sessions', 'consultants', 'profiles', 'reportVersions', 'emails', 'irEvents', 'aiRuns', 'batches', 'audits', 'feedback', 'activity',
-  'notifications', 'consultantNotices', 'contactReveals', 'callLogs', 'teamAssignments', 'kpiSettings', 'weeklySkips',
+  'notifications', 'consultantNotices', 'contactReveals', 'callLogs', 'teamAssignments', 'kpiSettings', 'weeklySkips', 'availability',
   'investorContacts', 'outreachCampaigns', 'outreachMessages', 'outreachParticipants',
   'settlement_periods', 'settlement_submissions',
 ];
 const KEY_FN = {
+  availability: row => `${row.consultant_id}:${row.month}`,
   outreachParticipants: row => `${row.campaign_id}:${row.contact_id}`,
   weeklySkips: row => String(row.week_start || ''),
   kpiSettings: row => String(row.id || row.kpi || ''),
 };
 export const MAP_COLLECTIONS = ['avatars', 'feedbackShots', 'pseudoInboxSeen', 'seedHashes'];
 // 한 줄(_meta)로 두는 값. 여기 없는 새 칸도 _meta로 올라가지만, 테스트가 이 목록에 넣으라고 알려 준다.
-export const META_KEYS = ['seedVersion', 'privacy', 'mailReplyTo', 'notifyTime', 'notifyDayBefore', 'realRoster', 'monthlyReports', 'pseudoApiKeys', 'pseudoApiKeyEvents'];
+export const META_KEYS = ['seedVersion', 'privacy', 'mailReplyTo', 'notifyTime', 'notifyDayBefore', 'realRoster', 'monthlyReports', 'pseudoApiKeys', 'pseudoApiKeyEvents', 'availabilityMail'];
 export const SYSTEM_COLLECTIONS = ['_meta', '_order'];
 export const ALLOWED_COLLECTIONS = [...ARRAY_COLLECTIONS, ...MAP_COLLECTIONS, ...SYSTEM_COLLECTIONS];
 const BIG = new Set(['avatars', 'feedbackShots']);

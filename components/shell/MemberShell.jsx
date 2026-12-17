@@ -84,7 +84,7 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
               const query = '/?s=outreach' + (eventId ? '&e=' + encodeURIComponent(eventId) : '') + (step ? '&st=' + encodeURIComponent(step) : '');
               if (onNavigate) window.dispatchEvent(new CustomEvent(OUTREACH_OPEN, { detail: { eventId, step } })); else router.push(query);
             }} />}
-            <NotificationBell session={pseudoMode ? serviceSession : session} disabled={!!pseudoMode && !admin} refreshKey={notifyKey} />
+            <NotificationBell session={pseudoMode ? serviceSession : session} refreshKey={notifyKey} />
             <QuickSwitch />
             <MeButton profile={profile}><Icon name="user" size={16} /><span className="hide-narrow me-name">{profile.display_name || '업무 계정'} 님<em>{meRole(profile)}</em>{pseudoMode && <span className="pseudo-tag">가상</span>}</span></MeButton>
             {canSeeAdminSite(profile) && <Link className="util-link strong" href={adminHref}><Icon name="shield" size={16} /><span className="hide-narrow">관리자 페이지</span><Icon name="chevron" size={13} className="hide-narrow" /></Link>}

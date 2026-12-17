@@ -174,6 +174,8 @@ const newest = (a, b) => String(b.created_at || '').localeCompare(String(a.creat
  * consultantName(company) → 담당 컨설턴트 이름
  * 돌려주는 줄: { key, kind, company_id, company, consultant, reason, reportDate, source, sourceId, bucket, path, originalName, size, include, warnings[] }
  */
+const STAGE_AUTO = new Set(['보고서 검수', '완료']);
+const prevMonth = month => { const [y, m] = month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 export function buildMonthlyLists({ month, companies = [], sessions = [], versions = [], consultantName = () => '', pins = null }) {
   const { start, end } = monthRange(month);
   const inMonth = day => isDay(day) && day >= start && day <= end;
@@ -192,7 +194,16 @@ export function buildMonthlyLists({ month, companies = [], sessions = [], versio
       row.uploads.push(version); rows.set(version.company_id, row);
     }
     for (const id of pins?.[kind.id] || []) if (byId.has(id) && !rows.has(id)) rows.set(id, { visits: [], uploads: [], pinned: true });
-    const list = [...rows].map(([companyId, { visits, uploads }]) => {
+    // 진행 단계로 자연스럽게: '보고서 검수'는 늘, '완료'는 최근(이 달·지난달) 보고서가 있는 곳만(오래전에 끝난 곳이 매달 쌓이지 않게). 이 종류 보고서가 있어야 넣는다.
+    const prevStart = monthRange(prevMonth(month)).start;
+    for (const company of companies) {
+      if (rows.has(company.id) || !STAGE_AUTO.has(company.status)) continue;
+      const mine = versions.filter(item => item.company_id === company.id && item.kind === kind.id);
+      if (!mine.length) continue;
+      if (company.status === '완료' && !versions.some(item => item.company_id === company.id && kstDay(item.created_at) >= prevStart && kstDay(item.created_at) <= end)) continue;
+      rows.set(company.id, { visits: [], uploads: [], stage: company.status });
+    }
+    const list = [...rows].map(([companyId, { visits, uploads, stage }]) => {
       const pinned = (pins?.[kind.id] || []).includes(companyId);
       const company = byId.get(companyId);
       const latest = versions.filter(item => item.company_id === companyId && item.kind === kind.id).sort(newest)[0] || null;
@@ -210,9 +221,9 @@ export function buildMonthlyLists({ month, companies = [], sessions = [], versio
       if (company.status === '포기') warnings.push('포기한 경영체입니다');
       return {
         key: `${kind.id}:${companyId}`, kind: kind.id, company_id: companyId, company: company.business_name || '', consultant: consultantName(company) || '', consultant_id: company.consultant_id || null,
-        reason: visits.length ? 'visit' : uploads.length ? 'upload' : 'pinned', pinned, reportDate: visitDays[visitDays.length - 1] || kstDay(uploads.sort(newest)[0]?.created_at) || kstDay(file.uploadedAt),
+        reason: visits.length ? 'visit' : uploads.length ? 'upload' : stage && !pinned ? 'stage' : 'pinned', pinned, stage: company.status || '', reportDate: visitDays[visitDays.length - 1] || kstDay(uploads.sort(newest)[0]?.created_at) || kstDay(file.uploadedAt),
         rounds: visits.map(item => item.round_number).filter(Boolean),
-        ...file, include: (visits.length > 0 || pinned) && file.source !== 'none', warnings,
+        ...file, include: (visits.length > 0 || pinned || !!stage) && file.source !== 'none', warnings,
       };
     });
     out[kind.id] = list.sort((a, b) => (a.reason === b.reason ? 0 : a.reason === 'visit' ? -1 : 1) || String(a.reportDate).localeCompare(String(b.reportDate)) || a.company.localeCompare(b.company, 'ko'));

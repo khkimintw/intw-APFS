@@ -8,6 +8,8 @@ import AccountIssueDialog from './AccountIssueDialog';
 import AddConsultantDialog from './AddConsultantDialog';
 import TeamOverview from './TeamOverview';
 import ConsultantRoster from '../roster/ConsultantRoster';
+import TeamAvailability from '../availability/TeamAvailability';
+import { addDays, addMonths, indexAvailability, kstToday, lastRequestAt, mondayOf, shortDays } from '../../modules/availability';
 import ConsultantFitEditor, { FitSummary } from './ConsultantFitEditor';
 import { expertiseSuggestions, planAutoAssign } from '../../modules/consultantRecommend';
 import { canEditFit } from '../../modules/teamScope';
@@ -30,12 +32,14 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
   const [over, setOver] = useState(null);
   const [issuing, setIssuing] = useState(null);
   const [adding, setAdding] = useState(null); // { headId, headName }
-  const [view, setViewState] = useState(() => { if (typeof window === 'undefined') return 'overview'; const fromUrl = new URLSearchParams(window.location.search).get('tab'); return ['overview', 'board', 'roster'].includes(fromUrl) ? fromUrl : (sessionStorage.getItem('apfs-team-view') || 'overview'); });
+  const [view, setViewState] = useState(() => { if (typeof window === 'undefined') return 'overview'; const fromUrl = new URLSearchParams(window.location.search).get('tab'); return ['overview', 'board', 'availability', 'roster'].includes(fromUrl) ? fromUrl : (sessionStorage.getItem('apfs-team-view') || 'overview'); });
   const setView = next => { setViewState(next); try { sessionStorage.setItem('apfs-team-view', next); } catch { /* 저장 못 해도 괜찮음 */ } }; // overview: 팀 현황(컨설턴트 관리) · board: 배정 보드
   const [fitting, setFitting] = useState(null);
   const [plan, setPlan] = useState(null);
   const [newTeam, setNewTeam] = useState(false);
-  const load = useCallback(() => apiRequest(session, '/team').then(next => { setData(next); setError(''); }).catch(problem => setError(problem.message)), [session]);
+  const [availRows, setAvailRows] = useState([]);
+  const loadAvail = useCallback(() => { const m = kstToday().slice(0, 7); return apiRequest(session, `/availability?from=${m}&to=${addMonths(m, 1)}`).then(rows => setAvailRows(rows || [])).catch(() => setAvailRows([])); }, [session]);
+  const load = useCallback(() => Promise.all([apiRequest(session, '/team').then(next => { setData(next); setError(''); }).catch(problem => setError(problem.message)), loadAvail()]), [session, loadAvail]);
   useEffect(() => { load(); }, [load]);
 
   const admin = !!data?.admin, myHead = data?.head_id || null;
@@ -89,7 +93,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
     const fake = Object.entries(loadOf).flatMap(([id, n]) => Array.from({ length: n }, () => ({ consultant_id: id, status: '컨설팅 진행' })));
     setPlan(planAutoAssign(open, members, fake).map(item => ({ ...item, pick: item.consultant?.id || '' })));
   }
-  const TAB_LIST = [['overview', admin ? '팀 현황' : '우리 팀 현황', '팀별 구성원과 담당 경영체'], ['board', '배정 보드', '경영체를 끌어 놓아 배정'], ...(admin ? [['roster', '컨설턴트 명단', '등록·연락처·정원·계정']] : [])];
+  const TAB_LIST = [['overview', admin ? '팀 현황' : '우리 팀 현황', '팀별 구성원과 담당 경영체'], ['board', '배정 보드', '경영체를 끌어 놓아 배정'], ['availability', '가능 일정', '컨설턴트가 고른 가능 날짜'], ...(admin ? [['roster', '컨설턴트 명단', '등록·연락처·정원·계정']] : [])];
   const tabs = <div className="team-tabs-row">
     <div className="team-cat" role="tablist" aria-label="컨설턴트 관리">{TAB_LIST.map(([id, label, hint]) => <button type="button" role="tab" key={id} aria-selected={view === id} className={view === id ? 'on' : ''} onClick={() => setView(id)}><b>{label}</b><small>{hint}</small></button>)}</div>
     {admin && view !== 'roster' && <button type="button" className="primary team-new" disabled={busy} onClick={() => setNewTeam(true)}>+ 새 팀 만들기</button>}
@@ -107,6 +111,10 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
     {plan && <TeamPlanDialog plan={plan} kind={kind} members={consultants} busy={busy} onPick={(companyId, id) => setPlan(rows => rows.map(row => row.company.id === companyId ? { ...row, pick: id } : row))} onClose={() => setPlan(null)}
       onApply={rows => run(async () => { for (const row of rows) await apiRequest(session, '/team/assignments', { method: 'POST', body: { company_id: row.company.id, consultant_id: row.pick, kind } }); setPlan(null); }, `${rows.length}곳을 ${KIND_LABEL[kind]}(으)로 배정했어요.`)} />}
   </>;
+  const avail = indexAvailability(availRows), weekDates = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(kstToday()), i)), requestAt = lastRequestAt();
+  const availChip = member => { if (isCompanyConsultant(member)) return null; const text = shortDays(avail.days.get(member.id), weekDates.filter(date => date >= kstToday())); const fresh = (avail.updated.get(member.id) || '') >= requestAt;
+    return <span className={`avail-chip${text ? '' : ' none'}`} title={fresh ? '이번 주 갱신함' : '이번 주 아직 갱신 전'}>{text ? `이번 주 ${text}` : '이번 주 가능 날짜 없음'}{fresh ? '' : ' ·갱신 전'}</span>; };
+  if (view === 'availability') return <div className="team-board">{tabs}<TeamAvailability session={session} admin={admin} teams={teams.filter(team => !team.solo)} rows={availRows} loadCount={Object.fromEntries(consultants.map(item => [item.id, new Set((byConsultant.get(item.id) || []).map(row => row.company_id)).size]))} onChanged={loadAvail} />{dialogs}</div>;
   if (view === 'roster' && admin) return <div className="team-board">{tabs}<ConsultantRoster variant="embed" /></div>;
   if (view === 'overview' || (view === 'roster' && !admin)) return <div className="team-board">{tabs}
     {error && <p className="alert error" role="alert">{error}</p>}{notice && <p className="alert info" role="status">{notice}</p>}
@@ -154,7 +162,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
                 onDragStart={event => { if (!admin || member.is_head || isCompanyConsultant(member)) return; event.stopPropagation(); startDrag({ type: 'person', id: member.id }, event); }}>
                 <b><PersonLink type="consultant" id={member.id}>{member.name}</PersonLink></b>{member.is_head && <span className="team-tag head">헤드</span>}{isCompanyConsultant(member) && <span className="team-tag company">{COMPANY_LABEL}</span>}
                 {admin && <span className={`team-tag ${member.profile_id ? (member.account?.must_change_password ? 'wait' : 'ok') : 'none'}`} title={member.account?.username ? `아이디 ${member.account.username}` : ''}>{member.profile_id ? (member.account?.must_change_password ? '첫 로그인 전' : '계정 있음') : '계정 없음'}</span>}
-                <small>진단 {count('diagnosis')} · 맞춤 {count('custom')}</small>
+                <small>진단 {count('diagnosis')} · 맞춤 {count('custom')}</small>{availChip(member)}
                 {!isCompanyConsultant(member) && <small className="team-fit"><FitSummary consultant={member} />{canFit(member) && <button type="button" className="text-button" onClick={() => setFitting(member)}>고치기</button>}</small>}
                 {admin && !isCompanyConsultant(member) && <TeamMenu member={member} heads={heads} busy={busy} onHead={value => run(() => apiRequest(session, `/team/consultants/${member.id}`, { method: 'PATCH', body: { is_head: value } }), `${member.name}님을 ${value ? '헤드로 지정' : '헤드에서 해제'}했어요.`)}
                   onMove={headId => run(() => apiRequest(session, `/team/consultants/${member.id}`, { method: 'PATCH', body: { head_id: headId } }), `${member.name}님의 소속을 바꿨어요.`)}

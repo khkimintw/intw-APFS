@@ -2,7 +2,7 @@
 // 월간 보고서 발송(관리자): 그 달 기업진단·컨설팅 보고서를 골라 ZIP 2개로 묶고, 농금원에 메일 한 통으로 보낸다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PersonName } from '../people/PersonName';
-import { loadMonthlyReports, saveMonthlySettings, sendMonthlyReports, uploadExtraFile, removeExtraFile, buildMonthlyZips, saveReportToCompany } from '../../modules/monthlyReportApi';
+import { loadMonthlyReports, saveMonthlySettings, sendMonthlyReports, uploadExtraFile, removeExtraFile, buildMonthlyZips, saveReportToCompany, reportFileBytes } from '../../modules/monthlyReportApi';
 import {
   KINDS, planZip, monthLabel, duplicateWarning, reminderDue, formatBytes, sizeProblem, renderTemplate, templateVars, settingsInput, recipientsProblem, parseEmails,
   TEMPLATE_TOKENS, TEMPLATE_HELP, DEFAULT_TEMPLATE, sentFor, isEmail, templateSegments, insertToken, unknownTokens, matchCompany, kindFromFileName, shortCompanyName,
@@ -69,7 +69,8 @@ function EmailChips({ id, label, hint, values, onChange, disabled }) {
 const Segments = ({ text, vars }) => templateSegments(text, vars).map((part, index) => part.type === 'text' ? <span key={index}>{part.text}</span>
   : <mark key={index} className={part.type === 'var' ? 'monthly-var' : 'monthly-unknown'} title={part.type === 'var' ? `{{${part.token}}}` : '모르는 칸: 메일에 그대로 나갑니다'}>{part.text}</mark>);
 
-export default function MonthlyReportMail({ session, senderName = '', onToast }) {
+export default function MonthlyReportMail({ session, senderName = '', onToast, onOpenCompany }) {
+  const [finishedIds, setFinishedIds] = useState([]);
   const [month, setMonth] = useState('');
   const [data, setData] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState('');
   const [order, setOrder] = useState({ diagnosis: [], consulting: [] }), [extras, setExtras] = useState([]), [pins, setPins] = useState(EMPTY_PINS);
@@ -193,10 +194,12 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
     try {
       const round = companyById.get(row.company_id)?.round || Math.max(1, ...(row.rounds || []));
       await saveReportToCompany(session, { companyId: row.company_id, kind: row.kind, round, file });
+      const status = companyById.get(row.company_id)?.status, replaced = row.source !== 'none';
+      if (replaced && status === '완료') await apiRequest(session, '/companies/' + row.company_id, { method: 'PATCH', body: { status: '보고서 검수' } }).catch(() => null);
       const nextPins = { ...pins, [row.kind]: [...new Set([...pins[row.kind], row.company_id])] };
       setPins(nextPins);
       await refresh(nextPins, [row.key]);
-      setMessage(`${row.company} ${kindOf(row.kind).label}를 저장했습니다.`);
+      setMessage(replaced ? `${row.company} ${kindOf(row.kind).label}를 새 파일로 바꿨어요(이전 파일은 경영체 상세의 이전 버전에 남아요).${status === '완료' ? " 단계는 '보고서 검수'로 돌렸어요." : ''}` : `${row.company} ${kindOf(row.kind).label}를 저장했습니다.`);
     } catch (problem) { setMessage(problem.message || '올리지 못했습니다.'); }
     finally { setBusy(''); }
   }
@@ -213,11 +216,28 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
     finally { setBusy(''); }
   }
   // ZIP에 들어간 경영체 중 '보고서 검수'였던 곳은 '완료'로. 컨설팅 중(중간 점검)은 그대로 둔다.
-  async function finishIncluded() {
-    const ids = [...new Set(plans.flatMap(plan => plan.files.map(file => rowsByKey.get(file.key)?.company_id)).filter(Boolean))];
+  async function downloadOne(row) {
+    if (busy || row.source === 'none') return;
+    setBusy('one'); setMessage('');
+    try { const bytes = await reportFileBytes(session, row); downloadBlob(new Blob([bytes], { type: row.originalName?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream' }), row.originalName || `${row.company}.pdf`); setMessage(`${row.company} ${kindOf(row.kind).label}를 내려받았어요.`); }
+    catch (problem) { setMessage(problem.message || '내려받지 못했습니다.'); }
+    finally { setBusy(''); }
+  }
+  // ZIP·발송 뒤 '완료'로 바뀐 곳을 다시 '보고서 검수'로(받아 보니 고칠 게 있을 때)
+  async function undoFinished() {
+    if (busy || !finishedIds.length) return;
+    setBusy('undo');
+    try { for (const id of finishedIds) await apiRequest(session, '/companies/' + id, { method: 'PATCH', body: { status: '보고서 검수' } }); setMessage(`${finishedIds.length}곳을 다시 '보고서 검수'로 돌렸어요. 파일을 고친 뒤 다시 내려받으면 '완료'가 돼요.`); setFinishedIds([]); await refresh(pins); }
+    catch (problem) { setMessage(problem.message || '되돌리지 못했습니다.'); }
+    finally { setBusy(''); }
+  }
+  async function finishIncluded(only = null) {
+    const ids = [...new Set(plans.filter(plan => !only || plan.kind === only).flatMap(plan => plan.files.map(file => rowsByKey.get(file.key)?.company_id)).filter(Boolean))];
     const targets = ids.map(id => companyById.get(id)).filter(item => item && stageAfterMonthly(item.status) !== item.status);
     let done = 0;
-    for (const item of targets) { try { await apiRequest(session, '/companies/' + item.id, { method: 'PATCH', body: { status: stageAfterMonthly(item.status) } }); done += 1; } catch { /* 단계 바꾸기는 다음에 다시 */ } }
+    const changed = [];
+    for (const item of targets) { try { await apiRequest(session, '/companies/' + item.id, { method: 'PATCH', body: { status: stageAfterMonthly(item.status) } }); done += 1; changed.push(item.id); } catch { /* 단계 바꾸기는 다음에 다시 */ } }
+    if (changed.length) { setFinishedIds(changed); await refresh(pins); }
     return done;
   }
   async function removeExtra(kind, key) {
@@ -245,14 +265,14 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
     catch (problem) { setMessage(problem.message || '저장하지 못했습니다.'); }
     finally { setBusy(''); }
   }
-  async function downloadZips() {
+  async function downloadZips(only = null) {
     if (busy) return;
     setBusy('zip'); setMessage('');
     try {
-      const zips = await buildMonthlyZips(session, { month: data.month, lists: data.lists, selection: order, extras }, (done, total) => setMessage(`파일 받는 중… ${done}/${total}`));
+      const zips = await buildMonthlyZips(session, { month: data.month, lists: data.lists, selection: order, extras, only }, (done, total) => setMessage(`파일 받는 중… ${done}/${total}`));
       if (!zips.length) { setMessage('ZIP에 넣을 보고서가 없습니다.'); return; }
       for (const zip of zips) { downloadBlob(zip.blob, zip.name); await new Promise(resolve => setTimeout(resolve, 400)); }
-      const finished = await finishIncluded();
+      const finished = await finishIncluded(only);
       setMessage(`${zips.map(zip => `${zip.name}(${zip.count}건, ${formatBytes(zip.bytes.length)})`).join(' · ')} 내려받았습니다.${finished ? ` 보고서 검수였던 ${finished}곳을 '완료'로 바꿨어요.` : ''}`);
     } catch (problem) { setMessage(problem.message || 'ZIP을 만들지 못했습니다.'); }
     finally { setBusy(''); }
@@ -301,6 +321,7 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
         return <div key={kind.id} className="monthly-kind">
           <div className="monthly-kind-head">
             <h3>{kind.zipNo}. {kind.label} <Pill tone="blue">{plan?.files.length || 0}건</Pill> <small className="mono">{plan?.zipName}</small>{missing > 0 && <Pill tone="red">방문했지만 파일 없음 {missing}</Pill>}</h3>
+            <button type="button" className="ghost-button monthly-kind-zip" disabled={!!busy || !plan?.files.length} onClick={() => downloadZips(kind.id)}>⬇ {kind.label} ZIP</button>
             <select className="monthly-add" value="" disabled={!!busy} aria-label={`${kind.label}에 경영체 추가`} onChange={event => addCompany(kind.id, event.target.value)}>
               <option value="">+ 경영체 추가 (중간 점검 등)</option>
               {sortedCompanies.filter(option => option.status !== '포기' && !(data.lists[kind.id] || []).some(row => row.company_id === option.id)).map(option => <option key={option.id} value={option.id}>{option.name}{option.status ? ` · ${option.status}` : ''}{option.round ? ` · ${option.round}회차까지` : ''}</option>)}
@@ -368,12 +389,17 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
               return <tr key={entry.key} className={entry.include ? '' : 'monthly-off'}>
                 <td><input type="checkbox" checked={entry.include && !noFile} disabled={noFile} aria-label={`${row.company} 넣기`} onChange={event => update(kind.id, index, { include: event.target.checked })}/></td>
                 <td className="mono">{file?.number || '—'}</td>
-                <td><input className="monthly-label" value={entry.label ?? row.company} aria-label={`${row.company} 파일 이름에 쓸 이름`} onChange={event => update(kind.id, index, { label: event.target.value })}/>
-                  <small>{row.source === 'extra' ? '직접 올린 파일' : row.reason === 'pinned' ? '방금 올린 보고서' : row.reason === 'upload' ? '이 달 업로드(방문 없음)' : `이 달 방문${row.rounds?.length && kind.id === 'consulting' ? ' ' + row.rounds.map(r => r + '차').join('·') : ''}`} → <span className="mono">{shortCompanyName(entry.label ?? row.company)}</span></small></td>
+                <td>{row.company_id && onOpenCompany && <button type="button" className="monthly-company-link" onClick={() => onOpenCompany(row.company_id)} title="경영체 상세 열기(보고서 고치기·삭제)">{row.company} ›</button>}<input className="monthly-label" value={entry.label ?? row.company} aria-label={`${row.company} 파일 이름에 쓸 이름`} onChange={event => update(kind.id, index, { label: event.target.value })}/>
+                  <small>{row.source === 'extra' ? '직접 올린 파일' : row.reason === 'stage' ? `진행 단계 '${row.stage}'라 자동으로 넣음` : row.reason === 'pinned' ? '직접 추가함' : row.reason === 'upload' ? '이 달 업로드(방문 없음)' : `이 달 방문${row.rounds?.length && kind.id === 'consulting' ? ' ' + row.rounds.map(r => r + '차').join('·') : ''}`} → <span className="mono">{shortCompanyName(entry.label ?? row.company)}</span></small></td>
                 <td>{row.consultant_id ? <PersonName type="consultant" id={row.consultant_id} name={row.consultant} /> : (row.consultant || '—')}</td>
                 <td>{row.reportDate || '—'}</td>
                 <td>{file ? <b>{file.name}</b> : <small>안 넣음</small>}<small title={row.originalName}>원본: {row.originalName || '없음'}{row.size ? ` · ${formatBytes(row.size)}` : ''}</small></td>
                 <td>{row.warnings.length ? row.warnings.map(text => <Pill key={text} tone={noFile ? 'red' : 'amber'}>{text}</Pill>) : <Pill tone="green">괜찮음</Pill>}
+                  {!noFile && row.source !== 'extra' && <span className="monthly-row-tools">
+                    <button type="button" className="text-button" disabled={!!busy} onClick={() => downloadOne(row)}>⬇ 내려받기</button>
+                    <label className="text-button" title="받아 본 파일에 문제가 있으면 고친 파일로 바꿔요. 이전 파일은 버전 기록에 남아요.">↻ 파일 바꾸기<input type="file" accept="application/pdf,.pdf,.hwp,.hwpx,.doc,.docx" hidden disabled={!!busy} onChange={event => { uploadForRow(row, event.target.files?.[0]); event.target.value = ''; }}/></label>
+                    {onOpenCompany && <button type="button" className="text-button" onClick={() => onOpenCompany(row.company_id)}>상세에서 고치기</button>}
+                  </span>}
                   {noFile && row.company_id && <label className="text-button monthly-row-upload">PDF 올리기<input type="file" accept="application/pdf,.pdf" hidden disabled={!!busy} onChange={event => { uploadForRow(row, event.target.files?.[0]); event.target.value = ''; }}/></label>}</td>
                 <td className="monthly-order">
                   <button type="button" className="text-button" aria-label="위로" disabled={index === 0} onClick={() => move(kind.id, index, -1)}>▲</button>
@@ -420,10 +446,10 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
         <small>첨부: {plans.filter(plan => plan.files.length).map(plan => `${plan.zipName} (${plan.files.length}건)`).join(', ') || '없음'}</small></div>
       <div className="modal-actions">
         <button type="button" className="ghost-button" disabled={!!busy || !!settings.problem} onClick={saveMail}>{busy === 'save' ? '저장 중…' : '받는 사람·문안 저장'}</button>
-        <button type="button" className="ghost-button" disabled={!!busy || (!counts.diagnosis && !counts.consulting)} onClick={downloadZips}>{busy === 'zip' ? 'ZIP 만드는 중…' : '두 ZIP 내려받기'}</button>
+        <button type="button" className="ghost-button" disabled={!!busy || (!counts.diagnosis && !counts.consulting)} onClick={() => downloadZips()}>{busy === 'zip' ? 'ZIP 만드는 중…' : '두 ZIP 내려받기'}</button>
         <button type="button" className="primary" disabled={!!busy || (!pseudo && !data.sendReady)} onClick={openConfirm}>{busy === 'send' ? '보내는 중…' : '메일 보내기'}</button>
       </div>
-      {message && <p className="form-message" role="status">{message}</p>}
+      {message && <p className="form-message" role="status">{message}{finishedIds.length > 0 && <> <button type="button" className="text-button" disabled={!!busy} onClick={undoFinished}>완료 되돌리기({finishedIds.length}곳)</button></>}</p>}
     </section>
 
     <section className="surface">

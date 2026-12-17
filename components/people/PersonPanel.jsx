@@ -4,6 +4,7 @@
 // 고치기 권한은 서버가 내려 준 permissions(칸 목록)를 따른다. 가상 화면에서도 같은 API(가상 처리)로 동작한다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppProvider';
+import AvailabilityMini from '../availability/AvailabilityMini';
 import { apiRequest } from '../../modules/api';
 import { initials, roleChip, ROLE_LABEL } from '../../modules/people';
 import { PANEL_LABELS, canEditAny } from '../../modules/personPanel';
@@ -194,6 +195,7 @@ function PersonDrawer({ target, onClose, onSaved, onOpen }) {
           {!c.active && <><dt>상태</dt><dd>비활성</dd></>}</dl>
           {data.members?.length > 0 && <ul className="pp-list">{data.members.map(m => <li key={m.id}><PersonLinkInline onOpen={onOpen} id={m.id}>{m.name}</PersonLinkInline>{!m.active && <small>비활성</small>}</li>)}</ul>}
         </section>}
+        {c?.id && c.source !== 'company' && <AvailabilityMini consultantId={c.id} />}
         {c && <section className="pp-section"><h3>담당 경영체 {data.companies.length}곳</h3>
           {data.companies.length ? <ul className="pp-list">{data.companies.slice(0, 12).map(company => <li key={company.id}>{companyLink(company)}<small>{company.kinds.map(kind => KIND_SHORT[kind]).join('·')}{company.status ? ` · ${company.status}` : ''}</small></li>)}</ul> : <p className="pp-masked">담당 경영체가 없어요.</p>}
           {data.companies.length > 12 && <p className="pp-meta">외 {data.companies.length - 12}곳</p>}</section>}

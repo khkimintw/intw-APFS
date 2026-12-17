@@ -82,9 +82,11 @@ async function fileBytes(session, file) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/** 보고서 한 개 내려받기용 바이트 */
+export async function reportFileBytes(session, row) { return fileBytes(session, { bucket: row.bucket, path: row.path, name: row.originalName, company: row.company }); }
 /** 화면에서 고른 그대로 ZIP 2개를 만든다(확인용 내려받기). onProgress(done, total) */
-export async function buildMonthlyZips(session, { month, lists, selection, extras }, onProgress) {
-  const plans = KINDS.map(kind => planZip({ kind: kind.id, month, rows: lists[kind.id] || [], entries: selection[kind.id], extras }));
+export async function buildMonthlyZips(session, { month, lists, selection, extras, only = null }, onProgress) {
+  const plans = KINDS.filter(kind => !only || kind.id === only).map(kind => planZip({ kind: kind.id, month, rows: lists[kind.id] || [], entries: selection[kind.id], extras }));
   const total = plans.reduce((sum, plan) => sum + plan.files.length, 0);
   let done = 0;
   const out = [];

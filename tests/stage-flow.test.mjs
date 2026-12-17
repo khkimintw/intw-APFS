@@ -50,3 +50,21 @@ test('가상: 보고서 버전 삭제는 관리자만, 지우면 목록에서 �
   const left = await pseudoRequest(admin, `/companies/${company.id}/report-versions`);
   assert.equal(left.some(item => item.id === row.id), false);
 });
+
+import { buildMonthlyLists } from '../modules/monthlyReports.js';
+test('월간 보고서: 보고서 검수는 자동 포함, 완료는 최근 보고서가 있을 때만, 그 밖의 단계는 추가해야', () => {
+  const companies = [{ id: 'a', business_name: '검수농장', status: '보고서 검수' }, { id: 'b', business_name: '최근완료', status: '완료' }, { id: 'c', business_name: '옛완료', status: '완료' }, { id: 'd', business_name: '컨설팅중', status: '컨설팅 중' }];
+  const versions = [
+    { id: 'v1', company_id: 'a', kind: 'consulting', storage_path: 'a/consulting/x.pdf', file_name: 'a.pdf', created_at: '2026-10-01T00:00:00Z' },
+    { id: 'v2', company_id: 'b', kind: 'diagnosis', storage_path: 'b/diagnosis/x.pdf', file_name: 'b.pdf', created_at: '2026-11-20T00:00:00Z' },
+    { id: 'v3', company_id: 'c', kind: 'diagnosis', storage_path: 'c/diagnosis/x.pdf', file_name: 'c.pdf', created_at: '2026-06-01T00:00:00Z' },
+    { id: 'v4', company_id: 'd', kind: 'consulting', storage_path: 'd/consulting/x.pdf', file_name: 'd.pdf', created_at: '2026-09-01T00:00:00Z' },
+  ];
+  const out = buildMonthlyLists({ month: '2026-12', companies, versions });
+  assert.deepEqual(out.consulting.map(r => r.company_id), ['a']);
+  assert.equal(out.consulting[0].reason, 'stage');
+  assert.equal(out.consulting[0].include, true);
+  assert.deepEqual(out.diagnosis.map(r => r.company_id), ['b']);
+  const pinned = buildMonthlyLists({ month: '2026-12', companies, versions, pins: { diagnosis: [], consulting: ['d'] } });
+  assert.ok(pinned.consulting.some(r => r.company_id === 'd' && r.reason === 'pinned'));
+});

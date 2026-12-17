@@ -1,7 +1,7 @@
 import { roleChip } from '../../modules/people.js';
 // 사이드바 메뉴. [id, 아이콘, 이름, 보이는 대상(true=관리자만, 'member'=관리자가 아닌 구성원만, 'team'=관리자·헤드 컨설턴트, false=모두), 이동 주소(있으면 링크)]
 export const MEMBER_NAV = [
-  ['', [['overview', 'home', '대시보드', false], ['schedule', 'calendar', '내 일정', 'member']]],
+  ['', [['overview', 'home', '대시보드', false], ['schedule', 'calendar', '내 일정', 'member'], ['availability', 'check', '가능 일정', 'member']]],
   ['접수', [['import', 'upload', '엑셀 업로드', true], ['companies', 'building', '기업 목록', false]]],
   ['수행', [['team', 'users', '컨설턴트 관리', 'team'], ['assign', 'assign', '배정 관리', true], ['review', 'edit', '검토 의견서', true]]],
   ['보고·정산', [['reports', 'check', '보고 현황', false], ['settlement', 'coin', '보고·정산', true], ['monthly', 'mail', '월간 보고서 발송', true]]],

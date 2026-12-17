@@ -38,6 +38,7 @@ import CompanyDocuments from './CompanyDocuments';
 import CompanyAIAnalysis from './CompanyAIAnalysis';
 import { ConsultantSettlementBanner } from './settlement/SettlementSchedule';
 import TeamBoard from './team/TeamBoard';
+import MyAvailability, { AvailabilityPrompt } from './availability/MyAvailability';
 import MonthlyReportMail from './settlement/MonthlyReportMail';
 import { isHeadProfile } from './shell/nav';
 import { restoredId } from '../modules/idGuard';
@@ -628,6 +629,8 @@ export default function Workspace() {
   const [kpiSettings,setKpiSettings]=useState(null);
   useEffect(()=>{if(!admin||section!=='overview')return;let alive=true;apiRequest(serviceSession,'/kpi-settings').then(data=>{if(alive)setKpiSettings(data?.settings||null);}).catch(()=>{if(alive)setKpiSettings(null);});return()=>{alive=false;};},[admin,section,serviceSession]);
   const NO_ROWS=useMemo(()=>[],[]);
+  const myConsultantId=admin?null:(profile?.consultant?.id||null);
+  const sessionMarks=useMemo(()=>{if(admin)return {};const count={};for(const item of allSessions||[])if(item?.scheduled_on){const day=String(item.scheduled_on).slice(0,10);count[day]=(count[day]||0)+1;}return Object.fromEntries(Object.entries(count).map(([day,n])=>[day,`일정 ${n}`]));},[admin,allSessions]);
   const schedule=useConsultantSchedule(admin?{companies:NO_ROWS,sessions:NO_ROWS,versions:NO_ROWS,rounds:NO_ROWS}:{companies,sessions:allSessions,versions:reportVersions,rounds:irRounds});
   async function moveIrEvent(event,date){
     const at=timestampFromSeoul(`${date}T${event.time||(event.source==='round'?'00:00':'10:00')}`);
@@ -701,8 +704,8 @@ export default function Workspace() {
     }
     return apiRequest(serviceSession,`/companies/${company.id}/emails`,{method:'POST',body:draft});
   }
-  const SUBTITLES = { overview:`${koreaDate()} · 오늘 일정과 이번 주 마감, 일정 미정 경영체를 확인하세요.`, schedule:'방문·상담, IR 일정, 보고서 기한을 달력으로 봅니다.', activity:'사용자들의 변경·삭제 내역을 보고 필요하면 되돌립니다.', settings:'내 이름과 로그인 계정 정보를 확인하고 바꿉니다.', import:'주간 엑셀을 올리면 새 경영체와 변경 사항을 비교해 반영합니다.', companies: admin?'전체 경영체를 검색하고, 여러 곳을 골라 한 번에 처리하세요.':'담당 경영체 전체 목록이에요. 다음 일정과 연락처를 바로 확인하세요.', assign:'권역별 추천으로 담당 컨설턴트를 한 번에 배정하고 안내 메일까지 보냅니다.', ir:'IR 회차와 자료 마감을 한눈에 보고, 일정은 끌어서 옮기세요.', outreach:'AC/VC 심사역 모집·확정, 경영체 행사 안내 메일을 IR 일정에 맞춰 보냅니다. 보낼 날이 되면 알림이 떠요.', reports:'회차별 보고서 제출 상태를 모아 봅니다.', team:'팀 구성원별 담당 경영체와 일정·보고 상태를 보고, 배정 보드에서 경영체를 나눠요.', review:'농금원 검토 의견서 PDF를 기존 PPT 양식으로 정리합니다.', settlement:'분기별 방문 실적과 정산 확인 상태를 정리하고 농금원 보고 엑셀로 내보냅니다.', monthly:'매달 기업진단·컨설팅 보고서를 ZIP 2개로 묶어 농금원에 메일로 보냅니다.', users:'계정 권한과 승인 상태를 관리합니다.', delivery:'보낸 안내 메일과 처리 상태를 확인합니다.' };
-  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', team: '컨설턴트 관리', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', monthly: '월간 보고서 발송', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
+  const SUBTITLES = { availability:'컨설팅 가능한 날을 고르면 팀장이 보고 배정해요. 매주 월요일 오전 9시에 갱신해 주세요.', overview:`${koreaDate()} · 오늘 일정과 이번 주 마감, 일정 미정 경영체를 확인하세요.`, schedule:'방문·상담, IR 일정, 보고서 기한을 달력으로 봅니다.', activity:'사용자들의 변경·삭제 내역을 보고 필요하면 되돌립니다.', settings:'내 이름과 로그인 계정 정보를 확인하고 바꿉니다.', import:'주간 엑셀을 올리면 새 경영체와 변경 사항을 비교해 반영합니다.', companies: admin?'전체 경영체를 검색하고, 여러 곳을 골라 한 번에 처리하세요.':'담당 경영체 전체 목록이에요. 다음 일정과 연락처를 바로 확인하세요.', assign:'권역별 추천으로 담당 컨설턴트를 한 번에 배정하고 안내 메일까지 보냅니다.', ir:'IR 회차와 자료 마감을 한눈에 보고, 일정은 끌어서 옮기세요.', outreach:'AC/VC 심사역 모집·확정, 경영체 행사 안내 메일을 IR 일정에 맞춰 보냅니다. 보낼 날이 되면 알림이 떠요.', reports:'회차별 보고서 제출 상태를 모아 봅니다.', team:'팀 구성원별 담당 경영체와 일정·보고 상태를 보고, 배정 보드에서 경영체를 나눠요.', review:'농금원 검토 의견서 PDF를 기존 PPT 양식으로 정리합니다.', settlement:'분기별 방문 실적과 정산 확인 상태를 정리하고 농금원 보고 엑셀로 내보냅니다.', monthly:'매달 기업진단·컨설팅 보고서를 ZIP 2개로 묶어 농금원에 메일로 보냅니다.', users:'계정 권한과 승인 상태를 관리합니다.', delivery:'보낸 안내 메일과 처리 상태를 확인합니다.' };
+  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', availability: '가능 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', team: '컨설턴트 관리', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', monthly: '월간 보고서 발송', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
   const title = TITLES[section] || '기업 목록';
 
   const unassignedCount = admin ? companies.filter(awaitingConsultant).length : 0; // 자체 컨설턴트(경영체에서 구함)는 미배정으로 세지 않는다
@@ -714,6 +717,8 @@ export default function Workspace() {
       {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={dashboardOps} kpiSettings={kpiSettings} irEvents={irRounds}
         loading={busy||sessionsBusy} sessionsError={sessionsError} onOpen={company=>{setPreviewId(company.id);setSection('companies');}} onNavigate={(section,date)=>{if(section==='ir'&&date)setIrMonth(date.slice(0,7));setSection(section);}} onMail={(task,targets)=>setBulk({task,targets})}/> :
         <ConsultantToday companies={companies} schedule={schedule} loading={busy||sessionsBusy} error={sessionsError} onPick={pick} onOpenSchedule={()=>setSection('schedule')} onOpenCompanies={()=>setSection('companies')}/>)}
+      {section==='availability'&&!admin&&(myConsultantId?<MyAvailability session={serviceSession} consultantId={myConsultantId} marks={sessionMarks}/>:<section className="surface"><p className="fine-print">컨설턴트 명단과 연결된 계정만 가능 날짜를 적을 수 있어요. 관리자에게 명단 연결을 요청해 주세요.</p></section>)}
+      {!admin&&myConsultantId&&section!=='availability'&&<AvailabilityPrompt session={serviceSession} consultantId={myConsultantId} marks={sessionMarks}/>}
       {section==='schedule'&&!admin&&<ConsultantSchedule schedule={schedule} loading={busy||sessionsBusy} error={sessionsError} onPick={pick}/>}
       {section==='companies'&&batchCompanies.length>0&&<div className="batch-toolbar" role="region" aria-label="선택한 경영체 작업">
         <strong>{batchCompanies.length}곳 선택됨</strong>
@@ -837,7 +842,7 @@ export default function Workspace() {
         canUpload={canEditSessions(profile)} session={serviceSession} rawSession={session} onUploaded={loadReportVersions} onToast={setToast}/>}
       {section==='outreach'&&admin&&<OutreachView key={profile.id+':'+outreachTarget.n} session={serviceSession} senderName={profile.display_name||''} initialEvent={outreachTarget.eventId} initialStep={outreachTarget.step} initialResponse={outreachTarget.n?'':urlParams?.get('pr')||''} onToast={setToast}/>}
       {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
-      {section === 'monthly' && admin && <MonthlyReportMail key={profile.id} session={serviceSession} senderName={profile.display_name||''} onToast={setToast}/>}
+      {section === 'monthly' && admin && <MonthlyReportMail key={profile.id} session={serviceSession} senderName={profile.display_name||''} onToast={setToast} onOpenCompany={id=>{const company=companies.find(item=>item.id===id);if(company)pick(company,'sessions');}}/>}
       {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} rounds={irRounds} session={serviceSession} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {editing && editing !== 'new' && admin && (()=>{const company=companies.find(item=>item.id===editing);return <CompanyEditPanel key={editing} form={form} setForm={setForm} onContactsRevealed={fillRevealedContacts} company={company||{id:editing,business_name:form.business_name}} companies={companies} consultants={consultantPeople} session={serviceSession} busy={mutationBusy} statusOptions={statusOptions}
         onSubmit={saveCompany} onClose={closeEditor} onLookupAddress={lookupAddress} onCopyAddress={copyKnownAddress} onFillAddress={fillKnownAddressOnBlur}/>;})()}

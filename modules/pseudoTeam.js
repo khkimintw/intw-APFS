@@ -1,6 +1,7 @@
 import { pseudoViewer, logActivity } from './pseudoPeople.js';
 import { headRowOf, scopeAssignments, canEditFit } from './teamScope.js';
 import { consultantPayload } from './consultants.js';
+import { pseudoNotifyAssignment } from './pseudoAvailability.js';
 // Pseudo(가상 미리보기)의 컨설턴트 팀 API. 서버 /team 과 같은 모양을 localStorage에서 흉내 낸다. 계정 발급은 실제로 만들지 않는다.
 const uid = k => `p-${k}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 function ensure(d) {
@@ -40,7 +41,7 @@ export function handlePseudoTeam(d, session, path, method, body) {
     const kind = body?.kind === 'diagnosis' ? 'diagnosis' : 'custom';
     let row = list.find(r => r.company_id === body.company_id && r.consultant_id === body.consultant_id && r.kind === kind);
     if (!row) { row = { id: uid('ca'), company_id: body.company_id, consultant_id: body.consultant_id, kind, created_at: new Date().toISOString() }; list.push(row); logActivity(d, session, { table_name: 'company_assignments', row_id: row.id, company_id: row.company_id, action: 'INSERT', old_row: null, new_row: { ...row } }); }
-    syncPrimary(d, row.company_id); return { out: row, changed: true };
+    pseudoNotifyAssignment(d, row, pseudoViewer(d, session)?.id); syncPrimary(d, row.company_id); return { out: row, changed: true };
   }
   if (what === 'assignments' && id && method === 'PATCH') {
     const row = list.find(r => r.id === id); if (!row) throw Error('배정을 찾을 수 없습니다.');
@@ -48,7 +49,7 @@ export function handlePseudoTeam(d, session, path, method, body) {
     const kind = body?.kind || row.kind;
     d.teamAssignments = list.filter(r => r.id !== id && !(r.company_id === row.company_id && r.consultant_id === body.consultant_id && r.kind === kind));
     const next = { ...row, consultant_id: body.consultant_id, kind }; d.teamAssignments.push(next);
-    logActivity(d, session, { table_name: 'company_assignments', row_id: row.id, company_id: row.company_id, action: 'UPDATE', old_row: { ...row }, new_row: { ...next }, changed_keys: ['consultant_id'] }); syncPrimary(d, row.company_id); return { out: next, changed: true };
+    logActivity(d, session, { table_name: 'company_assignments', row_id: row.id, company_id: row.company_id, action: 'UPDATE', old_row: { ...row }, new_row: { ...next }, changed_keys: ['consultant_id'] }); pseudoNotifyAssignment(d, next, pseudoViewer(d, session)?.id); syncPrimary(d, row.company_id); return { out: next, changed: true };
   }
   if (what === 'assignments' && id && method === 'DELETE') { const row = list.find(r => r.id === id); if (row) guard(row.company_id, row.consultant_id); d.teamAssignments = list.filter(r => r.id !== id); if (row) { syncPrimary(d, row.company_id); logActivity(d, session, { table_name: 'company_assignments', row_id: row.id, company_id: row.company_id, action: 'DELETE', old_row: { ...row }, new_row: null }); } return { out: { ok: true }, changed: true }; }
   if (what === 'consultants' && id && path.split('/')[4] === 'fit' && method === 'PATCH') {

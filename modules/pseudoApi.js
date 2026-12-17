@@ -1,6 +1,7 @@
 const KEY='apfs-pseudo-v1';
 import { validateVersionInput } from './reportVersions.js';
 import { stageAfterAssign, stageFromReports } from './stageFlow.js';
+import { handlePseudoAvailability, pseudoNotificationsFor, pseudoWeeklyRequest } from './pseudoAvailability.js';
 import { normalizeIntakeDate } from './intakeDate.js';
 import { makePseudoSeed, PSEUDO_SEED_VERSION } from './pseudoSeed.js';
 import { handlePseudoPeople, logActivity, diffKeys } from './pseudoPeople.js';
@@ -60,7 +61,7 @@ const freshSeed=()=>withSeedHashes(makeSeed());
 // 가상 데이터 저장(이 브라우저 사본)
 // 저장: 이 브라우저 사본에 쓰고, 관리자 공유 가상 저장소에 바뀐 기록만 올린다(modules/pseudoSync.js · 공유를 켠 경우만).
 function save(d){localStorage.setItem(KEY,JSON.stringify(d));notifyPseudoWrite()}
-function pseudoSite(d){return {reply_to:d.mailReplyTo||SITE_DEFAULTS.reply_to,notify_time:validTime(d.notifyTime)?d.notifyTime:SITE_DEFAULTS.notify_time,notify_day_before:d.notifyDayBefore==='off'?'off':'on',defaults:SITE_DEFAULTS,updated_at:null};}
+function pseudoSite(d){return {reply_to:d.mailReplyTo||SITE_DEFAULTS.reply_to,notify_time:validTime(d.notifyTime)?d.notifyTime:SITE_DEFAULTS.notify_time,notify_day_before:d.notifyDayBefore==='off'?'off':'on',availability_mail:d.availabilityMail==='on'?'on':'off',defaults:SITE_DEFAULTS,updated_at:null};}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
 export function pseudoRequest(session,path,options={}){
  if(typeof window==='undefined')throw Error('시뮬레이션은 브라우저에서만 사용할 수 있습니다.');
@@ -109,10 +110,11 @@ export function pseudoRequest(session,path,options={}){
  else if(path==='/pseudo-ai-runs'&&method==='GET'){let changed=false;for(const run of d.aiRuns||[]){if(run.simulated&&['queued','running'].includes(run.status)&&Date.now()>=Date.parse(run.started_at)+run.simulate_ms){run.status='completed';run.finished_at=new Date(Date.parse(run.started_at)+run.simulate_ms).toISOString();changed=true;}else if(run.simulated&&run.status==='queued'&&Date.now()>=Date.parse(run.started_at)+2500){run.status='running';changed=true;}}if(changed)save(d);out=(d.aiRuns||[]).filter(run=>admin||own(d.companies.find(c=>c.id===run.company_id)));}
  else if(path==='/pseudo-ai-runs'&&method==='POST'){d.aiRuns=[body,...(d.aiRuns||[]).filter(run=>run.id!==body.id)].sort((a,b)=>b.started_at.localeCompare(a.started_at));save(d);out=body;}
  else if(path==='/settings/site'&&method==='GET')out=pseudoSite(d);
- else if(path==='/settings/site'&&method==='PUT'){if(!admin)throw Error('관리자만 바꿀 수 있습니다.');if(body?.reply_to!==undefined){const v=String(body.reply_to||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error('회신 받을 이메일 주소를 확인해 주세요.');d.mailReplyTo=v;}if(body?.notify_time!==undefined){if(!validTime(body.notify_time))throw Error('알림 시각을 00:00~23:59로 적어 주세요.');d.notifyTime=body.notify_time;}if(body?.notify_day_before!==undefined)d.notifyDayBefore=body.notify_day_before==='off'?'off':'on';save(d);out=pseudoSite(d);}
+ else if(path==='/settings/site'&&method==='PUT'){if(!admin)throw Error('관리자만 바꿀 수 있습니다.');if(body?.availability_mail!==undefined)d.availabilityMail=body.availability_mail==='on'||body.availability_mail===true?'on':'off';if(body?.reply_to!==undefined){const v=String(body.reply_to||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error('회신 받을 이메일 주소를 확인해 주세요.');d.mailReplyTo=v;}if(body?.notify_time!==undefined){if(!validTime(body.notify_time))throw Error('알림 시각을 00:00~23:59로 적어 주세요.');d.notifyTime=body.notify_time;}if(body?.notify_day_before!==undefined)d.notifyDayBefore=body.notify_day_before==='off'?'off':'on';save(d);out=pseudoSite(d);}
  else if(path==='/settings/site/reset'&&method==='POST'){if(!admin)throw Error('관리자만 바꿀 수 있습니다.');delete d.mailReplyTo;delete d.notifyTime;delete d.notifyDayBefore;save(d);out=pseudoSite(d);}
- else if(path==='/notifications'&&method==='GET'){const items=admin?[...(d.notifications||[])].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,30):[];out={items,unread:admin?(d.notifications||[]).filter(n=>!n.read_at).length:0};}
- else if(path==='/notifications/read'&&method==='POST'){const at=new Date().toISOString();for(const n of d.notifications||[])if(!n.read_at&&(body?.all||(body?.ids||[]).includes(n.id)))n.read_at=at;save(d);out={ok:true};}
+ else if(path==='/notifications'&&method==='GET'){if(!admin&&pseudoWeeklyRequest(d,viewer))save(d);const mine=pseudoNotificationsFor(d,viewer,admin);const items=[...mine].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,30);out={items,unread:mine.filter(n=>!n.read_at).length};}
+ else if(path.split('?')[0]==='/availability'){const r=handlePseudoAvailability(d,viewer,admin,method,new URLSearchParams(path.split('?')[1]||''),body);out=r.out;if(r.changed)save(d);}
+ else if(path==='/notifications/read'&&method==='POST'){const at=new Date().toISOString();const mine=new Set(pseudoNotificationsFor(d,viewer,admin).map(n=>n.id));for(const n of d.notifications||[])if(mine.has(n.id)&&!n.read_at&&(body?.all||(body?.ids||[]).includes(n.id)))n.read_at=at;save(d);out={ok:true};}
  else if(path==='/settings/mail'&&method==='GET')out={reply_to:d.mailReplyTo||'sasurae@intw.co.kr',updated_at:null};
  else if(path==='/settings/mail'&&method==='PUT'){if(!admin)throw Error('관리자만 바꿀 수 있습니다.');const v=String(body?.reply_to||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error('회신 받을 이메일 주소를 확인해 주세요.');d.mailReplyTo=v;save(d);out={reply_to:v};}
  else if(path==='/profiles'&&method==='GET')out=admin?d.profiles:[];
