@@ -63,6 +63,10 @@ before(async () => {
   const sql = (await readFile(new URL('../supabase/migrations/20261217210000_p1_admin_api_keys.sql', import.meta.url), 'utf8')).replace(/create extension if not exists supabase_vault[^;]*;/, '');
   await db.exec(sql);
   await db.exec(sql); // 다시 실행해도 안전
+  // DB → 사이트 작업 호출(pg_net). PGlite에는 pg_net이 없어 처음에는 '준비 안 됨' 상태로 시작하고, 시험 중에 흉내 함수를 만든다.
+  const push = (await readFile(new URL('../supabase/migrations/20261217250000_p1_api_keys_push.sql', import.meta.url), 'utf8')).replace(/create extension if not exists pg_net;/, '');
+  await db.exec(push);
+  await db.exec(push); // 다시 실행해도 안전(기본값은 한 번만)
   secret = (await db.query("select value from private.app_secrets where name='feedback_claude'")).rows[0].value;
 });
 after(async () => { await db.close(); });
@@ -81,8 +85,15 @@ test('member, pending and anon cannot set, clear, see status or read keys', asyn
   }
   await as(null, async () => {
     assert.ok(await fails('select public.admin_api_key_status()'));
-    assert.ok(await fails('select public.app_api_keys_for_job($1)', [secret]));
+    // 사이트 작업 주소는 로그인 없이(anon) 부른다: 비밀값이 맞을 때만 열리고, 틀리면 FORBIDDEN.
+    assert.ok(await fails('select public.app_api_keys_for_job($1)', ['0'.repeat(64)], /FORBIDDEN/));
+    assert.ok(await fails('select public.app_api_key_report($1,$2,true,null,true)', ['0'.repeat(64), 'anthropic_api_key'], /FORBIDDEN/));
+    assert.ok(await fails('select public.feedback_claude_begin($1,$2,5)', ['0'.repeat(64), '00000000-0000-4000-8000-000000000000'], /FORBIDDEN/));
+    assert.equal(typeof (await db.query('select public.app_api_keys_for_job($1) as k', [secret])).rows[0].k, 'object');
     assert.ok(await fails('select public.admin_api_key_set($1,$2)', ['anthropic_api_key', FAKE]));
+    assert.ok(await fails('select public.admin_api_key_request_check($1)', ['anthropic_api_key']));
+    assert.ok(await fails('select public.feedback_claude_request($1, null)', ['00000000-0000-4000-8000-000000000000']));
+    assert.ok(await fails('select public.feedback_claude_dispatch($1, null)', ['00000000-0000-4000-8000-000000000000']));
   }, 'anon');
 });
 
@@ -103,7 +114,7 @@ test('admin sets a key; status shows only last4/fingerprint; nothing returns the
     assert.ok(await fails('select * from private.api_key_meta'));
     assert.ok(await fails('select * from vault.secrets'));
     assert.ok(await fails('select * from vault.decrypted_secrets'));
-    assert.ok(await fails('select public.app_api_keys_for_job($1)', [secret.slice(0, 63) + '0']));
+    assert.ok(await fails('select public.app_api_keys_for_job($1)', [secret.slice(0, 63) + (secret.endsWith('0') ? '1' : '0')]));
     // 형식·이름 검사
     assert.ok(await fails('select public.admin_api_key_set($1,$2)', ['anthropic_api_key', 'sk-openai-xxxxxxxxxxxxxxxxxxxxxxxxxxxx'], /sk-ant-/));
     assert.ok(await fails('select public.admin_api_key_set($1,$2)', ['service_role_key', FAKE], /지원하지 않는/));
@@ -134,4 +145,86 @@ test('replacing keeps one vault entry; report scrubs key text; clear removes it'
     assert.equal(status.keys.find(item => item.name === 'anthropic_api_key').is_set, false);
     assert.ok(!JSON.stringify(status).includes(next));
   });
+});
+
+
+test('defaults: repository and model are pre-filled once (not secrets), shown as 기본값', async () => {
+  const meta = (await db.query("select name, display, set_by_name, last4 from private.api_key_meta where set_by_name = '기본값' order by name")).rows;
+  // github_repo는 앞 시험에서 관리자가 바꿨을 수 있으므로 모델만 확인한다.
+  const model = (await db.query("select display, set_by_name, last4 from private.api_key_meta where name='claude_model'")).rows[0];
+  assert.deepEqual([model.display, model.set_by_name, model.last4], ['claude-opus-5-5', '기본값', null]);
+  assert.equal((await db.query("select count(*)::int n from vault.secrets where name='app_api_key:claude_model'")).rows[0].n, 1);
+  assert.equal((await db.query("select count(*)::int n from private.api_key_events where actor_name='기본값' and name='claude_model'")).rows[0].n, 1, 're-run adds nothing');
+  assert.ok(meta.length >= 1);
+  assert.equal((await db.query("select count(*)::int n from private.api_key_meta where name in ('anthropic_api_key','github_token','openai_api_key') and set_by_name='기본값'")).rows[0].n, 0);
+});
+
+test('push: without pg_net nothing is sent; with it, only admins can ask for a check and the call carries the secret header', async () => {
+  await as('admin', async () => {
+    const status = (await db.query('select public.admin_api_key_status() as s')).rows[0].s;
+    assert.equal(status.push.ready, false);
+    assert.equal((await db.query('select public.admin_api_key_request_check($1) as r', ['claude_model'])).rows[0].r.dispatched, false);
+  });
+  await db.exec(`create schema net;
+    create table net.calls(id serial primary key, url text, body jsonb, headers jsonb, timeout int);
+    create function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb, timeout_milliseconds integer default 5000)
+      returns bigint language sql as $q$ insert into net.calls(url, body, headers, timeout) values (url, body, headers, timeout_milliseconds) returning id::bigint $q$;
+    revoke all on schema net from public; revoke all on all tables in schema net from public; revoke all on all functions in schema net from public;
+    update public.profiles set display_name='관리자 김' where id='${A.admin}';`);
+  await as('member', async () => {
+    assert.ok(await fails('select public.admin_api_key_request_check($1)', ['claude_model'], /소유자·관리자/));
+    assert.ok(await fails('select net.http_post($1)', ['https://evil.example']));
+  });
+  const out = (await commitAs('admin', 'select public.admin_api_key_request_check($1) as r', ['claude_model'])).rows[0].r;
+  assert.equal(out.dispatched, true);
+  const call = (await db.query('select * from net.calls order by id desc limit 1')).rows[0];
+  assert.equal(call.url, 'https://project-xp3rf.vercel.app/api/v1/admin-keys/check-run');
+  assert.deepEqual(call.body, { name: 'claude_model' });
+  assert.equal(call.headers['x-feedback-secret'], secret);
+  // 5초 안에 또 누르면 다시 보내지 않는다.
+  await commitAs('admin', 'select public.admin_api_key_request_check($1)', ['claude_model']);
+  assert.equal((await db.query('select count(*)::int n from net.calls')).rows[0].n, 1);
+  await as('admin', async () => { assert.equal((await db.query('select public.admin_api_key_status() as s')).rows[0].s.push.ready, true); });
+  await as('member', async () => { assert.ok(await fails('select public.admin_api_key_status()')); });
+  // 사이트 작업(로그인 없음)이 남긴 결과는 확인을 요청한 관리자 이름으로 기록된다.
+  await db.exec('begin; set local role anon;');
+  await db.query("select set_config('request.jwt.claim.sub','',true)");
+  await db.query('select public.app_api_key_report($1,$2,true,null,true)', [secret, 'claude_model']);
+  await db.exec('commit;');
+  const event = (await db.query("select action, actor_name, actor_id from private.api_key_events order by id desc limit 1")).rows[0];
+  assert.deepEqual([event.action, event.actor_name, event.actor_id], ['check_ok', '관리자 김', A.admin]);
+  assert.equal((await db.query("select last_check_ok from private.api_key_meta where name='claude_model'")).rows[0].last_check_ok, true);
+});
+
+test('urgent feedback: owner dispatches once, admin retries with force, others cannot, begin runs only from queued', async () => {
+  // 서버가 키를 모른다고 해도(no_key) DB에 Claude 키가 있으면 대기로 바뀐다.
+  await commitAs('admin', 'select public.admin_api_key_set($1,$2)', ['anthropic_api_key', FAKE]);
+  const fid = (await commitAs('member', "insert into public.feedback(user_id, kind, message, urgent, claude_status) values ($1,'bug','표가 안 보여요',true,'no_key') returning id, claude_status", [A.member])).rows[0];
+  assert.equal(fid.claude_status, 'queued');
+  await as('admin', async () => { await db.query('select public.admin_api_key_clear($1)', ['anthropic_api_key']); });
+  const shotUrl = 'https://crxdsuwutniahwfmmyxf.supabase.co/storage/v1/object/sign/feedback/x/shot.png?token=t';
+  const before = (await db.query('select count(*)::int n from net.calls')).rows[0].n;
+  // 남의 의견은 못 보낸다(관리자는 가능).
+  await as('pending', async () => { assert.ok(await fails('select public.feedback_claude_dispatch($1,$2)', [fid.id, shotUrl])); });
+  const sent = (await commitAs('member', 'select public.feedback_claude_dispatch($1,$2) as r', [fid.id, shotUrl])).rows[0].r;
+  assert.equal(sent.dispatched, true);
+  const call = (await db.query('select * from net.calls order by id desc limit 1')).rows[0];
+  assert.equal(call.url, 'https://project-xp3rf.vercel.app/api/v1/feedback-job');
+  assert.deepEqual(call.body, { id: fid.id, force: false, shot_url: shotUrl });
+  assert.equal(call.headers['x-feedback-secret'], secret);
+  assert.equal((await commitAs('member', 'select public.feedback_claude_dispatch($1,$2) as r', [fid.id, 'https://evil.example/x'])).rows[0].r.dispatched, false, 'only once');
+  assert.equal((await db.query('select count(*)::int n from net.calls')).rows[0].n, before + 1);
+  // 작업 시작은 '대기'일 때만(두 번 불려도 한 번만). 끝난 뒤 보통 호출은 건너뛴다.
+  assert.equal((await db.query('select public.feedback_claude_begin($1,$2,5) r', [secret, fid.id])).rows[0].r.state, 'started');
+  await db.query("select public.feedback_claude_finish($1,$2,'proposed','요약',null,null,null)", [secret, fid.id]);
+  assert.equal((await db.query('select public.feedback_claude_begin($1,$2,5) r', [secret, fid.id])).rows[0].r.state, 'skipped');
+  // 다시 맡기기: 관리자만, 하루 한도 없음(force), 서명 링크가 아니면 버린다.
+  await as('member', async () => { assert.ok(await fails('select public.feedback_claude_request($1,null)', [fid.id], /FORBIDDEN/)); });
+  const again = (await commitAs('admin', 'select public.feedback_claude_request($1,$2) as r', [fid.id, 'https://evil.example/storage/v1/object/sign/feedback/a'])).rows[0].r;
+  assert.deepEqual(again, { state: 'queued', dispatched: true });
+  const retry = (await db.query('select * from net.calls order by id desc limit 1')).rows[0];
+  assert.deepEqual(retry.body, { id: fid.id, force: true, shot_url: null });
+  assert.equal((await db.query('select claude_status from public.feedback where id=$1', [fid.id])).rows[0].claude_status, 'queued');
+  // 사용자는 보낸 시각 칸을 직접 쓸 수 없다.
+  await as('member', async () => { assert.ok(await fails('update public.feedback set claude_dispatched_at=null where id=$1', [fid.id])); });
 });

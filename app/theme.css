@@ -393,6 +393,23 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .key-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .key-form,.key-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
 .key-form input{flex:1 1 280px;min-width:0;border:1px solid #dbe3e8;border-radius:6px;padding:9px 11px;font-family:ui-monospace,monospace}
+.key-form select{flex:0 1 340px;min-width:0;border:1px solid #dbe3e8;border-radius:6px;padding:8px 10px;background:#fff}
+.key-row-fail{border-color:#f0c4c0}
+.key-badge{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;background:#f1f4f6;color:#6b7a86}.key-badge.need{background:#eef4f9;color:#27507f}
+.key-meta{font-size:12px}
+.key-help{margin:6px 0 2px;font-size:13px}.key-help summary{cursor:pointer;color:#327f74;font-weight:600;width:fit-content}
+.key-help ol{margin:6px 0 4px;padding-left:20px;color:var(--ink,#223343)}.key-help li{margin:2px 0}
+.key-group{list-style:none;margin:10px 0 -4px;font-size:13px;font-weight:700;color:#4b5d6b}
+.key-summary{display:grid;gap:10px;margin-bottom:12px}
+.key-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.key-step{display:flex;gap:10px;align-items:center;border:1px solid var(--line,#e5ebef);border-radius:10px;padding:10px 12px;background:#fafbfc}
+.key-step b,.key-step small{display:block}.key-step small{color:#778696;font-size:12px}
+.key-step-dot{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:#e9edf0;color:#6b7a86}
+.key-step.done{background:#f2f9f5;border-color:#cfe6d9}.key-step.done .key-step-dot{background:#377e62;color:#fff}
+.key-step.fail{background:#fff6f5;border-color:#f0c4c0}.key-step.fail .key-step-dot{background:#b83c35;color:#fff}
+.key-headline{margin:0;padding:10px 12px;border-radius:8px;font-size:13px;font-weight:600;background:#f3f5f7;color:#4b5d6b}.key-headline.ok{background:#e6f4ee;color:#2f6f55}
+.key-safe{margin:0 0 10px}
+@media (max-width:720px){.key-steps{grid-template-columns:1fr}}
 
 /* 의견 보내기: 긴급 체크는 머리줄 ✕ 왼쪽에 작게 */
 .fb-head{gap:8px}.fb-head>b{margin-right:auto}

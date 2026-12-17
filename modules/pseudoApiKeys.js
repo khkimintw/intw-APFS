@@ -6,6 +6,7 @@ import { isStaffAdmin } from './teamScope.js';
 
 const now = () => new Date().toISOString();
 // 처음 보이는 가상 상태: 아무 키도 설정되지 않음(예시 상태를 넣지 않는다. 테스트용 예전 예시: tests/fixtures/pseudoDemo.js demoApiKeys).
+// 저장소·모델이 비어 있으면 화면이 기본값(khkimintw/intw-APFS · claude-opus-5-5)을 미리 채워 보여 준다.
 function seed() {
   return {};
 }
@@ -21,9 +22,9 @@ export function handlePseudoApiKeys(d, session, path, method, body) {
   const state = d.pseudoApiKeys, events = d.pseudoApiKeyEvents || (d.pseudoApiKeyEvents = []);
   const who = viewer?.display_name || '가상 관리자';
   if (!name && method === 'GET') {
-    const keys = API_KEYS.map(item => ({ name: item.name, secret: item.secret, is_set: !!state[item.name]?.is_set, source: state[item.name]?.is_set ? 'db' : null, ...(state[item.name] || {}) }));
+    const keys = API_KEYS.map(item => ({ name: item.name, secret: item.secret, is_set: !!state[item.name]?.is_set, source: state[item.name]?.is_set ? 'db' : null, env_set: false, ...(state[item.name] || {}) }));
     const sources = Object.fromEntries(keys.map(row => [row.name, row.source]));
-    return { out: { keys, events: events.slice(0, 20), job_secret: true, job_secret_ok: true, claude: claudeReadiness(sources, true), pseudo: true }, changed };
+    return { out: { keys, events: events.slice(0, 20), push_ready: true, site_reads_db: true, can_run: true, claude: claudeReadiness(sources, true), pseudo: true }, changed };
   }
   if (name && !action && method === 'PUT') {
     const problem = apiKeyProblem(name, body?.value);
