@@ -345,12 +345,17 @@ test('엑셀 업로드 되돌리기: 관리자만, 한 번만, 회차가 붙었�
   req(admin, `/companies/${target.id}/sessions`, { method: 'POST', body: { kind: 'consulting', round_number: 1 } });
   assert.throws(() => req(admin, '/companies/import-undo', { method: 'POST', body: { batch_id: 'b-1' } }), /회차|수정/);
   assert.equal(companies().filter(item => item.import_batch_id === 'b-1').length, 2, '아무것도 지우지 않았다');
-  // 고친 경영체(IR 회차 연결 등)도 막는다
+  // 업로드 직후의 IR 회차 지정은 업로드의 일부라 되돌릴 수 있다
   importRows([{ business_name: 'IR 직행 농장', ir_direct: true }], { batch_id: 'b-2' });
   const ir = companies().find(item => item.business_name === 'IR 직행 농장');
   req(admin, '/companies/' + ir.id, { method: 'PATCH', body: { ir_round: 3 } });
   assert.equal(companies().find(item => item.id === ir.id).ir_round, 3);
-  assert.throws(() => req(admin, '/companies/import-undo', { method: 'POST', body: { batch_id: 'b-2' } }));
+  req(admin, '/companies/import-undo', { method: 'POST', body: { batch_id: 'b-2' } });
+  assert.ok(!companies().some(item => item.business_name === 'IR 직행 농장'));
+  // 업로드 5분 뒤에 고친 경영체가 있으면 막는다
+  importRows([{ business_name: '나중에 고친 농장' }], { batch_id: 'b-4' });
+  { const d = JSON.parse(mainStorage.getItem(PSEUDO_KEY)); const late = d.companies.find(item => item.business_name === '나중에 고친 농장'); late.updated_at = new Date(Date.parse(late.created_at) + 10 * 60000).toISOString(); mainStorage.setItem(PSEUDO_KEY, JSON.stringify(d)); }
+  assert.throws(() => req(admin, '/companies/import-undo', { method: 'POST', body: { batch_id: 'b-4' } }));
   // 손대지 않은 배치는 되돌리고, 두 번은 안 된다
   importRows([{ business_name: '깨끗한 농장' }], { batch_id: 'b-3' });
   req(admin, '/companies/import-undo', { method: 'POST', body: { batch_id: 'b-3' } });
