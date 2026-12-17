@@ -8,7 +8,7 @@ import {
   stepById, activeStepById, campaignSteps, campaignStages, newStage, stageTarget, tierChoices, MAX_STAGES, MAX_TIER, stepLabel, stepDday, stepDate, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
   eventDate, upcomingPresentations, splitTagged, tokenKind, TOKEN_FIELDS, tokenPanel, tokenSettingPatch, TOKEN_KIND_LABEL, parseContacts, parseContactBook, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
 } from '../modules/outreach';
-import { uploadOutreachFile } from '../modules/outreachFiles';
+import { uploadOutreachFile, outreachThumb, outreachFileUrl } from '../modules/outreachFiles';
 import RecruitTab from './outreach/RecruitTab';
 import IrRoundEditor from './ir/IrRoundEditor';
 import { PersonLink } from './people/PersonPanel';
@@ -366,7 +366,10 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
     finally { setBusy(''); }
   }
   async function openFile(file) {
-    if (session?.pseudoMode) { setProblem('가상 화면에서는 파일 이름만 기억해요. 실제 화면에서 열어 볼 수 있어요.'); return; }
+    if (session?.pseudoMode) {
+      if (!file.uploaded) { setProblem('예전 가상 화면에서 이름만 저장된 첨부예요. 빼고 다시 추가하면 열어 보고 메일에도 같이 보낼 수 있어요.'); return; }
+      const url = await outreachFileUrl(session, file); if (url) window.open(url, '_blank', 'noopener'); else setProblem('첨부 파일을 열지 못했어요.'); return;
+    }
     try { const out = await apiRequest(session, `/outreach/${eventId}/file?path=${encodeURIComponent(file.path)}`); if (out?.url) window.open(out.url, '_blank', 'noopener'); }
     catch (error) { setProblem(error.message); }
   }
@@ -376,7 +379,8 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
     const mail = mailFor(item);
     return { recipient: to, subject: mail.subject, body: mail.body, recruit: step.kind === 'recruit' && item.kind === 'investor',
       contact: { id: item.id, name: contact.name || item.name, org: contact.org || item.org, title: contact.title || '', email: item.email, phone: contact.phone || '' },
-      event: { id: ctx.event.id, round_number: ctx.event.round_number, starts_at: ctx.event.starts_at }, settings };
+      event: { id: ctx.event.id, round_number: ctx.event.round_number, starts_at: ctx.event.starts_at }, settings,
+      attachments: filesFor(item).map(file => ({ path: file.path, name: file.name, type: file.type, inline: !!file.inline })) };
   }
   async function send() {
     setConfirm(false); setProblem('');
@@ -397,7 +401,7 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
         if (row.real) delivered = await sendPseudoOutreachEmail(session, { ...pseudoMailBody(row.item, row.item.email), ...(ccCount && !summaryMode ? { cc: [row.item.cc, ...ccEmails].filter(Boolean) } : {}) });
         const out = await apiRequest(session, `/outreach/${eventId}/send`, { method: 'POST', includeMeta: true, body: { step: step.id, recipient_key: row.item.key, subject: mail.subject, body: mail.body, attachments: filesFor(row.item), again: row.item.sentThisStep, ...ccBody, ...(delivered ? { delivered: true, provider_email_id: delivered.provider_email_id, delivered_cc: delivered.cc_real || [], actor_name: senderName || undefined } : {}) } });
         row.state = 'sent'; row.id = (out?.data || out)?.id; row.cc = (out?.data || out)?.cc || '';
-        row.message = delivered ? '실제 테스트 메일 보냄' + (delivered.buttons ? ' (응답 버튼 포함)' : '') + (delivered.cc_real?.length ? ` · 참조 ${delivered.cc_real.length}명 실제` : '') + (delivered.cc_simulated?.length ? ` · 참조 ${delivered.cc_simulated.length}명 가상 처리` : '') : pseudo ? '가상 기록만' : out?.warning || '';
+        row.message = delivered ? '실제 테스트 메일 보냄' + (delivered.buttons ? ' (응답 버튼 포함)' : '') + (delivered.attachments ? ` · 첨부 ${delivered.attachments}개` : '') + (delivered.cc_real?.length ? ` · 참조 ${delivered.cc_real.length}명 실제` : '') + (delivered.cc_simulated?.length ? ` · 참조 ${delivered.cc_simulated.length}명 가상 처리` : '') : pseudo ? '가상 기록만' : out?.warning || '';
       } catch (error) { row.state = 'failed'; row.message = error.message; }
       setProgress({ running: true, list: [...list] });
     }
@@ -466,7 +470,7 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
             <button type="button" className="text-button" onClick={() => { setSubject(DEFAULT_TEMPLATES[step.template].subject); setBody(DEFAULT_TEMPLATES[step.template].body); }}>기본 문안으로</button>
           </div>
           <h3>공통 첨부 <small>선택한 모든 분께</small></h3>
-          <FileList files={common} onOpen={openFile} onRemove={index => setCommon(common.filter((_, i) => i !== index))} onInline={index => setCommon(common.map((file, i) => (i === index ? { ...file, inline: !file.inline } : file)))} />
+          <FileList session={session} files={common} onOpen={openFile} onRemove={index => setCommon(common.filter((_, i) => i !== index))} onInline={index => setCommon(common.map((file, i) => (i === index ? { ...file, inline: !file.inline } : file)))} />
           <label className="ob-upload">＋ 파일 추가<input type="file" multiple hidden disabled={!!busy} onChange={event => { upload(event.target.files); event.target.value = ''; }} /></label>
         </section>
         <section className="ob-col">
@@ -484,7 +488,7 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
               <button type="button" className="text-button" onClick={() => setPreviewKey(item.key)}>미리보기</button>
               <label className="text-button ob-upload-small">＋ 이분께만 첨부<input type="file" multiple hidden disabled={!!busy} onChange={event => { upload(event.target.files, item.key); event.target.value = ''; }} /></label>
             </div>
-            {(personal[item.key] || []).length > 0 && <FileList small files={personal[item.key]} onOpen={openFile} onRemove={index => setPersonal(current => ({ ...current, [item.key]: current[item.key].filter((_, i) => i !== index) }))} />}
+            {(personal[item.key] || []).length > 0 && <FileList session={session} small files={personal[item.key]} onOpen={openFile} onRemove={index => setPersonal(current => ({ ...current, [item.key]: current[item.key].filter((_, i) => i !== index) }))} />}
           </li>)}</ul>
         </section>
         <section className="ob-col ob-preview">
@@ -492,8 +496,14 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
           {previewMail ? <div className="ob-mail">
             <p className="ob-mail-to">받는 사람: {preview.email || '이메일 없음'}{(preview.cc || (ccCount && !ccSummaryNow)) ? ` · 참조(CC): ${[preview.cc, ...(ccSummaryNow ? [] : ccEmails)].filter(Boolean).join(', ')}` : ''}</p>
             <p className="ob-mail-subject"><Tagged text={previewMail.subject} /></p>
-            <pre><Tagged text={withButtons(mailText(previewMail.body.replace(/^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m, filesFor(preview).some(file => file.inline) ? '[본문 이미지: ' + filesFor(preview).filter(file => file.inline).map(file => file.name).join(', ') + ']' : '').replace(/^[ \t]*\{\{\s*응답버튼\s*\}\}[ \t]*$/m, BUTTONS_MARK)))} /></pre>
-            {filesFor(preview).filter(file => !file.inline).length > 0 && <p className="ob-mail-files">첨부 {filesFor(preview).filter(file => !file.inline).map(file => file.name).join(', ')}</p>}
+            {(() => {
+              const inline = filesFor(preview).filter(file => file.inline && /^image\//.test(file.type));
+              const text = withButtons(mailText(previewMail.body.replace(/^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m, IMG_MARK).replace(/^[ \t]*\{\{\s*응답버튼\s*\}\}[ \t]*$/m, BUTTONS_MARK)));
+              const [before, ...rest] = text.split(IMG_MARK), after = rest.join('');
+              const images = inline.map(file => <PreviewImage key={file.path} session={session} file={file} />);
+              return <>{<pre><Tagged text={before} /></pre>}{rest.length ? images : null}{after.trim() && <pre><Tagged text={after} /></pre>}{!rest.length && images}</>;
+            })()}
+            <PreviewAttachments session={session} files={filesFor(preview).filter(file => !(file.inline && /^image\//.test(file.type)))} onOpen={openFile} />
           </div> : <p className="empty-state">받는 사람을 고르면 실제로 갈 메일이 보여요.</p>}
           {missing.length > 0 && <p className="field-error" role="alert">비어 있는 칸: {missing.join(', ')} — 왼쪽 '이 메일에 들어가는 값'에서 바로 채울 수 있어요.</p>}
           {session?.pseudoMode && previewMail && <div className="ob-testmail"><b>테스트 메일로 받아 보기</b><p className="fine-print">미리보기 중인 {preview.name}님께 갈 메일을 아래 테스트 주소로 실제로 보내요(허용된 주소만).</p>
@@ -564,9 +574,30 @@ function TokenValues({ panel, settings, saveState, panelRef, onEdit, onFlush }) 
   </div>;
 }
 
-function FileList({ files, onOpen, onRemove, onInline, small }) {
+function useThumb(session, file) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => { let live = true; outreachThumb(session, file).then(value => { if (live) setUrl(value); }); return () => { live = false; }; }, [session, file?.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url;
+}
+function FileThumb({ session, file, onOpen }) {
+  const url = useThumb(session, file);
+  const ext = (String(file.name).match(/\.([a-z0-9]{1,5})$/i)?.[1] || '파일').toUpperCase();
+  return <button type="button" className="ob-thumb" onClick={() => onOpen?.(file)} aria-label={file.name + ' 열기'}>{url ? <img src={url} alt="" /> : <span>{ext}</span>}</button>;
+}
+function PreviewImage({ session, file }) {
+  const url = useThumb(session, file);
+  return url ? <img className="ob-mail-img" src={url} alt={file.name} /> : <p className="ob-mail-img-missing">[본문 이미지: {file.name}]</p>;
+}
+function PreviewAttachments({ session, files, onOpen }) {
+  if (!files.length) return null;
+  return <div className="ob-mail-attach"><b>첨부 {files.length}개</b><ul>{files.map(file => <li key={file.path}><FileThumb session={session} file={file} onOpen={onOpen} /><span><button type="button" className="text-button" onClick={() => onOpen?.(file)}>{file.name}</button><small>{size(file.size)}</small></span></li>)}</ul></div>;
+}
+
+const IMG_MARK = '\u0000이미지\u0000';
+function FileList({ session, files, onOpen, onRemove, onInline, small }) {
   if (!files.length) return small ? null : <p className="fine-print">첨부 없음</p>;
   return <ul className={'ob-files' + (small ? ' small' : '')}>{files.map((file, index) => <li key={file.path}>
+    <FileThumb session={session} file={file} onOpen={onOpen} />
     <button type="button" className="text-button" onClick={() => onOpen(file)}>{file.name}</button><small>{size(file.size)}</small>
     {onInline && /^image\//.test(file.type) && <label className="ob-inline"><input type="checkbox" checked={!!file.inline} onChange={() => onInline(index)} />본문에 넣기</label>}
     <button type="button" className="text-button danger" aria-label={file.name + ' 빼기'} onClick={() => onRemove(index)}>빼기</button>
