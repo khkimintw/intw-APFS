@@ -1224,3 +1224,8 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .pseudo-backups { margin-top: 6px; font-size: 12px; }
 .pseudo-backups summary { cursor: pointer; }
 .pseudo-backups button { display: block; text-align: left; margin-top: 4px; }
+/* 안내 메일 참조(CC) — 관리자 */
+.ob-cc{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line,#dfe7e3);border-radius:10px;background:#f7faf9}.ob-cc h3{margin:0}
+.ob-cc-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ob-cc-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid #cfdad5;border-radius:999px;background:#fff;font-size:13px;cursor:pointer}
+.ob-cc-chip small{color:#6b7671;font-size:11.5px}.ob-cc-chip.on{border-color:#0a7a5a;background:#e6f4ee;color:#0a5c44;font-weight:600}.ob-cc-chip.extra{cursor:default}.ob-cc-chip button{border:0;background:none;cursor:pointer;font-size:14px;line-height:1;color:#6b7671;padding:0}
+.ob-cc .ob-row input{flex:1;min-width:0}.ob-cc-warn{color:#8a5a00;font-weight:600}.ob-cc-pill{margin-right:auto;background:#e6f4ee;color:#0a5c44}

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import Link from 'next/link';
 import { useApp } from '../AppProvider';
 import MemberShell from '../shell/MemberShell';
@@ -121,7 +122,7 @@ export default function ConsultantRoster({ variant = 'member' }) {
               <td><Cell label={`${row.name} 정원`} type="number" value={String(row.capacity)} onSave={value => save(row, { capacity: value })} width={64} /></td>
               <td><Link className={`load-link${over ? ' over' : ''}`} href={`/?s=companies&k=${row.id}`} title={`진행 중 ${row.load}곳 · 완료 포함 ${row.total}곳 — 경영체 보기`}>{row.load}/{row.capacity}곳</Link></td>
               <td className="account-cell">{row.profile_id
-                ? <><span className="chip ok">연결됨</span><small>{row.account?.display_name || row.account?.email || '계정'}</small><button type="button" className="text-button" disabled={busy} onClick={() => unlink(row)}>해제</button></>
+                ? <><span className="chip ok">연결됨</span><small><PersonName type="profile" id={row.profile_id} name={row.account?.display_name || row.account?.email} fallback="계정" /></small><button type="button" className="text-button" disabled={busy} onClick={() => unlink(row)}>해제</button></>
                 : <><span className="chip warn" title={row.email ? '이 이메일로 로그인하면 자동으로 연결돼요' : '이메일을 적어 두면 로그인할 때 자동으로 연결돼요'}>초대 필요</span>
                   {candidates.length > 0 && <select aria-label={`${row.name} 계정 연결`} value="" disabled={busy} onChange={event => event.target.value && save(row, { profile_id: event.target.value })}><option value="">계정 연결…</option>{candidates.map(p => <option key={p.id} value={p.id}>{p.display_name}{p.email && row.email && p.email.toLowerCase() === row.email ? ' (이메일 일치)' : ''}</option>)}</select>}</>}</td>
               <td><label className="switch"><input type="checkbox" role="switch" aria-label={`${row.name} 사용`} checked={row.active} disabled={busy} onChange={() => save(row, { active: !row.active })} /><span>{row.active ? '사용' : '쉼'}</span></label></td>

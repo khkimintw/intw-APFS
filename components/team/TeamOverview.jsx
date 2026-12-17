@@ -27,7 +27,7 @@ export default function TeamOverview({ data, viewer, onOpenCompany, onEditFit })
     <section className="surface team-ov-head">
       <div className="team-ov-title">
         {admin && teams.length > 1 ? <label className="team-ov-pick">팀<select value={team.head.id} onChange={event => setTeamId(event.target.value)}>{teams.map(item => <option key={item.head.id} value={item.head.id}>{item.head.name} 팀</option>)}</select></label>
-          : <h2>{team.head.name} 팀</h2>}
+          : <h2><PersonLink type="consultant" id={team.head.id}>{team.head.name}</PersonLink> 팀</h2>}
         <small>팀장도 직접 경영체를 맡아요. 경영체에서 컨설턴트를 구한 곳은 빠져 있어요.</small>
       </div>
       <div className="stat-row compact">

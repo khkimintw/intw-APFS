@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import Link from 'next/link';
 import { apiRequest } from '../../modules/api';
 import { formatDateTime } from '../../modules/format';
@@ -65,7 +66,7 @@ export default function ConsultantNotices({ notices, ready, error, session, onSe
         return <li key={id} className={isOn(item) ? 'on' : ''}>
           <div className="cn-row">
             <input type="checkbox" aria-label={`${item.consultant.display_name || item.consultant.name} 선택`} checked={isOn(item)} disabled={!item.canSend || busy || review} onChange={() => toggle(id)} />
-            <div className="cn-who"><b>{item.consultant.display_name || item.consultant.name}</b>
+            <div className="cn-who"><b><PersonName type="consultant" id={item.consultant.id} name={item.consultant.display_name || item.consultant.name} /></b>
               <small>{item.recipient || <>이메일 없음 · <Link href="/consultants">명단에서 입력</Link></>} · 담당 {item.items.length}곳</small>
               {result && <small role="status" className={result.sent ? 'ok' : 'bad'}>{result.sent ? (session?.pseudoMode ? '발송 기록됨 (가상)' : '발송 접수') : result.error}</small>}</div>
             <StatusBadge notice={item} />

@@ -8,7 +8,7 @@ import { listCompanyDocumentLinks, listCompanyDocuments } from '../modules/compa
 import { listPseudoFiles } from '../modules/pseudoCompanyFiles';
 import { aiStatus } from './OperationsDashboard';
 import ConsultantSelect from './roster/ConsultantSelect';
-import { consultantText } from '../modules/team';
+import { ConsultantNames } from './people/PersonName';
 
 
 export default function CompanyQuickPreview({ company, session, people, peopleById, ops, admin, busy, onAssign, onClose, onOpen }) {
@@ -22,7 +22,7 @@ export default function CompanyQuickPreview({ company, session, people, peopleBy
   const due=intakeDate(company,today);
   const elapsed=due?dayGap(today,due):null;
   const categories = files && new Set(files.map(file=>file.category));
-  const consultant=consultantText(company, peopleById[company.consultant_id]?.display_name || (company.consultant_id?'배정됨':'미배정'));
+  const consultant=<ConsultantNames company={company} peopleById={peopleById} fallback={company.consultant_id?'배정됨':'미배정'}/>;
   const lastRun=ops.aiRuns.find(run=>run.company_id===company.id);
   useEffect(()=>{closeRef.current?.focus({preventScroll:true});},[]);
   useEffect(()=>{

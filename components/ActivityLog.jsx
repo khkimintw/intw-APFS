@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import { companyDocumentCategoryLabel } from '../modules/companyDocuments';
 import { formatDateTime } from '../modules/format';
-import { PersonLink } from './people/PersonPanel';
+import { PersonName } from './people/PersonName';
 
 const TABLE = {
   companies: '경영체', consultants: '컨설턴트 명단', company_admin_private: '경영체 연락처·메모', consultation_sessions: '진단·컨설팅 회차',
@@ -59,6 +59,19 @@ function rowTitle(entry, names) {
     case 'kpi_settings': return ({ diagnosis: '기업진단', consulting: '맞춤형 컨설팅', ir: '사업설명회 (IR)' })[row.kpi] || row.kpi;
     default: return names.company(entry.company_id);
   }
+}
+// 제목이 사람(계정·명단)이면 이름을 눌러 상세를 연다. 지운 행(DELETE)은 열어도 없으니 글자로 둔다.
+function RowTitle({ entry, names }) {
+  const text = rowTitle(entry, names);
+  const row = entry.new_row || entry.old_row || {};
+  if (!text || entry.action === 'DELETE' || !row.id) return text || '—';
+  if (entry.table_name === 'profiles') return <PersonName type="profile" id={row.id} name={text} />;
+  if (entry.table_name === 'consultants') return <PersonName type="consultant" id={row.id} name={text} />;
+  if (entry.table_name === 'company_assignments' && row.consultant_id && names.person(row.consultant_id)) {
+    const company = names.company(row.company_id), kind = row.kind === 'diagnosis' ? '진단' : row.kind === 'custom' ? '맞춤' : '';
+    return <>{company && company + ' · '}<PersonName type="consultant" id={row.consultant_id} name={names.person(row.consultant_id)} />{kind && ' · ' + kind}</>;
+  }
+  return text;
 }
 function show(key, value, names) {
   if (value === null || value === undefined || value === '') return '비어 있음';
@@ -165,21 +178,21 @@ export default function ActivityLog({ session, people = [], companies = [], host
         const expanded = open[group.key];
         const canRevert = !reverted && !(head.table_name === 'storage.objects' && head.action === 'DELETE') && !(group.items.some(i => i.table_name === 'profiles') && !host);
         return <li key={group.key} className={`activity-item${reverted ? ' is-reverted' : ''}${head.action === 'DELETE' || verb(head) === '빼기(휴지통)' ? ' is-delete' : ''}`}>
-          <div className="activity-when"><b>{when(head.created_at)}</b><small>{head.actor_id&&names.person(head.actor_id)?<PersonLink type="profile" id={head.actor_id}>{names.person(head.actor_id)}</PersonLink>:names.person(head.actor_id)||'시스템'}</small>{names.email(head.actor_id) && <small className="activity-email">{names.email(head.actor_id)}</small>}</div>
+          <div className="activity-when"><b>{when(head.created_at)}</b><small><PersonName type="profile" id={head.actor_id} name={names.person(head.actor_id)} fallback="시스템" /></small>{names.email(head.actor_id) && <small className="activity-email">{names.email(head.actor_id)}</small>}</div>
           <div className="activity-body">
             <div className="activity-title">
               <span className={`activity-verb v-${head.action.toLowerCase()}`}>{TABLE[head.table_name]} {verb(head)}</span>
-              <b>{rowTitle(head, names) || '—'}</b>
+              <b><RowTitle entry={head} names={names} /></b>
               {head.company_id && head.table_name !== 'companies' && <small>{names.company(head.company_id) || ''}</small>}
               {group.items.length > 1 && <small>외 {group.items.length - 1}건</small>}
               {isRevert && <span className="activity-tag">되돌리기로 생긴 기록</span>}
             </div>
             {detail.length > 0 && <ul className="activity-changes">{(expanded ? detail : detail.slice(0, 3)).map(change => <li key={change.id}><span>{change.label}</span> <s>{change.from}</s> → <b>{change.to}</b></li>)}</ul>}
             {group.items.length > 1 && <button type="button" className="text-button" onClick={() => setOpen(o => ({ ...o, [group.key]: !o[group.key] }))}>{expanded ? '접기' : `자세히 (${group.items.length}건)`}</button>}
-            {expanded && group.items.length > 1 && <ul className="activity-sub">{group.items.map(item => <li key={item.id}>{TABLE[item.table_name]} {verb(item)} · {rowTitle(item, names) || names.company(item.company_id) || '—'}</li>)}</ul>}
+            {expanded && group.items.length > 1 && <ul className="activity-sub">{group.items.map(item => <li key={item.id}>{TABLE[item.table_name]} {verb(item)} · {rowTitle(item, names) ? <RowTitle entry={item} names={names} /> : names.company(item.company_id) || '—'}</li>)}</ul>}
           </div>
           <div className="activity-action">
-            {reverted ? <span className="activity-done">되돌림 완료<small>{names.person(head.reverted_by) || ''} {head.reverted_at && when(head.reverted_at)}</small></span>
+            {reverted ? <span className="activity-done">되돌림 완료<small><PersonName type="profile" id={head.reverted_by} name={names.person(head.reverted_by)} fallback="" /> {head.reverted_at && when(head.reverted_at)}</small></span>
               : canRevert ? <button type="button" disabled={busyId !== null} onClick={() => revert(group)}>{busyId === head.id ? '되돌리는 중…' : '되돌리기'}</button>
               : <span className="activity-done muted">되돌릴 수 없음</span>}
           </div>

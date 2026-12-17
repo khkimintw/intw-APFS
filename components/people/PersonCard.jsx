@@ -1,14 +1,17 @@
+'use client';
 import Link from 'next/link';
 import Avatar from '../Avatar';
 import Icon from '../Icons';
 import { maskPhone, roleChip } from '../../modules/people';
+import { usePersonClick } from './PersonName';
 
 export function PrivacyLock({ children = '비공개' }) {
   return <span className="lock" title="공개 범위 설정 때문에 보이지 않아요."><Icon name="lock" size={13} /> {children}</span>;
 }
 export default function PersonCard({ person, session, compact = false }) {
   const masked = person.masked || [];
-  return <Link className={`person-card${compact ? ' compact' : ''}`} href={'/admin/people/' + person.id}>
+  const open = usePersonClick('profile', person.id); // 누르면 상세 사이드바, Ctrl/⌘ 클릭은 상세 페이지
+  return <Link className={`person-card${compact ? ' compact' : ''}`} href={'/admin/people/' + person.id} onClick={open}>
     <Avatar person={person} session={session} size={compact ? 40 : 56} />
     <div className="pc-body">
       <div className="pc-name"><b>{person.display_name}</b><span className={`role-chip chip-${person.role === 'user' ? person.user_kind : person.role}`}>{roleChip(person)}</span></div>

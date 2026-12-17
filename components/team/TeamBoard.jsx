@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import { apiRequest } from '../../modules/api';
 import { PersonLink } from '../people/PersonPanel';
 import { KINDS, KIND_LABEL, KIND_SHORT, COMPANY_LABEL, isCompanyConsultant, groupTeams, indexAssignments, needsAssignment, suggestUsername, USERNAME_RE } from '../../modules/team';
@@ -108,7 +109,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
         <ul className="team-pool-list">{poolList.slice(0, 200).map(company => { const a = byCompany.get(company.id);
           return <li key={company.id} draggable={!busy} onDragStart={event => startDrag({ type: 'company', id: company.id }, event)} className="team-pool-item">
             <button type="button" className="team-company" onClick={() => onOpenCompany?.(company.id)}>{company.business_name}</button>
-            <small>{company.ir_round ? `${company.ir_round}회차 · ` : ''}{a?.diagnosis.length ? `진단 ${a.diagnosis.map(nameOf).join('·')}` : '진단 없음'} · {a?.custom.length ? `맞춤 ${a.custom.map(nameOf).join('·')}` : '맞춤 없음'}</small>
+            <small>{company.ir_round ? `${company.ir_round}회차 · ` : ''}{a?.diagnosis.length ? <>진단 <Names ids={a.diagnosis} nameOf={nameOf} /></> : '진단 없음'} · {a?.custom.length ? <>맞춤 <Names ids={a.custom} nameOf={nameOf} /></> : '맞춤 없음'}</small>
           </li>; })}
           {!poolList.length && <li className="fine-print">{pool === 'need' ? '배정이 필요한 경영체가 없어요.' : '조건에 맞는 경영체가 없어요.'}</li>}
           {poolList.length > 200 && <li className="fine-print">200곳까지 보여요. 검색으로 좁혀 주세요.</li>}
@@ -116,7 +117,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
       </aside>
       <div className="team-teams">
         {teams.map(team => <section key={team.head?.id || (team.solo ? 'solo' : 'loose')} className={`surface team-group${team.solo ? ' solo' : ''}`}>
-          <header className="team-group-head"><h2>{team.solo ? `${COMPANY_LABEL} 컨설턴트` : team.head ? `${team.head.name} 헤드 팀` : '팀 미정'}</h2>
+          <header className="team-group-head"><h2>{team.solo ? `${COMPANY_LABEL} 컨설턴트` : team.head ? <><PersonLink type="consultant" id={team.head.id}>{team.head.name}</PersonLink> 헤드 팀</> : '팀 미정'}</h2>
             <small>{team.solo ? '경영체가 직접 데려온 컨설턴트 · 헤드 없이 단독 · ' : ''}{team.members.length}명 · 경영체 {new Set(team.members.flatMap(member => (byConsultant.get(member.id) || []).map(row => row.company_id))).size}곳</small>
             {team.head && (admin || team.head.id === myHead) && <button type="button" className="text-button team-add" onClick={() => setAdding({ headId: team.head.id, headName: team.head.name })}>+ 구성원 추가</button>}</header>
           <div className="team-columns">{team.members.map(member => { const rows = (byConsultant.get(member.id) || []).filter(row => match(companyById.get(row.company_id)));
@@ -177,4 +178,8 @@ function TeamMenu({ member, heads, busy, onHead, onMove, onIssue }) {
       {!member.is_head && member.head_id && <option value="to:">팀에서 빼기</option>}
       {!member.profile_id && <option value="issue">로그인 계정 발급</option>}
     </select></label>;
+}
+// 경영체 칸 아래 '진단 이형제·박상일' 같은 이름 줄: 이름마다 상세를 연다.
+function Names({ ids, nameOf }) {
+  return ids.map((id, index) => <span key={id + index}>{index ? '·' : ''}<PersonName type="consultant" id={id} name={nameOf(id)} fallback="이름 없음" /></span>);
 }

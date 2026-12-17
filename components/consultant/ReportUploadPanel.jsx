@@ -1,6 +1,7 @@
 'use client';
 // 보고 현황 › [업로드] 오른쪽 패널. 기업당 보고서 1개, 올릴 때마다 새 버전으로 쌓이고 이전 버전은 남는다.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import { apiRequest } from '../../modules/api';
 import { addReportVersion } from '../../modules/reportVersionFiles';
 import { REPORT_KINDS, ROUND_CHOICES, roundLabel } from '../../modules/reportVersions';
@@ -70,7 +71,7 @@ export default function ReportUploadPanel({ company, session, rawSession, onClos
           {versions === null ? <p className="cw-empty" role="status">불러오는 중…</p> : list.length ? <ol>{list.map((item, index) => <li key={item.id} className={index === 0 ? 'latest' : ''}>
             <span><b>{kind === 'consulting' ? roundLabel(item.round_completed) : index === 0 ? '최신 버전' : '이전 버전'}</b>{index === 0 && kind === 'consulting' && <em className="pill green">최신</em>}
               <small>{item.file_name}{item.file_size ? ` · ${size(item.file_size)}` : ''}</small>
-              <small>{when(item.created_at)}{item.uploaded_by_name ? ` · ${item.uploaded_by_name}` : ''}</small></span>
+              <small>{when(item.created_at)}{item.uploaded_by_name ? <> · <PersonName type="profile" id={item.uploaded_by} name={item.uploaded_by_name} /></> : ''}</small></span>
             <button type="button" className="text-button" onClick={() => download(item)}>다운로드</button>
           </li>)}</ol> : <p className="cw-empty">아직 올린 파일이 없어요.</p>}
         </section>

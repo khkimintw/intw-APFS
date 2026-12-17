@@ -1,4 +1,5 @@
 'use client';
+import { PersonName } from './people/PersonName';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import { contactRows, maskName, maskPhone, revealExpired, revealRemaining, telHref } from '../modules/contactReveal';
@@ -91,7 +92,7 @@ function RevealLog({ company, session, refreshKey }) {
   return <details className="contact-reveal-log" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>열람 기록</summary>
     {rows === null ? <p>불러오는 중…</p> : rows === false ? <p>열람 기록을 불러오지 못했어요.</p> : rows.length
-      ? <ol>{rows.map(item => <li key={item.id}><b>{item.actor_name || '업무 계정'}</b><time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time></li>)}</ol>
+      ? <ol>{rows.map(item => <li key={item.id}><b><PersonName type="profile" id={item.actor_id} name={item.actor_name} fallback="업무 계정" /></b><time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time></li>)}</ol>
       : <p>아직 열람 기록이 없어요.</p>}
   </details>;
 }

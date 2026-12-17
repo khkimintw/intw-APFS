@@ -1,6 +1,7 @@
 // IR 회차 안내 메일(AC/VC 모집·확정, 경영체 행사 안내)의 일정·대상·문안 규칙.
 // 자동으로 보내지 않는다: 보낼 날이 되면 알림만 띄우고, 담당자가 화면에서 확인한 뒤 직접 보낸다.
 import { attendeeOf, reportedOf, confirmRecipient } from './outreachResponse.js';
+import { cleanCcSettings } from './outreachCc.js';
 import { koreaDate, dayGap } from './operationsDashboard.js';
 
 const DAY = 86400000;
@@ -761,6 +762,13 @@ export function campaignPayload(body, campaign = null) {
     if ('quota' in body.settings) s.quota = Math.max(1, Math.min(100, Number(body.settings.quota) || 10));
     if ('auto_steps' in body.settings) s.auto_steps = (Array.isArray(body.settings.auto_steps) ? body.settings.auto_steps : []).filter(id => active.includes(id));
     if ('auto_confirm' in body.settings) s.auto_confirm = body.settings.auto_confirm === 'on' || body.settings.auto_confirm === true ? 'on' : 'off';
+    // 참조(CC): 관리자 id + 추가 주소 + 요약 방식. 틀리면 Error(서버가 400으로). 관리자가 실제로 있는지는 서버가 확인한다.
+    const ccKeys = ['cc_admins', 'cc_extra', 'cc_summary'].filter(key => key in body.settings);
+    if (ccKeys.length) {
+      const merged = { ...Object.fromEntries(['cc_admins', 'cc_extra'].map(key => [key, campaign?.settings?.[key] || []])), ...Object.fromEntries(ccKeys.map(key => [key, body.settings[key]])) };
+      const clean = cleanCcSettings(merged);
+      for (const key of ccKeys) s[key] = clean[key];
+    }
     out.settings = s;
   }
   if (body.templates && typeof body.templates === 'object') {

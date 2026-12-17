@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../AppProvider';
 import AdminShell from '../shell/AdminShell';
@@ -270,7 +271,7 @@ export function DataPage() {
     <section className="tile">
       {history.error && <p className="alert error" role="alert">{history.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
       <div className="table-wrap"><table className="data-table"><caption className="sr-only">엑셀 업로드 이력과 취소</caption><thead><tr><th scope="col">파일</th><th scope="col">올린 사람·시각</th><th scope="col">결과</th><th scope="col">작업</th></tr></thead>
-        <tbody>{(history.data || []).map(item => <tr key={item.id}><td>{item.source_filename || '파일명 없음'}</td><td><b>{item.uploaded_by}</b><small><time dateTime={item.created_at}>{when(item.created_at)}</time></small></td><td>받음 {item.received_count ?? '—'} · 등록 {item.inserted_count} · 중복 {item.duplicate_count} · 오류 {item.invalid_count}</td>
+        <tbody>{(history.data || []).map(item => <tr key={item.id}><td>{item.source_filename || '파일명 없음'}</td><td><b><PersonName type="profile" id={item.actor_id} name={item.uploaded_by} /></b><small><time dateTime={item.created_at}>{when(item.created_at)}</time></small></td><td>받음 {item.received_count ?? '—'} · 등록 {item.inserted_count} · 중복 {item.duplicate_count} · 오류 {item.invalid_count}</td>
           <td>{item.undone_at ? <span className="pill">취소됨</span> : item.inserted_count > 0 ? <button type="button" className="ghost-button danger small" disabled={busy} onClick={() => undo(item)}>업로드 취소</button> : <span className="muted">등록 없음</span>}</td></tr>)}</tbody></table>
         {history.data && !history.data.length && <p className="empty">업로드 이력이 없어요.</p>}</div>
     </section>
@@ -312,7 +313,7 @@ export function FeedbackPage() {
       {feedback.error && <p className="alert error" role="alert">{feedback.error}</p>}
       {problem && <p className="alert error" role="alert">{problem}</p>}
       <ul className="feedback-list">{rows.map(item => <li key={item.id} className={item.urgent ? 'fb-urgent-row' : ''}>
-        <div className="fl-head">{item.urgent && <span className="pill red">긴급</span>}<span className={`role-chip chip-${item.kind}`}>{KIND_LABEL[item.kind] || item.kind}</span><b>{item.sender_name || names[item.user_id] || '구성원'}</b><time>{when(item.created_at)}</time><span className={`pill ${item.status === 'done' ? 'green' : item.status === 'new' ? 'amber' : ''}`}>{FEEDBACK_STATUS[item.status]}</span>{item.urgent && <span className={`pill ${claudeTone(item.claude_status)}`} title="Claude 처리 상태">Claude · {claudeLabel(item.claude_status)}</span>}</div>
+        <div className="fl-head">{item.urgent && <span className="pill red">긴급</span>}<span className={`role-chip chip-${item.kind}`}>{KIND_LABEL[item.kind] || item.kind}</span><b><PersonName type="profile" id={item.user_id} name={item.sender_name || names[item.user_id]} fallback="구성원" /></b><time>{when(item.created_at)}</time><span className={`pill ${item.status === 'done' ? 'green' : item.status === 'new' ? 'amber' : ''}`}>{FEEDBACK_STATUS[item.status]}</span>{item.urgent && <span className={`pill ${claudeTone(item.claude_status)}`} title="Claude 처리 상태">Claude · {claudeLabel(item.claude_status)}</span>}</div>
         <div className="fb-body">
           <p>{item.message}</p>
           {item.screenshot_url && <button type="button" className="fb-thumb-img" onClick={() => setZoom(item.screenshot_url)} aria-label="캡처 크게 보기"><img src={item.screenshot_url} alt="사용자가 보낸 화면 캡처" /></button>}

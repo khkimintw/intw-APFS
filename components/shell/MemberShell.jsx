@@ -15,12 +15,14 @@ import OutreachAlert, { OUTREACH_OPEN } from '../OutreachAlert';
 import { MEMBER_NAV, navVisible, isHeadProfile, meRole } from './nav';
 import QuickSwitch from './QuickSwitch';
 import { canManagePeople, canSeeAdminSite, isAdminRole } from '../../modules/people';
-import { MeButton } from '../people/PersonPanel';
+import { MeButton, usePersonPanel } from '../people/PersonPanel';
+import { personClick } from '../people/PersonName';
 
 // 구성원 화면의 공통 틀: 왼쪽 사이드바 + 상단 헤더 + 하단 푸터.
 // active: 현재 메뉴 id, onNavigate(id): 같은 화면 안에서 메뉴를 바꾸는 방법(없으면 주소 이동), badges: { 메뉴id: 문구 }
 export default function MemberShell({ active, onNavigate, badges = {}, title, crumbs, notifyKey = 0, children, wide = false, onRefresh }) {
   const { session, serviceSession, profile, actualProfile, pseudoMode, setPseudoMode, onSignOut } = useApp();
+  const panel = usePersonPanel();
   const router = useRouter();
   const [drawer, setDrawer] = useState(false), [palette, setPalette] = useState(false);
   const admin = isAdminRole(profile), head = isHeadProfile(profile), canConsultant = profile.role === 'user' && profile.user_kind === 'consultant';
@@ -65,7 +67,7 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
         </div>)}
         {(pseudoMode || actualProfile.role !== 'user') && <PseudoSwitch pseudoMode={pseudoMode} setPseudoMode={setPseudoMode} onChange={() => go('overview')} />}
       </nav>
-      <Link className="side-me" href="/settings/profile" onClick={() => setDrawer(false)} title="내 프로필">
+      <Link className="side-me" href="/settings/profile" onClick={event => { setDrawer(false); if (profile.id !== 'preview') personClick(panel, 'profile', profile.id)(event); }} title="내 정보 보기·고치기">
         <Avatar person={profile} session={serviceSession} size={34} />
         <span><b>{profile.display_name || '업무 계정'}{pseudoMode && <span className="pseudo-tag"> · 가상</span>}</b><small>{meRole(profile)}</small></span>
       </Link>

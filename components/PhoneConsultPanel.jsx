@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PersonName } from './people/PersonName';
 import { apiRequest } from '../modules/api';
 import { formatDateTime } from '../modules/format';
 import { DIAGNOSIS_NEED_OPTIONS, PHONE_FIELDS, PHONE_FIELD_LABEL, blankFieldKeys, filledFieldKeys, isBlankValue, isMaskedValue, phoneChanges, phoneConsultState, phoneDraft } from '../modules/phoneConsult';
@@ -64,10 +65,10 @@ export default function PhoneConsultPanel({ company, session, onChanged, onToast
 
   const fields = PHONE_FIELDS.filter(item => showAll || blanks.has(item.key) || !isBlankValue(draft[item.key]) && draft[item.key] !== String(company[item.key] ?? ''));
   const dirty = Object.keys(body()).length > 0;
-  const by = logs?.find(item => item.marked_done)?.actor_name;
+  const doneBy = logs?.find(item => item.marked_done), by = doneBy?.actor_name;
   return <section className="overview-card phone-consult" aria-labelledby="phone-consult-title">
     <header><h2 id="phone-consult-title">유선상담</h2>
-      {state.done ? <span className="pill green">완료{state.at ? ' · ' + formatDateTime(state.at) : ' (엑셀 기록)'}{by ? ' · ' + by : ''}</span> : <span className="pill amber">미진행</span>}
+      {state.done ? <span className="pill green">완료{state.at ? ' · ' + formatDateTime(state.at) : ' (엑셀 기록)'}{by ? <> · <PersonName type="profile" id={doneBy.actor_id} name={by} /></> : ''}</span> : <span className="pill amber">미진행</span>}
     </header>
     <p className="fine-print">빈칸 {blanks.size}개 · 통화하면서 채우고 저장하세요. 색이 칠해진 칸이 비어 있는 항목이에요.</p>
     <div className="form-grid">
@@ -98,7 +99,7 @@ export default function PhoneConsultPanel({ company, session, onChanged, onToast
     </div>
     <h3>통화 이력</h3>
     {logs === null ? <p className="fine-print">불러오는 중…</p> : logs.length ? <ul className="overview-checklist phone-log">{logs.map(item => <li key={item.id}>
-      <span>{formatDateTime(item.called_at)} · {item.actor_name || '업무 계정'}{item.marked_done ? ' · 완료 처리' : ''}</span>
+      <span>{formatDateTime(item.called_at)} · <PersonName type="profile" id={item.actor_id} name={item.actor_name} fallback="업무 계정" />{item.marked_done ? ' · 완료 처리' : ''}</span>
       <b>{item.note || '메모 없음'}{item.filled_fields?.length ? <small> · 채운 칸: {item.filled_fields.map(key => PHONE_FIELD_LABEL[key] || key).join(', ')}</small> : null}</b>
     </li>)}</ul> : <p className="fine-print">아직 통화 기록이 없어요.</p>}
   </section>;

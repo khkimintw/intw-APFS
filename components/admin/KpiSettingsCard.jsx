@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import { apiRequest } from '../../modules/api';
 import { KPI_IDS, ADJUST_MODES, PACING, computeKpis, adjustedCount, kpiInput } from '../../modules/kpiSettings';
 import { formatDateTime } from '../../modules/format';
@@ -35,7 +36,7 @@ export default function KpiSettingsCard({ session }) {
     <div className="kpi-settings-grid">{KPI_IDS.map(id => <KpiForm key={id + (settings[id].updated_at || '')} id={id} setting={settings[id]} card={cards.find(c => c.id === id)} session={session} disabled={!ready}
       onSaved={saved => { setSettings(current => ({ ...current, [id]: saved })); load(); }} />)}</div>
     <section className="tile"><div className="tile-head"><div><h2>바꾼 기록</h2><p className="sub">누가 언제 무엇을 바꿨는지 남아요. 전체 기록은 ‘활동 기록’에서도 볼 수 있어요.</p></div></div>
-      {history.length ? <ul className="log-list kpi-history">{history.map(row => <li key={row.id}><b>{settings[row.kpi]?.label || row.kpi}</b> · {row.actor_name} · <time>{formatDateTime(row.created_at)}</time>
+      {history.length ? <ul className="log-list kpi-history">{history.map(row => <li key={row.id}><b>{settings[row.kpi]?.label || row.kpi}</b> · <PersonName type="profile" id={row.actor_id} name={row.actor_name} fallback="시스템" /> · <time>{formatDateTime(row.created_at)}</time>
         <small>{(row.changed_keys || []).filter(key => FIELD[key]).map(key => `${FIELD[key]} ${show(key, row.old_row?.[key])} → ${show(key, row.new_row?.[key])}`).join(' · ') || '처음 값 저장'}</small></li>)}</ul>
         : <p className="empty small">아직 바꾼 기록이 없어요.</p>}
     </section>

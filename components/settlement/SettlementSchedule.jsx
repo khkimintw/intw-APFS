@@ -1,6 +1,7 @@
 'use client';
 // 분기 정산: 분기별 마감일(잠금 → '정말 변경하시겠습니까?' 확인 후 변경), 관리자용 정산 대상 컨설턴트 표, 컨설턴트용 마감 안내.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import { koreaDate } from '../../modules/operationsDashboard';
 import { loadSettlement, changeDueOn, setSubmission, requestReminders } from '../../modules/settlementApi';
 import { REMIND_DAYS, dueState, findPeriod, pendingReminders, quarterKey, quarterLabel, settlementTargets, validDueOn, withDefaultPeriods } from '../../modules/settlementPeriods';
@@ -88,7 +89,7 @@ export function SettlementTargets({ session, settlement, quarter, companies, ses
     <div className="table-wrap"><table className="view-table">
       <thead><tr>{['컨설턴트', '경영체', '회차 (보고 제출)', '외부용 금액', '정산 상태', ''].map((label, index) => <th key={index} scope="col">{label || <span className="sr-only">처리</span>}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.consultantId}>
-        <td><b>{row.name}</b></td><td>{row.companies}곳</td><td>{row.sessions}회 ({row.reported})</td><td>{won(row.amount)}</td>
+        <td><b><PersonName type="consultant" id={row.consultantId} name={row.name} /></b></td><td>{row.companies}곳</td><td>{row.sessions}회 ({row.reported})</td><td>{won(row.amount)}</td>
         <td><Tone tone={STATUS_TONE[row.status]}>{row.status}</Tone>{row.submission?.submitted_at && <small> {shortDate(row.submission.submitted_at)}</small>}</td>
         <td className="settle-actions">{!settlement.ready || !period?.id ? <small>DB 준비 후</small>
           : row.status === '확인' ? <button type="button" className="text-button" disabled={!!busy} onClick={() => mark(row, '제출')}>확인 취소</button>

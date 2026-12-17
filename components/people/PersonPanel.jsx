@@ -7,6 +7,7 @@ import { useApp } from '../AppProvider';
 import { apiRequest } from '../../modules/api';
 import { initials, roleChip, ROLE_LABEL } from '../../modules/people';
 import { PANEL_LABELS, canEditAny } from '../../modules/personPanel';
+import { canOpenPerson } from '../../modules/personLink';
 import { formatDate, formatDateTime } from '../../modules/format';
 import Link from 'next/link';
 import { AttendeeCompare, ReportedNote } from '../outreach/AttendeeNote';
@@ -18,6 +19,7 @@ export const usePersonPanel = () => useContext(PanelContext);
 export function PersonPanelProvider({ children }) {
   const [target, setTarget] = useState(null);
   const [tick, setTick] = useState(0);
+  const viewer = useApp()?.profile;
   const companyOpener = useRef(null);
   const opener = useRef(null);
   const openPerson = useCallback(next => {
@@ -32,11 +34,13 @@ export function PersonPanelProvider({ children }) {
   }, []);
   const ctx = useMemo(() => ({
     openPerson, closePerson, personTick: tick,
+    // 이름을 눌러 열 수 있는지(심사역은 관리자만). 못 열면 PersonLink가 글자로만 보인다.
+    canOpen: (type, id) => canOpenPerson(type, id, viewer),
     // 기업 상세를 여는 방법은 업무 화면(Workspace)이 등록한다. 없으면 경영체 이름은 글자로만 보인다.
     setCompanyOpener: fn => { companyOpener.current = fn; },
     openCompany: id => companyOpener.current?.(id),
     hasCompanyOpener: () => !!companyOpener.current,
-  }), [openPerson, closePerson, tick]);
+  }), [openPerson, closePerson, tick, viewer]);
   return <PanelContext.Provider value={ctx}>
     {children}
     {target && <PersonDrawer key={target.type + ':' + target.id} target={target} onClose={closePerson} onSaved={() => setTick(n => n + 1)} onOpen={openPerson} />}
@@ -46,7 +50,7 @@ export function PersonPanelProvider({ children }) {
 /** 이름을 누르면 사람 상세가 열린다. 버튼이라 키보드(Enter·Space)로도 연다. 사이드바가 없는 곳에서는 글자만 보인다. */
 export function PersonLink({ type = 'profile', id, children, className = '', title }) {
   const panel = usePersonPanel();
-  if (!panel || !id) return <>{children}</>;
+  if (!panel || !id || panel.canOpen?.(type, id) === false) return <>{children}</>;
   return <button type="button" className={'person-link ' + className} title={title || '상세 보기'}
     onClick={event => { event.stopPropagation(); event.preventDefault(); panel.openPerson({ type, id }); }}
     onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} draggable={false}>{children}</button>;
@@ -206,7 +210,7 @@ function PersonDrawer({ target, onClose, onSaved, onOpen }) {
           {data.account.username && <><dt>아이디</dt><dd>{data.account.username}</dd></>}
           {data.account.can_manage_people && <><dt>권한</dt><dd>구성원 정보 관리</dd></>}</dl></section>}
         {data.self && <p className="pp-meta"><Link href="/settings/profile" onClick={onClose}>내 프로필 화면(사진·로그인 설정·탈퇴) 열기 ›</Link></p>}
-        <p className="pp-meta">{data.last_edit ? <>마지막 수정: <b>{data.last_edit.actor_name}</b> · {formatDateTime(data.last_edit.created_at)}{data.last_edit.changed_keys?.length ? ` (${data.last_edit.changed_keys.slice(0, 4).map(key => PANEL_LABELS[key] || key).join(', ')})` : ''}</> : '수정 기록 없음'}</p>
+        <p className="pp-meta">{data.last_edit ? <>마지막 수정: <b><PersonLink type="profile" id={data.last_edit.actor_id}>{data.last_edit.actor_name}</PersonLink></b> · {formatDateTime(data.last_edit.created_at)}{data.last_edit.changed_keys?.length ? ` (${data.last_edit.changed_keys.slice(0, 4).map(key => PANEL_LABELS[key] || key).join(', ')})` : ''}</> : '수정 기록 없음'}</p>
       </div>}
       {data && editing && draft && <form className="pp-body pp-edit" id="pp-form" onSubmit={save} noValidate>
         {error && <p className="pp-error" role="alert">{error}</p>}

@@ -3,6 +3,7 @@
 import { stepById, activeStepById, campaignStages, inheritStages, mergeRemovedStages, contactPayload, campaignPayload, cleanAttachments, outreachReminders, outreachAlarms, autoSendPlan, decideResponse, renderMail, templateVars, upcomingPresentations, eventDate, companyEmail, addDays } from './outreach.js';
 import { koreaDate, dayGap } from './operationsDashboard.js';
 import { responseRecord, confirmRecipient, reportedOf, PERSON_FIELDS } from './outreachResponse.js';
+import { ccAdminList, resolveCcAdmins, cleanCcSettings, mergeCc, ccText, CC_MAX_TOTAL } from './outreachCc.js';
 
 const uid = key => 'p-' + key + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
 const fail = message => { throw Error(message); };
@@ -67,6 +68,8 @@ export function handlePseudoOutreach(d, session, path, method, body) {
   const done = out => ({ out, changed });
   const input = (value, create) => { try { return contactPayload(value || {}, { create }); } catch (error) { fail(error.message); } };
   if (path === '/investor-contacts' && method === 'GET') return done([...d.investorContacts]);
+  // 참조(CC)로 고를 수 있는 가상 관리자(실제 서버와 같은 규칙)
+  if (path === '/outreach-cc-admins' && method === 'GET') return done(ccAdminList(d.profiles || []));
   // 가상 테스트 메일 응답 중 이미 넣은 것(공유 가상 데이터에 둬서 다른 관리자 화면에서도 두 번 넣지 않게)
   if (path === '/outreach/inbox-seen' && method === 'GET') return done({ ...(d.pseudoInboxSeen || {}) });
   if (path === '/outreach/inbox-seen' && method === 'POST') {
@@ -222,11 +225,18 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     else if (kind === 'company' && step.audience === 'company') { const company = d.companies.find(item => item.id === id); if (!company) fail('경영체를 찾지 못했습니다.'); if (!event.round_number || company.ir_round !== event.round_number) fail('이 회차로 지정된 경영체가 아닙니다.'); if (company.status === '포기') fail('포기 처리된 기업에는 메일을 보낼 수 없습니다.'); recipient = companyEmail(company); companyId = id; }
     else fail('받는 사람을 확인해 주세요.');
     if (!recipient) fail('받는 사람 이메일 주소가 없습니다. 명단이나 경영체 정보에서 이메일을 먼저 입력해 주세요.');
+    // 참조(CC): 메일마다 참조를 고른 경우 관리자(가상 계정 목록에서 다시 찾음)·추가 주소를 더한다. 실제로 나간 참조는 화면이 delivered_cc로 알려 준다.
+    if (body.cc_per_mail === true) {
+      let clean; try { clean = cleanCcSettings({ cc_admins: body.cc_admin_ids || [], cc_extra: body.cc_extra || [] }); } catch (error) { fail(error.message); }
+      const { found, missing } = resolveCcAdmins(clean.cc_admins, ccAdminList(d.profiles || []));
+      if (missing.length) fail('참조로 고른 관리자 중 사용 중이 아닌 계정이 있어요. 참조 목록을 다시 골라 주세요.');
+      cc = ccText(mergeCc({ to: recipient, base: cc ? [cc] : [], admins: found, extra: clean.cc_extra, limit: CC_MAX_TOTAL + 1 }));
+    }
     if (!String(body.subject || '').trim() || !String(body.body || '').trim()) fail('메일 제목과 본문을 확인해 주세요.');
     if (/\{\{[^}]+\}\}/.test(String(body.subject) + String(body.body).replace(/\{\{\s*(이미지|응답버튼)\s*\}\}/g, ''))) fail('채워지지 않은 {{ }} 칸이 있습니다. 행사 정보를 확인해 주세요.');
     if (body.again !== true && d.outreachMessages.some(item => item.campaign_id === campaign.id && item.step === step.id && item.status === 'sent' && (contactId ? item.contact_id === contactId : item.company_id === companyId))) fail('이 단계 메일을 이미 보냈습니다. 다시 보내려면 다시 보내기를 선택해 주세요.');
     const at = new Date().toISOString();
-    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, cc, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', actor_name: body.actor_name ? String(body.actor_name).slice(0, 60) : '가상 관리자', status: 'sent', sent_at: at, created_at: at, pseudo_test: true, ...(body.delivered ? { pseudo_delivered: true, provider_email_id: String(body.provider_email_id || '').slice(0, 100) || null } : {}) };
+    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, cc, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', actor_name: body.actor_name ? String(body.actor_name).slice(0, 60) : '가상 관리자', status: 'sent', sent_at: at, created_at: at, pseudo_test: true, ...(body.delivered ? { pseudo_delivered: true, provider_email_id: String(body.provider_email_id || '').slice(0, 100) || null, pseudo_cc_real: ccText((Array.isArray(body.delivered_cc) ? body.delivered_cc : []).slice(0, CC_MAX_TOTAL + 1)) } : {}) };
     d.outreachMessages.unshift(out);
     if (contactId && step.kind === 'confirm') {
       const prev = d.outreachParticipants.find(item => item.campaign_id === campaign.id && item.contact_id === contactId);

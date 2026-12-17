@@ -3,10 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiRequest } from '../../modules/api';
 import Icon from '../Icons';
+import { usePersonPanel } from '../people/PersonPanel';
 
 // Ctrl/⌘+K. 화면 이동을 한곳에서 한다. 사람 찾기는 사람 관리 권한이 있을 때만.
 export default function CommandPalette({ open, onClose, items, session, canFindPeople = false }) {
   const router = useRouter();
+  const panel = usePersonPanel();
   const [query, setQuery] = useState(''), [people, setPeople] = useState([]), [index, setIndex] = useState(0);
   const input = useRef(null);
   useEffect(() => {
@@ -18,9 +20,9 @@ export default function CommandPalette({ open, onClose, items, session, canFindP
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     const pages = items.filter(item => !q || item.label.toLowerCase().includes(q));
-    const folks = q ? people.filter(p => [p.display_name, p.title, p.department].some(v => String(v || '').toLowerCase().includes(q))).slice(0, 6).map(p => ({ label: p.display_name, hint: [p.title, p.department].filter(Boolean).join(' · '), href: '/admin/people/' + p.id, icon: 'user' })) : [];
+    const folks = q ? people.filter(p => [p.display_name, p.title, p.department].some(v => String(v || '').toLowerCase().includes(q))).slice(0, 6).map(p => ({ label: p.display_name, hint: [p.title, p.department].filter(Boolean).join(' · '), icon: 'user', ...(panel ? { run: () => panel.openPerson({ type: 'profile', id: p.id }) } : { href: '/admin/people/' + p.id }) })) : [];
     return [...pages, ...folks];
-  }, [query, items, people]);
+  }, [query, items, people, panel]);
   useEffect(() => setIndex(0), [query]);
   if (!open) return null;
   const run = item => { onClose(); if (item.href) router.push(item.href); else item.run?.(); };

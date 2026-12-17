@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { PersonName } from './people/PersonName';
 import { apiRequest } from '../modules/api';
 import { addReportVersion } from '../modules/reportVersionFiles';
 import { ROUND_CHOICES, REPORT_KINDS, roundLabel } from '../modules/reportVersions';
@@ -49,12 +50,12 @@ export default function ReportVersions({ company, session, rawSession, editor, l
     const legacyKind = legacy.filter(item => item.kind === kind);
     return <article className="report-doc" key={kind}>
       <div className="rd-head"><div><h4>{title}</h4>
-        <p className="muted">{latest ? <>{kind === 'consulting' && <b>{roundLabel(latest.round_completed)} · </b>}최근 {when(latest.created_at)}{latest.uploaded_by_name ? ` · ${latest.uploaded_by_name}` : ''}</> : '아직 올린 파일이 없어요.'}</p></div>
+        <p className="muted">{latest ? <>{kind === 'consulting' && <b>{roundLabel(latest.round_completed)} · </b>}최근 {when(latest.created_at)}{latest.uploaded_by_name ? <> · <PersonName type="profile" id={latest.uploaded_by} name={latest.uploaded_by_name} /></> : ''}</> : '아직 올린 파일이 없어요.'}</p></div>
         {editor && !locked && <button type="button" className="primary" onClick={() => openDialog(kind)} disabled={versions === null}>{latest ? '새 버전 올리기' : '올리기'}</button>}</div>
       {latest && <div className="report-file-row"><span>{latest.file_name}{latest.file_size ? ` · ${size(latest.file_size)}` : ''}</span><button type="button" className="text-button" onClick={() => download(latest)}>다운로드</button></div>}
       {(older.length > 0 || legacyKind.length > 0) && <button type="button" className="text-button" aria-expanded={openKind === kind} onClick={() => setOpenKind(openKind === kind ? '' : kind)}>이전 버전·이력 {older.length + legacyKind.length}건 {openKind === kind ? '접기' : '보기'}</button>}
       {openKind === kind && <ul className="version-list">
-        {older.map(item => <li key={item.id}><span><b>{kind === 'consulting' ? roundLabel(item.round_completed) : '이전 버전'}</b> · {item.file_name}<small>{when(item.created_at)}{item.uploaded_by_name ? ` · ${item.uploaded_by_name}` : ''}</small></span><button type="button" className="text-button" onClick={() => download(item)}>다운로드</button></li>)}
+        {older.map(item => <li key={item.id}><span><b>{kind === 'consulting' ? roundLabel(item.round_completed) : '이전 버전'}</b> · {item.file_name}<small>{when(item.created_at)}{item.uploaded_by_name ? <> · <PersonName type="profile" id={item.uploaded_by} name={item.uploaded_by_name} /></> : ''}</small></span><button type="button" className="text-button" onClick={() => download(item)}>다운로드</button></li>)}
         {legacyKind.map(item => <li key={item.id} className="legacy"><span><b>예전 회차 파일 · {item.kind === 'diagnosis' ? '진단' : `컨설팅 ${item.round_number}회`}</b> · {item.report_file_name}<small>{when(item.report_file_uploaded_at)}</small></span>{onDownloadLegacy && <button type="button" className="text-button" onClick={() => onDownloadLegacy(item)}>다운로드</button>}</li>)}
       </ul>}
     </article>;

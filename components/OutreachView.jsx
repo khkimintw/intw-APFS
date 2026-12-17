@@ -12,11 +12,14 @@ import { uploadOutreachFile } from '../modules/outreachFiles';
 import RecruitTab from './outreach/RecruitTab';
 import IrRoundEditor from './ir/IrRoundEditor';
 import { PersonLink } from './people/PersonPanel';
+import { PersonName } from './people/PersonName';
 import { AttendeeLine, ReportedNote } from './outreach/AttendeeNote';
 import { attendeeOf, reportedOf } from '../modules/outreachResponse';
-import { testRecipientProblem, splitPseudoSend, MAX_REAL_PSEUDO_SENDS } from '../modules/pseudoTestMail';
+import { testRecipientProblem, testRecipientAllowed, splitPseudoSend, MAX_REAL_PSEUDO_SENDS } from '../modules/pseudoTestMail';
 import { sendButtonState, sendSummary } from '../modules/outreachComposer';
 import { useApp } from './AppProvider';
+import CcPicker from './outreach/CcPicker';
+import { ccSummaryOn, ccSummaryMail } from '../modules/outreachCc';
 
 const STATUS = {
   upcoming: ['예정', ''], today: ['오늘 보낼 날', 'amber'], overdue: ['지남 · 안 보냄', 'red'], done: ['보냄', 'green'], waiting: ['앞 단계 전', ''],
@@ -288,6 +291,13 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
     fetchPseudoMailRule(session).then(out => { setMailRule({ ownEmail: out?.own || ownEmail, domain: out?.domain, configured: out?.configured || [] }); if (!testTo && out?.own) setTestTo(out.own); }).catch(() => setMailRule({ ownEmail, configured: [] }));
   }, [session?.pseudoMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const rule = mailRule || { ownEmail, configured: [] };
+  // 참조(CC) — 관리자: 회차 설정에 저장(다음 보내기·자동 발송·새 회차가 이어받음). 관리자 주소는 서버가 id로 다시 읽는다.
+  const [ccAdmins, setCcAdmins] = useState(null);
+  const [cc, setCc] = useState(() => ({ cc_admins: savedSettings.cc_admins || [], cc_extra: savedSettings.cc_extra || [], cc_summary: savedSettings.cc_summary || 'auto' }));
+  useEffect(() => { apiRequest(session, '/outreach-cc-admins').then(list => setCcAdmins(Array.isArray(list) ? list : [])).catch(() => setCcAdmins([])); }, [session?.pseudoMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function changeCc(next) { setCc(next); const ok = await onSaveSettings(next); if (!ok) setProblem('참조 설정을 저장하지 못했어요. 다시 골라 주세요.'); }
+  const ccEmails = [...(ccAdmins || []).filter(item => cc.cc_admins.includes(item.id)).map(item => item.email), ...cc.cc_extra];
+  const ccCount = cc.cc_admins.length + cc.cc_extra.length;
   // 지난 보내기에서 실패한 분(다시 보내기 버튼)
   const [failedKeys, setFailedKeys] = useState([]);
   const bodyRef = useRef(null), panelRef = useRef(null), timers = useRef({});
@@ -375,22 +385,26 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
     const split = pseudo ? splitPseudoSend(chosen, rule) : { real: chosen, simulated: [] };
     const realKeys = new Set(split.real.map(item => item.key));
     const list = chosen.map(item => ({ item, state: 'wait', message: '', real: pseudo && realKeys.has(item.key) }));
+    // 참조: 메일마다(cc_per_mail) 또는 다 보낸 뒤 요약 1통
+    const summaryMode = ccCount > 0 && ccSummaryOn(cc.cc_summary, chosen.length);
+    const ccBody = ccCount ? { cc_per_mail: !summaryMode, cc_admin_ids: cc.cc_admins, cc_extra: cc.cc_extra } : {};
     setProgress({ running: true, list });
     for (const row of list) {
       row.state = 'sending'; setProgress({ running: true, list: [...list] });
       const mail = mailFor(row.item);
       try {
         let delivered = null;
-        if (row.real) delivered = await sendPseudoOutreachEmail(session, pseudoMailBody(row.item, row.item.email));
-        const out = await apiRequest(session, `/outreach/${eventId}/send`, { method: 'POST', includeMeta: true, body: { step: step.id, recipient_key: row.item.key, subject: mail.subject, body: mail.body, attachments: filesFor(row.item), again: row.item.sentThisStep, ...(delivered ? { delivered: true, provider_email_id: delivered.provider_email_id, actor_name: senderName || undefined } : {}) } });
-        row.state = 'sent';
-        row.message = delivered ? '실제 테스트 메일 보냄' + (delivered.buttons ? ' (응답 버튼 포함)' : '') : pseudo ? '가상 기록만' : out?.warning || '';
+        if (row.real) delivered = await sendPseudoOutreachEmail(session, { ...pseudoMailBody(row.item, row.item.email), ...(ccCount && !summaryMode ? { cc: [row.item.cc, ...ccEmails].filter(Boolean) } : {}) });
+        const out = await apiRequest(session, `/outreach/${eventId}/send`, { method: 'POST', includeMeta: true, body: { step: step.id, recipient_key: row.item.key, subject: mail.subject, body: mail.body, attachments: filesFor(row.item), again: row.item.sentThisStep, ...ccBody, ...(delivered ? { delivered: true, provider_email_id: delivered.provider_email_id, delivered_cc: delivered.cc_real || [], actor_name: senderName || undefined } : {}) } });
+        row.state = 'sent'; row.id = (out?.data || out)?.id; row.cc = (out?.data || out)?.cc || '';
+        row.message = delivered ? '실제 테스트 메일 보냄' + (delivered.buttons ? ' (응답 버튼 포함)' : '') + (delivered.cc_real?.length ? ` · 참조 ${delivered.cc_real.length}명 실제` : '') + (delivered.cc_simulated?.length ? ` · 참조 ${delivered.cc_simulated.length}명 가상 처리` : '') : pseudo ? '가상 기록만' : out?.warning || '';
       } catch (error) { row.state = 'failed'; row.message = error.message; }
       setProgress({ running: true, list: [...list] });
     }
     if (dirty) await onSaveTemplate({ subject, body, attachments: common });
     const summary = sendSummary({ label: step.label, rows: list, pseudo });
     if (pseudo && split.overCap) summary.text += ` · ${split.overCap}명은 한 번에 ${MAX_REAL_PSEUDO_SENDS}통 제한으로 가상 기록만`;
+    if (summaryMode) summary.text += ' · ' + await sendCcSummary(list, pseudo);
     if (summary.close) { setProgress(null); onDone?.(summary); return; }
     // 실패가 있으면 창을 그대로 두고 결과를 위에 보여 준다. 실패한 분만 골라 둔다.
     const failed = list.filter(row => row.state === 'failed').map(row => row.item.key);
@@ -400,6 +414,24 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
     onSent();
   }
 
+  // 참조 대신 요약 1통. 실제: 서버가 발송 기록을 읽어 관리자에게. 가상: 허용된 테스트 주소만 실제로, 나머지는 가상 처리.
+  async function sendCcSummary(list, pseudo) {
+    try {
+      if (pseudo) {
+        const real = ccEmails.filter(email => testRecipientAllowed(email, rule));
+        if (!real.length) return `요약 메일 ${ccEmails.length}명은 가상 처리`;
+        const round = ctx.event.round_number ? ctx.event.round_number + '회차' : '';
+        const mail = ccSummaryMail({ round, stepLabel: step.label, actor: senderName, pseudo: true, rows: list.map(row => ({ name: row.item.name, recipient: row.item.email, subject: mailFor(row.item).subject, status: row.state === 'sent' ? (row.real ? 'sent' : 'simulated') : 'failed', error: row.state === 'failed' ? row.message : '' })) });
+        const out = await sendPseudoOutreachEmail(session, { recipient: real[0], cc: real.slice(1), subject: mail.subject, body: mail.text });
+        return `요약 메일 ${1 + (out.cc_real?.length || 0)}명에게 보냄${ccEmails.length > real.length ? ` · ${ccEmails.length - real.length}명 가상 처리` : ''}`;
+      }
+      const ids = list.filter(row => row.id).map(row => row.id);
+      const out = await apiRequest(session, `/outreach/${eventId}/send-summary`, { method: 'POST', body: { step: step.id, ids, names: list.filter(row => row.id).map(row => ({ id: row.id, name: row.item.name })), failures: list.filter(row => !row.id && row.state === 'failed').map(row => ({ name: row.item.name, recipient: row.item.email, error: row.message })), cc_admin_ids: cc.cc_admins, cc_extra: cc.cc_extra } });
+      return `요약 메일 ${out?.to?.length || ccCount}명에게 보냄`;
+    } catch (error) { return `요약 메일 실패: ${error.message}`; }
+  }
+  const ccSummaryNow = ccCount > 0 && ccSummaryOn(cc.cc_summary, chosen.length);
+  const ccLabel = !ccCount ? '' : ccSummaryNow ? `참조 ${ccCount}명 · 요약 1통` : `참조 ${ccCount}명 · 메일마다`;
   const previewMail = preview ? previewFor(preview) : null;
   // 가상 화면: 미리보기 중인 분께 갈 메일을 테스트 주소로 실제로 받아 보기(모집 메일이면 응답 버튼까지)
   const testProblem = !preview ? '미리볼 받는 분을 골라 주세요.' : missing.length ? `빈 칸 ${missing.length}개(${missing.join(', ')})를 채워야 보낼 수 있어요.` : testRecipientProblem(testTo, rule);
@@ -438,6 +470,7 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
           <label className="ob-upload">＋ 파일 추가<input type="file" multiple hidden disabled={!!busy} onChange={event => { upload(event.target.files); event.target.value = ''; }} /></label>
         </section>
         <section className="ob-col">
+          <CcPicker admins={ccAdmins} ids={cc.cc_admins} extra={cc.cc_extra} mode={cc.cc_summary} ownEmail={ownEmail} recipients={chosen.length} pseudo={!!session?.pseudoMode} allowed={email => testRecipientAllowed(email, rule)} disabled={!!progress?.running} onChange={changeCc} />
           <div className="ob-row ob-between"><h3>받는 사람 <small>{chosen.length}/{candidates.length}명 선택</small></h3>
             <span><button type="button" className="text-button" onClick={() => setPicked(new Set(candidates.filter(item => item.email).map(item => item.key)))}>모두</button><button type="button" className="text-button" onClick={() => setPicked(new Set(candidates.filter(item => item.selected).map(item => item.key)))}>추천만</button><button type="button" className="text-button" onClick={() => setPicked(new Set())}>비우기</button></span></div>
           {candidates.length > 8 && <input className="ob-search" placeholder="이름·기관·이메일 검색" value={query} onChange={event => setQuery(event.target.value)} />}
@@ -457,7 +490,7 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
         <section className="ob-col ob-preview">
           <h3>미리보기 {preview && <small>{preview.name}</small>}</h3>
           {previewMail ? <div className="ob-mail">
-            <p className="ob-mail-to">받는 사람: {preview.email || '이메일 없음'}</p>
+            <p className="ob-mail-to">받는 사람: {preview.email || '이메일 없음'}{(preview.cc || (ccCount && !ccSummaryNow)) ? ` · 참조(CC): ${[preview.cc, ...(ccSummaryNow ? [] : ccEmails)].filter(Boolean).join(', ')}` : ''}</p>
             <p className="ob-mail-subject"><Tagged text={previewMail.subject} /></p>
             <pre><Tagged text={withButtons(mailText(previewMail.body.replace(/^[ \t]*\{\{\s*이미지\s*\}\}[ \t]*$/m, filesFor(preview).some(file => file.inline) ? '[본문 이미지: ' + filesFor(preview).filter(file => file.inline).map(file => file.name).join(', ') + ']' : '').replace(/^[ \t]*\{\{\s*응답버튼\s*\}\}[ \t]*$/m, BUTTONS_MARK)))} /></pre>
             {filesFor(preview).filter(file => !file.inline).length > 0 && <p className="ob-mail-files">첨부 {filesFor(preview).filter(file => !file.inline).map(file => file.name).join(', ')}</p>}
@@ -473,15 +506,17 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
       {progress && <div className={'ob-progress' + (progress.summary?.failed ? ' has-failed' : '')} role="status">
         <b>{progress.running ? `보내는 중… ${progress.list.filter(row => ['sent', 'failed'].includes(row.state)).length}/${progress.list.length}` : `보내기 결과: 성공 ${progress.summary?.sent || 0} · 실패 ${progress.summary?.failed || 0}`}</b>
         {!progress.running && progress.summary?.failed > 0 && <span className="fine-print"> 실패한 분만 골라 두었어요. 아래 '실패한 {progress.summary.failed}명 다시 보내기'를 누르거나 창을 닫으세요.</span>}
-        <ul>{progress.list.map(row => <li key={row.item.key} className={row.state}>{row.item.name} <small>{row.item.email}</small> — {row.state === 'sent' ? '보냄' + (row.message ? ' · ' + row.message : '') : row.state === 'failed' ? '실패: ' + row.message : row.state === 'sending' ? '보내는 중' : '대기'}</li>)}</ul></div>}
+        <ul>{progress.list.map(row => <li key={row.item.key} className={row.state}>{String(row.item.key).startsWith('contact:') ? <PersonLink type="contact" id={String(row.item.key).slice(8)}>{row.item.name}</PersonLink> : row.item.name} <small>{row.item.email}</small> — {row.state === 'sent' ? '보냄' + (row.message ? ' · ' + row.message : '') : row.state === 'failed' ? '실패: ' + row.message : row.state === 'sending' ? '보내는 중' : '대기'}</li>)}</ul></div>}
       <div className="ob-composer-foot">
         <span className="fine-print">{session?.pseudoMode ? (pseudoSplit?.real.length ? `가상 화면: 고른 분 중 테스트 주소(내 계정·@${rule.domain || 'intw.co.kr'}·등록 주소) ${pseudoSplit.real.length}명은 실제로 보내고(응답 버튼 포함), 나머지 ${pseudoSplit.simulated.length}명은 기록만 남겨요.` : '가상 화면: 실제로 보내지 않고 기록만 남겨요. 내 계정·회사(@intw.co.kr) 주소로 명단에 넣은 분께는 실제로 보내요.') : '한 분께 한 통씩 따로 보내요(받는 사람끼리 주소가 보이지 않아요). 회신은 행사 정보의 회신 주소로 와요.'}</span>
+        {ccLabel && <span className="pill ob-cc-pill" title={ccEmails.join(', ')}>{ccLabel}</span>}
         <button type="button" onClick={onClose} disabled={progress?.running}>닫기</button>
         <button type="button" className="primary" disabled={button.disabled} onClick={() => setConfirm(true)}>{button.label}</button>
       </div>
       {confirm && <div className="ob-confirm" role="alertdialog" aria-labelledby="ob-confirm-title">
         <h3 id="ob-confirm-title">{chosen.length}명에게 보낼까요?</h3>
         <p>{step.label} · 공통 첨부 {common.length}개{Object.values(personal).some(list => list.length) ? ' · 개별 첨부 있음' : ''}</p>
+        {ccCount > 0 && <p className={ccSummaryNow ? 'fine-print' : 'field-error'}>참조 {ccCount}명({ccEmails.join(', ')}) · {ccSummaryNow ? '다 보낸 뒤 결과 요약 메일 1통만 받아요.' : `메일마다 참조로 받아요: 받는 분 ${chosen.length}명이면 참조된 분은 메일 ${chosen.length}통을 받아요.`}</p>}
         {pseudoSplit && <p className={pseudoSplit.real.length ? 'field-error' : 'fine-print'}>{pseudoSplit.real.length ? `실제 메일 ${pseudoSplit.real.length}통이 테스트 주소로 나가요: ${pseudoSplit.real.map(item => item.email).join(', ')}` : '실제로 나가는 메일은 없어요(가상 기록만).'}{pseudoSplit.overCap ? ` · ${pseudoSplit.overCap}명은 한 번에 ${MAX_REAL_PSEUDO_SENDS}통 제한으로 기록만` : ''}</p>}
         {chosen.some(item => item.sentThisStep) && <p className="field-error">이 단계 메일을 이미 받은 {chosen.filter(item => item.sentThisStep).length}명에게 다시 보내요.</p>}
         <div className="modal-actions"><button type="button" onClick={() => setConfirm(false)}>취소</button><button type="button" className="primary" onClick={send}>보내기</button></div>
@@ -666,8 +701,8 @@ function HistoryTab({ ctx }) {
     <div className="section-head"><div><h2>보낸 메일</h2><p>이 회차에서 보낸 메일 {ctx.messages.filter(item => item.status === 'sent').length}통 · 실패 {ctx.messages.filter(item => item.status === 'failed').length}통</p></div></div>
     {ctx.messages.length ? <ul className="ob-history">{ctx.messages.map(message => <li key={message.id}><details>
       <summary><span className={'pill ' + (message.status === 'sent' ? 'green' : message.status === 'failed' ? 'red' : 'amber')}>{message.status === 'sent' ? '보냄' : message.status === 'failed' ? '실패' : '보내는 중'}</span>
-        <b>{stepLabel(message.step, ctx.campaign)}</b>{message.pseudo_delivered && <span className="pill green">실제 테스트 메일</span>}<span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}{attendeeFor(message) && <> <span className="ob-red-dot" aria-hidden="true" /> <span className="ob-differs-badge">실참여자 다름 · {attendeeFor(message).name}</span></>}{message.contact_id && contactById.get(message.contact_id) && String(message.recipient || '').toLowerCase() !== String(contactById.get(message.contact_id).email || '').toLowerCase() && <span className="ob-to-attendee">→ {message.recipient}</span>}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
-      <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}{message.cc ? ` · 참조(CC): ${message.cc}` : ''}{message.actor_name ? ` · 보낸 사람: ${message.actor_name}` : ''} · {message.status === 'sent' ? '보낸 시각' : '시도한 시각'}: {formatDateTime(message.sent_at || message.created_at)}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
+        <b>{stepLabel(message.step, ctx.campaign)}</b>{message.pseudo_delivered && <span className="pill green">실제 테스트 메일</span>}<span>{message.contact_id && names.get('contact:' + message.contact_id) ? <PersonLink type="contact" id={message.contact_id}>{names.get('contact:' + message.contact_id)}</PersonLink> : names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}{attendeeFor(message) && <> <span className="ob-red-dot" aria-hidden="true" /> <span className="ob-differs-badge">실참여자 다름 · {attendeeFor(message).name}</span></>}{message.contact_id && contactById.get(message.contact_id) && String(message.recipient || '').toLowerCase() !== String(contactById.get(message.contact_id).email || '').toLowerCase() && <span className="ob-to-attendee">→ {message.recipient}</span>}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? <>보낸 사람 <PersonName type="profile" id={message.actor_id} name={message.actor_name} /></> : ''}</span></summary>
+      <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}{message.cc ? ` · 참조(CC) ${String(message.cc).split(',').filter(Boolean).length}명: ${message.cc}` : ''}{message.actor_name ? <> · 보낸 사람: <PersonName type="profile" id={message.actor_id} name={message.actor_name} /></> : ''} · {message.status === 'sent' ? '보낸 시각' : '시도한 시각'}: {formatDateTime(message.sent_at || message.created_at)}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
         {(message.attachments || []).length > 0 && <p className="ob-mail-files">첨부 {message.attachments.map(file => file.name + (file.inline ? '(본문)' : '')).join(', ')}</p>}
         {attendeeFor(message) && <AttendeeLine contact={contactById.get(message.contact_id)} attendee={attendeeFor(message)} />}
         {message.error_message && <p className="field-error">{message.error_message}</p>}</div>

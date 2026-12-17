@@ -1,6 +1,7 @@
 'use client';
 // 월간 보고서 발송(관리자): 그 달 기업진단·컨설팅 보고서를 골라 ZIP 2개로 묶고, 농금원에 메일 한 통으로 보낸다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PersonName } from '../people/PersonName';
 import { loadMonthlyReports, saveMonthlySettings, sendMonthlyReports, uploadExtraFile, removeExtraFile, buildMonthlyZips } from '../../modules/monthlyReportApi';
 import { KINDS, planZip, monthLabel, duplicateWarning, reminderDue, formatBytes, sizeProblem, renderTemplate, templateVars, settingsInput, recipientsProblem, parseEmails, TEMPLATE_TOKENS, DEFAULT_TEMPLATE, sentFor } from '../../modules/monthlyReports';
 import { downloadBlob } from '../../modules/exportXlsx';
@@ -202,7 +203,7 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
           <td title={(row.files || []).find(item => item.kind === 'diagnosis')?.files?.map(file => file.name).join('\n')}>{row.diagnosis_count}건</td>
           <td title={(row.files || []).find(item => item.kind === 'consulting')?.files?.map(file => file.name).join('\n')}>{row.consulting_count}건</td>
           <td>{row.total_bytes ? formatBytes(row.total_bytes) : '—'}</td>
-          <td>{row.sent_by_name || '—'}</td>
+          <td><PersonName type="profile" id={row.sent_by} name={row.sent_by_name} /></td>
           <td>{when(row.sent_at || row.created_at)}</td>
         </tr>)}
         {!data.history.length && <tr><td colSpan={8}>아직 보낸 기록이 없습니다.</td></tr>}</tbody>

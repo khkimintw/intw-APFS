@@ -133,7 +133,7 @@ export default function AssignBoard({ companies, consultants, onMove, onQuickAss
             onDrop={item => { const company = companies.find(entry => entry.id === item.id); if (company) onMove(company, person.id); }}>
             {editing === person.id ? <ConsultantForm initial={person.roster} submitLabel="저장" teams={teams} onSubmit={payload => saveEdit(person.roster, payload)} onCancel={() => setEditing(null)} /> : <>
               <button type="button" className="cc-main" aria-pressed={view === person.id} onClick={() => setView(view === person.id ? 'unassigned' : person.id)}>
-                <span className="cc-name"><b>{person.display_name}</b>{!person.active && <small className="muted"> 비활성</small>}</span>
+                <span className="cc-name"><b><PersonLink type="consultant" id={person.id} title={`${person.display_name} 상세 보기·고치기`}>{person.display_name}</PersonLink></b>{!person.active && <small className="muted"> 비활성</small>}</span>
                 <span className={`cc-load${over ? ' over' : ''}`} title="담당 수 / 정원">담당 {person.load || 0}/{person.capacity}</span>
                 <span className="cc-bar" aria-hidden="true"><i style={{ width: percent + '%' }} /></span>
                 <small className="muted">{[person.department, (person.region || []).join('·')].filter(Boolean).join(' · ') || '권역 미입력'}{!person.profile_id && ' · 계정 연결 전'}</small>
