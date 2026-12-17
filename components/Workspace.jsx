@@ -62,7 +62,7 @@ function Pill({ children, tone = '' }) { return <span className={`pill ${tone}`}
 function companyNote(company, field) {
   const direct = String(company?.[field] || '').trim();
   if (direct) return direct;
-  const keys = field === 'notes' ? ['특이사항', '특이 사항'] : ['인트윈 확인사항', '인트윈 확인 사항'];
+  const keys = field === 'notes' ? ['특이사항', '특이 사항', '비고'] : ['초기 사전 진단(유선 상담)', '초기 사전 진단', '유선상담', '유선 상담', '인트윈 확인사항', '인트윈 확인 사항'];
   for (const key of keys) {
     const value = String(company?.source_payload?.[key] || '').trim();
     if (value) return value;

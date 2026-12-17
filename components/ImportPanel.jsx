@@ -101,23 +101,51 @@ async function readMatrix(file) {
 }
 
 const shortDay = date => date ? `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}` : '';
-// 미리보기 한 행 고치기: 오류를 화면에서 바로 고쳐 등록할 수 있게.
+// 미리보기 한 행 고치기: 오류가 아니어도 눈으로 보고 고친 뒤 등록할 수 있게. 원본 엑셀은 바뀌지 않는다.
+const EDIT_GROUPS = [
+  ['기본', [['business_name', '경영체명', { required: true }], ['business_registration_number', '사업자번호', { placeholder: '000-00-00000', inputMode: 'numeric' }], ['ir_direct', '구분', { kind: 'category' }],
+    ['intake_date', '접수일자', { placeholder: '2026-12-01' }], ['founded_year', '설립연도', { placeholder: '2019', inputMode: 'numeric' }], ['theme', '테마·분야']]],
+  ['대표자', [['representative_name', '이름'], ['representative_phone', '연락처', { type: 'tel', placeholder: '010-0000-0000' }], ['representative_email', '메일', { type: 'email' }],
+    ['representative_birth_year', '생년', { placeholder: '1980', inputMode: 'numeric' }], ['representative_gender', '성별', { kind: 'gender' }]]],
+  ['담당자', [['contact_name', '이름·직책'], ['contact_phone', '연락처', { type: 'tel', placeholder: '010-0000-0000' }], ['contact_email', '메일', { type: 'email' }]]],
+  ['주소·내용', [['address', '상세주소', { wide: true }], ['business_summary', '사업내용 (주요 제품 등)', { wide: true, area: true }],
+    ['intween_notes', '유선상담 메모 (초기 사전 진단)', { wide: true, area: true }], ['notes', '비고·특이사항', { wide: true, area: true }]]],
+];
+const EDIT_KEYS = EDIT_GROUPS.flatMap(([, fields]) => fields.map(([key]) => key));
+const ERROR_FIELD = [['경영체명', 'business_name'], ['사업자번호', 'business_registration_number'], ['구분', 'ir_direct'], ['생년', 'representative_birth_year'], ['사업연도', 'program_year']];
+const errorKeys = errors => new Set(errors.flatMap(text => ERROR_FIELD.filter(([word]) => String(text).includes(word)).map(([, key]) => key)));
 function RowEditor({ item, onSave, onCancel }) {
   const v = item.values;
-  const [form, setForm] = useState({ business_name: v.business_name || '', business_registration_number: v.business_registration_number || '', ir_direct: v.ir_direct ? 'ir' : 'consulting',
-    founded_year: v.founded_year || '', representative_birth_year: v.representative_birth_year || '' });
+  const initial = Object.fromEntries(EDIT_KEYS.map(key => [key, key === 'ir_direct' ? (v.ir_direct ? 'ir' : 'consulting') : String(v[key] ?? '')]));
+  const [form, setForm] = useState(initial);
   const set = key => event => setForm(current => ({ ...current, [key]: event.target.value }));
-  return <tr className="import-edit-row"><td colSpan={8}>
-    <form className="import-edit" onSubmit={event => { event.preventDefault(); onSave({ ...form, ir_direct: form.ir_direct === 'ir' }); }}>
-      <label>경영체명<input value={form.business_name} onChange={set('business_name')} autoFocus /></label>
-      <label>사업자번호<input value={form.business_registration_number} onChange={set('business_registration_number')} placeholder="000-00-00000" inputMode="numeric" /></label>
-      <label>구분<select value={form.ir_direct} onChange={set('ir_direct')}><option value="consulting">컨설팅(현장코칭)</option><option value="ir">IR 직행</option></select></label>
-      <label>설립연도<input value={form.founded_year} onChange={set('founded_year')} placeholder="2019" inputMode="numeric" /></label>
-      <label>대표자 생년<input value={form.representative_birth_year} onChange={set('representative_birth_year')} placeholder="1980" inputMode="numeric" /></label>
-      <div className="import-edit-actions"><button className="primary small">다시 검사</button><button type="button" className="ghost-button small" onClick={onCancel}>닫기</button></div>
-      {item.errors.length > 0 && <p className="fine-print bad">지금 오류: {item.errors.join(', ')}</p>}
-      <p className="fine-print">고친 값은 이번 등록에만 쓰여요. 원본 엑셀은 바뀌지 않아요.</p>
-    </form></td></tr>;
+  const bad = errorKeys(item.errors);
+  const changed = EDIT_KEYS.filter(key => form[key] !== initial[key]);
+  const submit = event => { event.preventDefault(); const patch = {}; for (const key of EDIT_KEYS) patch[key] = key === 'ir_direct' ? form[key] === 'ir' : form[key].trim(); onSave(patch); };
+  const box = useRef(null);
+  useEffect(() => { box.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [item.line]);
+  return <section ref={box} className="import-edit-panel" aria-label={`${item.line}행 확인·수정`}>
+    <form className="import-edit" onSubmit={submit}>
+      <header className="import-edit-head">
+        <div><b>{item.line}행 확인·수정</b><small>고친 값은 이번 등록에만 쓰여요. 원본 엑셀은 바뀌지 않아요.</small></div>
+        {item.errors.length > 0 ? <span className="pill red">오류 {item.errors.length}</span> : <span className="pill green">정상</span>}
+      </header>
+      {item.errors.length > 0 && <ul className="import-edit-errors">{item.errors.map(text => <li key={text}>{text}{errorHint(text) && <small> → {errorHint(text)}</small>}</li>)}</ul>}
+      {EDIT_GROUPS.map(([title, fields]) => <fieldset key={title} className="import-edit-group"><legend>{title}</legend>
+        {fields.map(([key, label, opt = {}]) => {
+          const cls = ['import-edit-field', opt.wide ? 'wide' : '', bad.has(key) ? 'bad' : '', form[key] !== initial[key] ? 'changed' : '', !form[key] && !bad.has(key) ? 'empty' : ''].filter(Boolean).join(' ');
+          return <label key={key} className={cls}><span>{label}{opt.required && <i aria-hidden="true"> *</i>}{form[key] !== initial[key] && <em>수정됨</em>}</span>
+            {opt.kind === 'category' ? <select value={form[key]} onChange={set(key)}><option value="consulting">컨설팅 (현장코칭)</option><option value="ir">IR 직행</option></select>
+              : opt.kind === 'gender' ? <select value={form[key]} onChange={set(key)}><option value="">—</option><option>남</option><option>여</option></select>
+              : opt.area ? <textarea rows={2} value={form[key]} onChange={set(key)} maxLength={4000} />
+              : <input type={opt.type || 'text'} value={form[key]} onChange={set(key)} placeholder={opt.placeholder || ''} inputMode={opt.inputMode} autoFocus={bad.has(key) && [...bad][0] === key} />}
+          </label>;
+        })}</fieldset>)}
+      <div className="import-edit-actions">
+        <button className="primary">{changed.length ? `${changed.length}곳 고치고 다시 검사` : '다시 검사'}</button>
+        <button type="button" className="ghost-button" onClick={onCancel}>닫기</button>
+      </div>
+    </form></section>;
 }
 
 export default function ImportPanel({ session, companies, onDone, weekly = null, onWeekly = () => {} }) {
@@ -222,7 +250,8 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
 
   const busy = state.phase === 'reading' || state.phase === 'importing';
   const preview = state.phase === 'preview' || state.phase === 'importing';
-  const shown = preview ? state.items.slice(0, 20) : [];
+  const [showRows, setShowRows] = useState(20);
+  const shown = preview ? state.items.slice(0, showRows) : [];
   return <><WeeklyUploadCard session={session} weekly={weekly} onWeekly={onWeekly} /><section className="surface import-card" aria-busy={busy}>
     <div className="section-head"><div><h2>엑셀 업로드</h2><p>.xls / .xlsx / .csv 파일에서 기업 정보를 일괄 등록합니다. 파일 열기 암호 2026을 자동으로 시도하고, 시트 편집 보호는 읽기에 영향을 주지 않습니다. 최대 {IMPORT_LIMITS.maxRows}행 · 5MB.</p></div></div>
     <div className="alert info">관리자 전용 가져오기입니다. 경영체·대표자·담당자·주소·특이사항을 역할별 접근제어가 적용된 영역에 저장합니다. 주민등록번호·계좌번호는 가져오지 않습니다. 기업명 또는 사업자번호가 이미 있으면 중복으로 건너뜁니다.</div>
@@ -239,13 +268,15 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
       <div className="import-summary" role="status"><span>전체 <b>{state.counts.total}</b>행</span><span className="ok">신규 <b>{state.counts.new}</b></span><span className="warn" title="이미 등록된 사업자번호(재도전이면 연도 확인)">이미 등록돼 건너뜀 <b>{state.counts.duplicate}</b></span><span className="bad">오류 <b>{state.counts.error}</b></span><span>설립연도 비움 <b>{state.items.filter(item => item.warnings?.length).length}</b></span></div>
       <p className="fine-print">인식한 열: {state.mapped.map(mappingLabel).join(' · ')}</p>
       {state.ignored.length > 0 && <p className="fine-print">제외한 열 {state.ignored.length}개: {state.ignored.map(item => `${item.label}(${item.reason})`).join(' · ')}</p>}
-      <div className="table-wrap"><table className="import-table"><caption className="sr-only">가져오기 미리보기 (앞 20행)</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>설립연도</th><th>구분</th><th>IR 회차</th><th aria-label="고치기" /></tr></thead><tbody>{shown.map(item => <Fragment key={item.line}><tr className={item.status}><td>{item.line}</td><td>{item.status === 'new' ? (item.edited ? '신규 · 고침' : '신규') : item.status === 'duplicate' ? '이미 등록됨 · 건너뜀' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td><td>{item.values.business_name || '—'}</td><td>{item.values.business_registration_number || '—'}</td><td>{item.values.founded_year || '—'}</td><td>{item.values.ir_direct ? 'IR 직행' : '컨설팅'}</td>
+      <p className="import-review-hint">등록 전에 한 줄씩 눈으로 확인하세요. <b>[확인·수정]</b>으로 어떤 행이든 고칠 수 있고, 빨간 행은 <b>[고치기]</b>로 고치면 바로 등록 대상에 들어가요. <span className="import-missing">회색 칸</span>은 비어 있는 값이에요.</p>
+      <div className="table-wrap"><table className="import-table import-review-table"><caption className="sr-only">가져오기 미리보기</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>구분</th><th>대표자 · 연락처</th><th>주소</th><th>IR 회차</th><th aria-label="확인·수정" /></tr></thead><tbody>{shown.map(item => <Fragment key={item.line}><tr className={item.status} aria-current={editing === item.line ? "true" : undefined}><td>{item.line}</td><td>{item.status === 'new' ? (item.edited ? '신규 · 고침' : '신규') : item.status === 'duplicate' ? '이미 등록됨 · 건너뜀' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td><td><b>{item.values.business_name || '—'}</b></td><td>{item.values.business_registration_number || '—'}</td><td>{item.values.ir_direct ? <span className="pill blue">IR 직행</span> : '컨설팅'}</td><td className="import-cell-person">{item.values.representative_name || <span className="import-missing">대표자 없음</span>}<small>{item.values.representative_phone || <span className="import-missing">번호 없음</span>}</small></td><td className="import-cell-address">{item.values.address ? <span title={item.values.address}>{item.values.address}</span> : <span className="import-missing">주소 없음</span>}</td>
         <td>{item.values.ir_direct && item.status !== 'duplicate' ? (suggestion.options.length ? <div className="import-round"><select aria-label={`${item.values.business_name || item.line + '행'} IR 회차`} value={pickFor(item)} disabled={state.phase === 'importing'} onChange={event => setRoundPick(current => ({ ...current, [item.line]: event.target.value === '' ? '' : Number(event.target.value) }))}>
             <option value="">나중에 정하기</option>{suggestion.options.map(option => <option key={option.round} value={option.round}>{roundOptionLabel(option)}{option.round === suggestion.recommended?.round ? ' (추천)' : ''}</option>)}</select>
             <small>가장 빠른 회차: {suggestion.earliest.round}차 {shortDay(suggestion.earliest.date)}</small></div> : <small className="fine-print">잡힌 회차 없음</small>) : <span className="muted">—</span>}</td>
-        <td>{item.status !== 'duplicate' && state.phase !== 'importing' && <button type="button" className={item.status === 'error' ? 'primary small' : 'text-button'} onClick={() => setEditing(editing === item.line ? null : item.line)}>{item.status === 'error' ? '고치기' : '수정'}</button>}</td></tr>
-        {editing === item.line && <RowEditor item={item} onSave={patch => saveEdit(item.line, patch)} onCancel={() => setEditing(null)} />}</Fragment>)}</tbody></table></div>
-      {state.items.length > 20 && <p className="fine-print">앞 20행만 표시합니다. 나머지도 같은 규칙으로 처리됩니다.</p>}
+        <td>{state.phase !== 'importing' && <button type="button" className={item.status === 'error' ? 'primary small' : 'ghost-button small'} aria-expanded={editing === item.line} onClick={() => setEditing(editing === item.line ? null : item.line)}>{editing === item.line ? '닫기' : item.status === 'error' ? '고치기' : '확인·수정'}</button>}</td></tr>
+        </Fragment>)}</tbody></table></div>
+      {editing != null && (() => { const item = state.items.find(entry => entry.line === editing); return item ? <RowEditor key={item.line} item={item} onSave={patch => saveEdit(item.line, patch)} onCancel={() => setEditing(null)} /> : null; })()}
+      {state.items.length > showRows && <button type="button" className="ghost-button import-more" onClick={() => setShowRows(count => count + 50)}>{state.items.length - showRows}행 더 보기</button>}
       {state.items.some(item => item.values.ir_direct && item.status === 'new') && <p className="fine-print import-round-hint">IR 직행 회차 추천: {suggestion.recommended ? <><b>{suggestion.recommended.round}차 ({shortDay(suggestion.recommended.date)} 발표)</b> · {suggestion.reason}</> : suggestion.reason} 등록하면 고른 회차에 바로 넣어요.</p>}
       {state.phase === 'importing' && <div className="progress-box" role="status"><progress max={progress.total || 1} value={progress.done} aria-label="가져오기 진행률"/><span>등록 중 · {progress.done.toLocaleString()} / {progress.total.toLocaleString()}건 ({IMPORT_LIMITS.batchRows}건씩 전송)</span></div>}
       {state.counts.error > 0 && <section className="import-errors" aria-labelledby="import-errors-title">

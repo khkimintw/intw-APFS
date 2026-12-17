@@ -3,11 +3,16 @@
 
 export const DIAGNOSIS_NEED_OPTIONS = ['필요', '불필요', '미정'];
 // 유선상담 때 확인하는 항목. private: company_admin_private 열(관리자 전용 연락처·주소).
+export const GENDER_OPTIONS = ['남', '여'];
 export const PHONE_FIELDS = Object.freeze([
+  { key: 'intween_notes', label: '유선상담 메모 (초기 사전 진단)', private: true, type: 'textarea', wide: true, rows: 4, optional: true,
+    placeholder: '예: 7/23 IR 참여 가능, 7/15 일정 가능, 이동시간 고려해 앞순서 배치 요청, 동시 진행 경영체 등' },
   { key: 'representative_name', label: '대표 이름', private: true },
   { key: 'representative_phone', label: '대표 연락처', private: true, type: 'tel' },
   { key: 'representative_email', label: '대표 이메일', private: true, type: 'email' },
-  { key: 'contact_name', label: '담당자 이름', private: true },
+  { key: 'representative_birth_year', label: '대표 생년', private: true, type: 'year', optional: true },
+  { key: 'representative_gender', label: '대표 성별', private: true, type: 'select', options: GENDER_OPTIONS, optional: true },
+  { key: 'contact_name', label: '담당자 이름·직책', private: true },
   { key: 'contact_phone', label: '담당자 연락처', private: true, type: 'tel' },
   { key: 'contact_email', label: '담당자 이메일', private: true, type: 'email' },
   { key: 'business_registration_number', label: '사업자등록번호' },
@@ -16,9 +21,18 @@ export const PHONE_FIELDS = Object.freeze([
   { key: 'theme', label: '테마' },
   { key: 'revenue', label: '매출' },
   { key: 'ir_hope_period', label: 'IR 희망 시기' },
-  { key: 'diagnosis_need', label: '기업진단 필요 여부', type: 'select' },
-  { key: 'business_summary', label: '사업 개요', type: 'textarea', wide: true },
+  { key: 'diagnosis_need', label: '기업진단 필요 여부', type: 'select', options: DIAGNOSIS_NEED_OPTIONS },
+  { key: 'business_summary', label: '사업 내용 (주요 제품 등)', type: 'textarea', wide: true },
+  { key: 'notes', label: '비고·특이사항', private: true, type: 'textarea', wide: true, optional: true },
 ]);
+// 예전 엑셀에서 온 메모(원본 항목)를 이 칸의 처음 값으로 쓴다. 저장하면 해당 칸으로 옮겨진다.
+const LEGACY_KEYS = { intween_notes: ['초기 사전 진단(유선 상담)', '초기 사전 진단', '유선상담', '유선 상담', '인트윈 확인사항', '인트윈 확인 사항'], notes: ['비고', '특이사항', '특이 사항'] };
+export function legacyValue(company, key) {
+  for (const label of LEGACY_KEYS[key] || []) { const value = String(company?.source_payload?.[label] ?? '').trim(); if (value) return value; }
+  return '';
+}
+/** 화면에 보일 값: 저장된 값, 없으면 예전 엑셀 원본 값 */
+export const fieldValue = (company, key) => (isBlankValue(company?.[key]) ? legacyValue(company, key) : company[key]);
 export const PHONE_FIELD_LABEL = Object.freeze(Object.fromEntries(PHONE_FIELDS.map(item => [item.key, item.label])));
 
 export const isBlankValue = value => value == null || String(value).trim() === '';
@@ -27,13 +41,13 @@ export const isMaskedValue = value => /\*/.test(String(value ?? ''));
 
 /** 비어 있는 항목 key 목록 */
 export function blankFieldKeys(company) {
-  return PHONE_FIELDS.filter(item => isBlankValue(company?.[item.key])).map(item => item.key);
+  return PHONE_FIELDS.filter(item => !item.optional && isBlankValue(fieldValue(company, item.key))).map(item => item.key);
 }
 
 /** 입력 칸 초깃값. 가려진 연락처는 빈 칸으로 두고(새로 입력하면 바뀐다) placeholder로 보여 준다. */
 export function phoneDraft(company) {
   return Object.fromEntries(PHONE_FIELDS.map(item => {
-    const value = company?.[item.key];
+    const value = fieldValue(company, item.key);
     return [item.key, isBlankValue(value) || isMaskedValue(value) ? '' : String(value)];
   }));
 }
@@ -43,7 +57,7 @@ export function phoneChanges(company, draft) {
   const out = {};
   for (const item of PHONE_FIELDS) {
     if (!(item.key in (draft || {}))) continue;
-    const before = company?.[item.key];
+    const before = fieldValue(company, item.key);
     const next = String(draft[item.key] ?? '').trim();
     if (isMaskedValue(before) && !next) continue;
     const previous = isBlankValue(before) ? '' : String(before).trim();
@@ -55,7 +69,7 @@ export function phoneChanges(company, draft) {
 
 /** 이번에 새로 채운 빈칸(전에는 비어 있었고 지금은 값이 있는 항목) */
 export function filledFieldKeys(company, changes) {
-  return Object.keys(changes || {}).filter(key => PHONE_FIELD_LABEL[key] && isBlankValue(company?.[key]) && !isBlankValue(changes[key]));
+  return Object.keys(changes || {}).filter(key => PHONE_FIELD_LABEL[key] && isBlankValue(fieldValue(company, key)) && !isBlankValue(changes[key]));
 }
 
 // 예전 엑셀의 '초기 사전 진단(유선 상담)' 칸에 완료로 적힌 경우도 완료로 본다.

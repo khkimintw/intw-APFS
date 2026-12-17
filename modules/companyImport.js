@@ -22,7 +22,7 @@ const ALIASES = {
   representative_birth_year:['생년','생년월일','대표생년','대표생년월일','대표자생년','대표자생년월일'],representative_gender:['성별','대표성별','대표자성별'],
   contact_name:['담당자이름','담당자명','담당자명직책','담당자직책'],contact_phone:['담당자핸드폰','담당자휴대전화','담당자연락처'],contact_email:['담당자이메일','담당자e메일','담당자메일'],
   address:['주소','사업장주소','경영체주소','상세주소'],business_summary:['개념','사업개요','경영체개요','사업내용','사업내용주요제품등','주요제품'],revenue_2024:['24년매출액','2024년매출액','매출액'],
-  notes:['특이사항','특이사항메모','비고'],intween_notes:['인트윈확인사항','인트윈메모','내부확인사항']
+  notes:['특이사항','특이사항메모','비고'],intween_notes:['인트윈확인사항','인트윈메모','내부확인사항','초기사전진단유선상담','초기사전진단','유선상담','유선상담메모']
 };
 const ALIAS_LOOKUP = new Map(Object.entries(ALIASES).flatMap(([field,names])=>names.map(name=>[norm(name),field])));
 const SENSITIVE = /주민등록번호|주민번호|계좌|카드번호|전체생년월일|비밀번호|password|accountnumber|ssn/i;
@@ -131,7 +131,7 @@ export function settleImportItems(items,existing=[]) {
   return {items:out,counts:{total:out.length,new:out.filter(x=>x.status==='new').length,duplicate:out.filter(x=>x.status==='duplicate').length,error:out.filter(x=>x.status==='error').length}};
 }
 // 미리보기에서 한 행을 고친 뒤 다시 검사한다. patch: { business_name, business_registration_number, ir_direct(boolean), founded_year, representative_birth_year, ... }
-export const EDITABLE_FIELDS = Object.freeze(['business_name','business_registration_number','ir_direct','founded_year','representative_birth_year','intake_date']);
+export const EDITABLE_FIELDS = Object.freeze(IMPORT_FIELDS.filter(key => key !== 'source_payload'));
 export function editImportItem(preview,line,patch,existing=[]) {
   const items=preview.items.map(item=>{
     if(item.line!==line)return item;

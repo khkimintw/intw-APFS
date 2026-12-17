@@ -420,13 +420,33 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 /* 연동 키: 비밀번호 칸이 아니라서 브라우저가 "비밀번호 저장"을 묻지 않게, 글자만 가린다 */
 .key-masked { -webkit-text-security: disc; text-security: disc; font-family: ui-monospace, monospace; }
 
-/* 엑셀 업로드 미리보기: 행 고치기 · IR 회차 추천 */
-.import-edit{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:10px 4px}
-.import-edit label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
-.import-edit input,.import-edit select{min-width:130px}
-.import-edit .fine-print{flex-basis:100%;margin:0}.import-edit .bad{color:#b42318}
-.import-edit-actions{display:flex;gap:6px}
-.import-edit-row td{background:#f7faf8 !important}
+/* 엑셀 업로드 미리보기: 행 확인·수정 · IR 회차 추천 */
+.import-review-hint{margin:10px 0 8px;padding:10px 12px;border-radius:var(--r-s);background:#f4f8f6;font-size:13px;color:var(--muted)}
+.import-review-hint b{color:var(--fg-ink)}
+.import-review-table{min-width:980px}.import-review-table td{vertical-align:middle}.import-review-table td b{white-space:nowrap}.import-review-table td:nth-child(4){white-space:nowrap}
+.import-cell-person small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.import-cell-address{max-width:220px}.import-cell-address span[title]{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.import-missing{display:inline-block;padding:1px 6px;border-radius:999px;background:#f1f2f1;color:#8a918d;font-size:11px}
+.import-more{margin:8px 0 0}
+.import-edit-panel{margin:10px 0 4px;border:1px solid #d7e4dc;border-radius:var(--r-m,12px);background:#f7faf8;box-shadow:0 6px 18px rgba(20,60,40,.06)}
+.import-review-table tr[aria-current] td{background:#eef6f1 !important}
+.import-edit{display:grid;gap:12px;padding:16px 18px 18px;border-left:3px solid var(--brand,#2b6b4f)}
+.import-edit-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.import-edit-head div{display:grid;gap:2px}.import-edit-head small{color:var(--muted);font-size:12px}
+.import-edit-errors{margin:0;padding:10px 12px 10px 28px;border-radius:var(--r-s);background:#fff3f1;border:1px solid #f3d2cc;color:#9f2a1d;font-size:13px;display:grid;gap:4px}
+.import-edit-errors small{color:#8a5a52}
+.import-edit-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 12px;margin:0;padding:12px 14px 14px;border:1px solid #e3e8e5;border-radius:var(--r-s);background:#fff}
+.import-edit-group legend{padding:0 6px;font-size:12px;font-weight:700;color:var(--fg-ink)}
+.import-edit-field{display:grid;gap:4px;align-content:start;font-size:12px;color:var(--muted)}.import-edit-field input,.import-edit-field select{height:36px}.import-edit-group{align-items:start}
+.import-edit-field.wide{grid-column:1/-1}
+.import-edit-field span{display:flex;align-items:center;gap:6px}.import-edit-field i{color:#b42318;font-style:normal}
+.import-edit-field em{font-style:normal;font-size:10px;font-weight:700;color:#1d6b49;background:#e3f3ea;padding:1px 6px;border-radius:999px}
+.import-edit-field input,.import-edit-field select,.import-edit-field textarea{width:100%;min-width:0}
+.import-edit-field.empty input,.import-edit-field.empty textarea,.import-edit-field.empty select{background:#fafbfa;border-style:dashed}
+.import-edit-field.changed input,.import-edit-field.changed textarea,.import-edit-field.changed select{border-color:#2f8a5f;box-shadow:0 0 0 2px #e3f3ea}
+.import-edit-field.bad input,.import-edit-field.bad select,.import-edit-field.bad textarea{border-color:#d9534f;box-shadow:0 0 0 2px #fde4e1;background:#fff}
+.import-edit-field.bad span{color:#b42318;font-weight:600}
+.import-edit-actions{display:flex;gap:8px;justify-content:flex-end}
 .import-round{display:grid;gap:2px}.import-round select{max-width:230px}.import-round small{color:var(--muted);font-size:11px}
 .import-round-hint b{color:var(--fg-ink)}
 

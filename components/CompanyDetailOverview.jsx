@@ -81,6 +81,7 @@ export default function CompanyDetailOverview({company,otherYears=[],onOpenRecor
           <Field label="컨설팅 구분" value={company.theme}/><Field label="사업연도" value={company.program_year?`${company.program_year}년 사업`:''}/>
           <Field label="접수일" value={company.intake_date}/><Field label="등록일시" value={formatDateTime(company.created_at)}/>
           <Field label="IR 발표일" value={company.ir_scheduled_at?formatDateTime(company.ir_scheduled_at):company.presentation_date}/><Field label="IR 확정" value={company.ir_confirmed?'확정':'미확정'}/>
+          {(company.ir_hope_period||company.diagnosis_need||company.revenue)&&<><Field label="IR 희망 시기" value={company.ir_hope_period}/><Field label="기업진단 필요" value={company.diagnosis_need}/><Field label="매출" value={company.revenue}/><Field label="배정 프로그램" value={company.source_payload?.['배정 프로그램']}/></>}
           {admin&&<Field label="상세주소" value={company.address} wide/>}
           {company.business_summary&&<Field label="사업 개요" value={company.business_summary} wide/>}
         </dl>
@@ -96,9 +97,9 @@ export default function CompanyDetailOverview({company,otherYears=[],onOpenRecor
         {active<0?<p>포기 처리됨</p>:<ol className="detail-stepper" aria-label="진행 단계">{stages.map((stage,index)=><li key={stage} className={index<active?'done':index===active?'current':''} aria-current={index===active?'step':undefined}><span>{index<active?'✓':''}</span><b>{stage}</b></li>)}</ol>}
         {company.status&&<small className="fine-print">현재 상태 · {company.status}</small>}
       </section>
-      {admin&&<section className="overview-card"><header><h2>비고</h2></header>
-        <p className="overview-note">{notes||'등록된 특이사항이 없습니다.'}</p>
-        {internalNotes&&<><h3>인트윈 확인사항</h3><p className="overview-note">{internalNotes}</p></>}
+      {admin&&<section className="overview-card"><header><h2>유선상담 메모 · 비고</h2></header>
+        <h3>유선상담 메모 (초기 사전 진단)</h3><p className="overview-note">{internalNotes||'아직 없어요. 위 유선상담 칸에서 적을 수 있어요.'}</p>
+        <h3>비고·특이사항</h3><p className="overview-note">{notes||'등록된 특이사항이 없습니다.'}</p>
         {Object.keys(company.source_payload||{}).length>0&&<details className="source-data"><summary>원본 항목 보기</summary><dl>{Object.entries(company.source_payload).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{String(value??'')||'—'}</dd></div>)}</dl></details>}
       </section>}
     </div>

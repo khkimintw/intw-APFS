@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PersonName } from './people/PersonName';
 import { apiRequest } from '../modules/api';
 import { formatDateTime } from '../modules/format';
-import { DIAGNOSIS_NEED_OPTIONS, PHONE_FIELDS, PHONE_FIELD_LABEL, blankFieldKeys, filledFieldKeys, isBlankValue, isMaskedValue, phoneChanges, phoneConsultState, phoneDraft } from '../modules/phoneConsult';
+import { PHONE_FIELDS, PHONE_FIELD_LABEL, blankFieldKeys, filledFieldKeys, isBlankValue, isMaskedValue, phoneChanges, phoneConsultState, phoneDraft } from '../modules/phoneConsult';
 
 // 유선상담: 전화하면서 빈칸을 채우고, 완료 표시와 통화 이력을 남긴다(관리자 전용).
 // '경영체에서 컨설턴트 구함'도 여기서 체크한다(배정·일정·컨설턴트 정산에서 빠지고 KPI에는 1건으로 센다).
@@ -14,7 +14,7 @@ export default function PhoneConsultPanel({ company, session, onChanged, onToast
   const [logs, setLogs] = useState(null), [busy, setBusy] = useState(''), [error, setError] = useState('');
   const state = phoneConsultState(company);
   const blanks = useMemo(() => new Set(blankFieldKeys(company)), [company]);
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(true); // 처음부터 전체 항목을 보여 준다(빈칸은 색으로 표시)
   // 저장 뒤 새로 읽어 온 경영체 값으로 입력 칸을 다시 맞춘다(가려진 연락처는 빈 칸으로).
   const resync = useRef(false);
   useEffect(() => {
@@ -70,21 +70,21 @@ export default function PhoneConsultPanel({ company, session, onChanged, onToast
     <header><h2 id="phone-consult-title">유선상담</h2>
       {state.done ? <span className="pill green">완료{state.at ? ' · ' + formatDateTime(state.at) : ' (엑셀 기록)'}{by ? <> · <PersonName type="profile" id={doneBy.actor_id} name={by} /></> : ''}</span> : <span className="pill amber">미진행</span>}
     </header>
-    <p className="fine-print">빈칸 {blanks.size}개 · 통화하면서 채우고 저장하세요. 색이 칠해진 칸이 비어 있는 항목이에요.</p>
+    <p className="fine-print">빈칸 {blanks.size}개 · 통화하면서 채우고 저장하세요. 색이 칠해진 칸이 비어 있는 항목이에요. 엑셀에 있던 메모·비고도 여기 바로 보여요.</p>
     <div className="form-grid">
       {fields.map(item => {
         const masked = isMaskedValue(company[item.key]);
         const set = value => setDraft(current => ({ ...current, [item.key]: value }));
         const cls = `${item.wide ? 'span-two ' : ''}${blanks.has(item.key) ? 'phone-blank' : ''}`.trim() || undefined;
         return <label key={item.key} className={cls}>{item.label}{blanks.has(item.key) && <small> · 비어 있음</small>}
-          {item.type === 'select' ? <select value={draft[item.key]} onChange={e => set(e.target.value)}><option value="">선택 안 함</option>{DIAGNOSIS_NEED_OPTIONS.map(value => <option key={value}>{value}</option>)}</select>
-            : item.type === 'textarea' ? <textarea rows={3} maxLength={4000} value={draft[item.key]} onChange={e => set(e.target.value)}/>
+          {item.type === 'select' ? <select value={draft[item.key]} onChange={e => set(e.target.value)}><option value="">선택 안 함</option>{(item.options || []).map(value => <option key={value}>{value}</option>)}</select>
+            : item.type === 'textarea' ? <textarea rows={item.rows || 3} maxLength={4000} value={draft[item.key]} placeholder={item.placeholder || ''} onChange={e => set(e.target.value)}/>
             : <input type={item.type === 'email' ? 'email' : item.type === 'tel' ? 'tel' : 'text'} inputMode={item.type === 'year' ? 'numeric' : undefined} maxLength={item.key === 'address' ? 500 : 240}
               value={draft[item.key]} placeholder={masked ? `${company[item.key]} (등록됨 · 새로 입력하면 바뀜)` : ''} onChange={e => set(e.target.value)}/>}
         </label>;
       })}
       {!fields.length && <p className="fine-print span-two">빈칸이 없어요.</p>}
-      <label className="span-two">상담 메모<textarea rows={2} maxLength={4000} value={memo} onChange={e => setMemo(e.target.value)} placeholder="통화 내용, 다음 연락 시점 등"/></label>
+      <label className="span-two">이번 통화 기록 (이력에 남음)<textarea rows={2} maxLength={4000} value={memo} onChange={e => setMemo(e.target.value)} placeholder="이번 통화 내용, 다음 연락 시점 등 — 위 '유선상담 메모'는 계속 보이는 요약, 여기는 통화별 기록"/></label>
       <label className="span-two check-row"><input type="checkbox" checked={self.on} onChange={e => setSelf(current => ({ ...current, on: e.target.checked }))}/> 경영체에서 컨설턴트 구함</label>
       {self.on && <label className="span-two">누구인지 (선택)<input type="text" maxLength={300} value={self.note} onChange={e => setSelf(current => ({ ...current, note: e.target.value }))} placeholder="예: OO컨설팅 홍길동"/></label>}
       {self.on && <p className="fine-print span-two">배정·일정 조율·컨설턴트 정산에서 빠지고, KPI에는 1곳당 맞춤형 컨설팅 1건으로 셉니다.</p>}
