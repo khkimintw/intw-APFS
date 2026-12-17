@@ -1,0 +1,18 @@
+.monthly-report .monthly-month{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+.monthly-report .monthly-month input{border:1px solid #dbe3e8;border-radius:6px;padding:7px 9px}
+.monthly-report .monthly-kind{margin-top:18px}
+.monthly-report .monthly-kind-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.monthly-report .monthly-kind-head h3{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.monthly-report .monthly-upload{cursor:pointer}
+.monthly-report .monthly-off td{opacity:.55}
+.monthly-report .monthly-label{border:1px solid #dbe3e8;border-radius:6px;padding:5px 7px;min-width:140px;width:100%}
+.monthly-report td .pill{margin:0 4px 4px 0}
+.monthly-report .monthly-order{white-space:nowrap}
+.monthly-report .monthly-bad{color:#b83c35}
+.monthly-report .monthly-tokens{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.monthly-report .monthly-tokens .pill{border:0;cursor:pointer}
+.monthly-report textarea{border:1px solid #dbe3e8;border-radius:6px;padding:10px 11px;resize:vertical}
+.monthly-report .monthly-preview{margin-top:14px;padding:14px;background:#f7f9f9;border-radius:7px}
+.monthly-report .monthly-preview pre{white-space:pre-wrap;font-family:inherit;font-size:12px;margin:8px 0}
+.monthly-confirm{padding-left:18px;font-size:13px;line-height:1.8}
+.monthly-again{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#9d4540;margin-top:10px}

@@ -183,7 +183,7 @@ export const REPORT_TEMPLATES = [
 ];
 const REPORT_UI_KEY='apfs-ui-reports';
 const readReportUi=()=>{try{return JSON.parse(sessionStorage.getItem(REPORT_UI_KEY))||{};}catch{return {};}};
-export function ReportsView({sessions,companies,peopleById,versions=[],loading,error,onPick,canUpload=false,session,rawSession,onUploaded,onToast}) {
+export function ReportsView({sessions,companies,peopleById,versions=[],loading,error,onPick,canUpload=false,session,rawSession,onUploaded,onToast,admin=false}) {
  const {consultant}=useJoin(companies,peopleById);
  const [filter,setFilter]=useState(()=>readReportUi().filter||'missing'), [search,setSearch]=useState(()=>readReportUi().search||''), [person,setPerson]=useState(()=>readReportUi().person||'');
  const [openRows,setOpenRows]=useState([]);
@@ -201,6 +201,7 @@ export function ReportsView({sessions,companies,peopleById,versions=[],loading,e
    state.consultingRound?<><Badge tone="green">{roundLabel(state.consultingRound)}</Badge>{state.consulting&&<small className="report-brn">최근 {kstDate(state.consulting.created_at)}</small>}</>:<Badge tone={state.started?'amber':''}>{state.started?'미제출':'—'}</Badge>,
  ];
  return <Frame title="보고 현황" desc="기업별 기업진단 보고서와 컨설팅 보고서(몇 차까지 완료)를 한눈에 확인하세요." loading={loading} error={error}>
+ {admin&&<ManagementLogDownload session={session} disabled={!!error}/>}
  <div className="report-status-tabs" aria-label="제출 상태"><button type="button" aria-pressed={filter==='missing'} onClick={()=>setFilter('missing')}>누락 {missingCount}</button><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>전체 {rows.length}</button></div>
  <p className="fine-print">같은 사업자번호는 한 곳으로 묶어 가장 최근 연도 기록을 보여줘요. 누락은 진단 보고서가 없거나, 방문을 마친 컨설팅 회차가 보고서의 진행 차수보다 클 때예요.</p>
  <div className="form-grid"><label>기업명<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="기업명 검색"/></label><label>담당<select value={person} onChange={e=>setPerson(e.target.value)}><option value="">전체</option>{Object.entries(peopleById).filter(([id])=>companies.some(company=>company.consultant_id===id)).map(([id,profile])=><option key={id} value={id}>{profile.display_name}</option>)}</select></label></div>
@@ -322,40 +323,47 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
   </Frame>;
 }
 
-// 농금원에 보내는 파일 2종: 관리일지(주간 보고, 암호 2026)와 분기 세부 청구내역.
-function ReportDownloads({ quarter, sessions, companies, peopleById, rounds, session, disabled }) {
+// 농금원 관리일지(주간 보고, 암호 2026) — 보고 현황 위쪽에 둔다(관리자만).
+function ManagementLogDownload({ session, disabled }) {
   const [asOf,setAsOf]=useState(()=>fridayReportPeriod().end);
-  const [onlyReported,setOnlyReported]=useState(false);
-  const [busy,setBusy]=useState(''),[message,setMessage]=useState({log:'',claim:''});
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const validDay=/^\d{4}-\d{2}-\d{2}$/.test(asOf);
   async function downloadLog(){
-    if(busy||!validDay)return;setBusy('log');setMessage(current=>({...current,log:''}));
+    if(busy||!validDay)return;setBusy(true);setMessage('');
     try{const {counts}=await downloadManagementLog(session,asOf);
-      setMessage(current=>({...current,log:counts?.length===4?`내려받았습니다. 경영체 ${counts[0]}곳 · 현장코칭 ${counts[1]}건 · 맞춤형 컨설팅 ${counts[2]}곳 · 사업설명회 ${counts[3]}곳`:'내려받았습니다.'}));}
-    catch(problem){setMessage(current=>({...current,log:problem.message||'관리일지를 만들지 못했습니다.'}));}
-    finally{setBusy('');}
-  }
-  async function downloadClaim(){
-    if(busy)return;setBusy('claim');setMessage(current=>({...current,claim:''}));
-    try{const out=await downloadSettlementClaim({companies,sessions,rounds,peopleById,quarter,onlyReported});
-      setMessage(current=>({...current,claim:`내려받았습니다. 기업진단 ${out.diagnosis}건 · 컨설팅 ${out.consulting}곳 · 사업설명회 ${out.presentations}회`}));}
-    catch(problem){setMessage(current=>({...current,claim:problem.message||'청구내역을 만들지 못했습니다.'}));}
-    finally{setBusy('');}
+      setMessage(counts?.length===4?`내려받았습니다. 경영체 ${counts[0]}곳 · 현장코칭 ${counts[1]}건 · 맞춤형 컨설팅 ${counts[2]}곳 · 사업설명회 ${counts[3]}곳`:'내려받았습니다.');}
+    catch(problem){setMessage(problem.message||'관리일지를 만들지 못했습니다.');}
+    finally{setBusy(false);}
   }
   return <div className="report-downloads">
     <section className="surface report-download-card">
       <div><h3>농금원 관리일지 <small>주간 보고</small></h3>
         <p>접수 경영체(Raw Data)·현장코칭·맞춤형 컨설팅·사업설명회 탭을 플랫폼 기록으로 채운 관리일지 양식입니다. 실적요약은 엑셀에서 자동 계산되고, 파일 암호는 <b>2026</b>입니다.</p></div>
       <label>기준일<input type="date" value={asOf} onChange={event=>setAsOf(event.target.value)}/></label>
-      <button type="button" className="primary" disabled={disabled||!!busy||!validDay} onClick={downloadLog}>{busy==='log'?'파일 만드는 중…':'관리일지 XLSX 내려받기'}</button>
-      <p className="fine-print" role="status">{message.log||'기준일까지 접수·진행된 기록이 들어갑니다. 투자상담 건수와 투자 후 지원사업 탭은 플랫폼에 기록이 없어 비워 둡니다.'}</p>
+      <button type="button" className="primary" disabled={disabled||busy||!validDay} onClick={downloadLog}>{busy?'파일 만드는 중…':'관리일지 XLSX 내려받기'}</button>
+      <p className="fine-print" role="status">{message||'기준일까지 접수·진행된 기록이 들어갑니다. 투자상담 건수와 투자 후 지원사업 탭은 플랫폼에 기록이 없어 비워 둡니다.'}</p>
     </section>
+  </div>;
+}
+
+// 분기 세부 청구내역 — 보고·정산 화면에 남긴다.
+function ReportDownloads({ quarter, sessions, companies, peopleById, rounds, disabled }) {
+  const [onlyReported,setOnlyReported]=useState(false);
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  async function downloadClaim(){
+    if(busy)return;setBusy(true);setMessage('');
+    try{const out=await downloadSettlementClaim({companies,sessions,rounds,peopleById,quarter,onlyReported});
+      setMessage(`내려받았습니다. 기업진단 ${out.diagnosis}건 · 컨설팅 ${out.consulting}곳 · 사업설명회 ${out.presentations}회`);}
+    catch(problem){setMessage(problem.message||'청구내역을 만들지 못했습니다.');}
+    finally{setBusy(false);}
+  }
+  return <div className="report-downloads">
     <section className="surface report-download-card">
       <div><h3>세부 청구내역 <small>{quarter.slice(0,4)}년 {quarter.slice(-1)}분기</small></h3>
         <p>기업진단·맞춤형 컨설팅·사업설명회 청구내역 3개 탭에 위 분기의 회차를 채웁니다. 합계와 청구금액은 엑셀 수식으로 계산됩니다.</p></div>
       <label className="check-line"><input type="checkbox" checked={onlyReported} onChange={event=>setOnlyReported(event.target.checked)}/>보고서 제출 완료 회차만</label>
-      <button type="button" className="primary" disabled={disabled||!!busy} onClick={downloadClaim}>{busy==='claim'?'파일 만드는 중…':'청구내역 XLSX 내려받기'}</button>
-      <p className="fine-print" role="status">{message.claim||'IR-DECK(디자인)과 사업설명회 비고(참여 VC 수)는 직접 적어 주세요.'}</p>
+      <button type="button" className="primary" disabled={disabled||busy} onClick={downloadClaim}>{busy?'파일 만드는 중…':'청구내역 XLSX 내려받기'}</button>
+      <p className="fine-print" role="status">{message||'IR-DECK(디자인)과 사업설명회 비고(참여 VC 수)는 직접 적어 주세요.'}</p>
     </section>
   </div>;
 }

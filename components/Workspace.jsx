@@ -38,6 +38,7 @@ import CompanyDocuments from './CompanyDocuments';
 import CompanyAIAnalysis from './CompanyAIAnalysis';
 import { ConsultantSettlementBanner } from './settlement/SettlementSchedule';
 import TeamBoard from './team/TeamBoard';
+import MonthlyReportMail from './settlement/MonthlyReportMail';
 import { isHeadProfile } from './shell/nav';
 import { restoredId } from '../modules/idGuard';
 import { AssignmentView, ASSIGN_NOTICE_SUBJECT, ReportsView, SettlementView, REPORT_TEMPLATES } from './WorkViews';
@@ -67,7 +68,7 @@ function companyNote(company, field) {
 }
 
 
-const SECTION_IDS = ['overview', 'schedule', 'import', 'companies', 'team', 'assign', 'review', 'reports', 'settlement', 'ir', 'outreach', 'detail'];
+const SECTION_IDS = ['overview', 'schedule', 'import', 'companies', 'team', 'assign', 'review', 'reports', 'settlement', 'monthly', 'ir', 'outreach', 'detail'];
 export default function Workspace() {
   const { session, serviceSession, profile, actualProfile, pseudoMode, setPseudoMode, onSignOut, onProfile, capabilities = {}, isHost } = useApp();
   const router = useRouter();
@@ -683,8 +684,8 @@ export default function Workspace() {
     }
     return apiRequest(serviceSession,`/companies/${company.id}/emails`,{method:'POST',body:draft});
   }
-  const SUBTITLES = { overview:`${koreaDate()} · 오늘 일정과 이번 주 마감, 일정 미정 경영체를 확인하세요.`, schedule:'방문·상담, IR 일정, 보고서 기한을 달력으로 봅니다.', activity:'사용자들의 변경·삭제 내역을 보고 필요하면 되돌립니다.', settings:'내 이름과 로그인 계정 정보를 확인하고 바꿉니다.', import:'주간 엑셀을 올리면 새 경영체와 변경 사항을 비교해 반영합니다.', companies: admin?'전체 경영체를 검색하고, 여러 곳을 골라 한 번에 처리하세요.':'담당 경영체 전체 목록이에요. 다음 일정과 연락처를 바로 확인하세요.', assign:'권역별 추천으로 담당 컨설턴트를 한 번에 배정하고 안내 메일까지 보냅니다.', ir:'IR 회차와 자료 마감을 한눈에 보고, 일정은 끌어서 옮기세요.', outreach:'AC/VC 심사역 모집·확정, 경영체 행사 안내 메일을 IR 일정에 맞춰 보냅니다. 보낼 날이 되면 알림이 떠요.', reports:'회차별 보고서 제출 상태를 모아 봅니다.', team:'팀 구성원별 담당 경영체와 일정·보고 상태를 보고, 배정 보드에서 경영체를 나눠요.', review:'농금원 검토 의견서 PDF를 기존 PPT 양식으로 정리합니다.', settlement:'분기별 방문 실적과 정산 확인 상태를 정리하고 농금원 보고 엑셀로 내보냅니다.', users:'계정 권한과 승인 상태를 관리합니다.', delivery:'보낸 안내 메일과 처리 상태를 확인합니다.' };
-  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', team: '컨설턴트 관리', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
+  const SUBTITLES = { overview:`${koreaDate()} · 오늘 일정과 이번 주 마감, 일정 미정 경영체를 확인하세요.`, schedule:'방문·상담, IR 일정, 보고서 기한을 달력으로 봅니다.', activity:'사용자들의 변경·삭제 내역을 보고 필요하면 되돌립니다.', settings:'내 이름과 로그인 계정 정보를 확인하고 바꿉니다.', import:'주간 엑셀을 올리면 새 경영체와 변경 사항을 비교해 반영합니다.', companies: admin?'전체 경영체를 검색하고, 여러 곳을 골라 한 번에 처리하세요.':'담당 경영체 전체 목록이에요. 다음 일정과 연락처를 바로 확인하세요.', assign:'권역별 추천으로 담당 컨설턴트를 한 번에 배정하고 안내 메일까지 보냅니다.', ir:'IR 회차와 자료 마감을 한눈에 보고, 일정은 끌어서 옮기세요.', outreach:'AC/VC 심사역 모집·확정, 경영체 행사 안내 메일을 IR 일정에 맞춰 보냅니다. 보낼 날이 되면 알림이 떠요.', reports:'회차별 보고서 제출 상태를 모아 봅니다.', team:'팀 구성원별 담당 경영체와 일정·보고 상태를 보고, 배정 보드에서 경영체를 나눠요.', review:'농금원 검토 의견서 PDF를 기존 PPT 양식으로 정리합니다.', settlement:'분기별 방문 실적과 정산 확인 상태를 정리하고 농금원 보고 엑셀로 내보냅니다.', monthly:'매달 기업진단·컨설팅 보고서를 ZIP 2개로 묶어 농금원에 메일로 보냅니다.', users:'계정 권한과 승인 상태를 관리합니다.', delivery:'보낸 안내 메일과 처리 상태를 확인합니다.' };
+  const TITLES = { overview: admin ? '대시보드' : '오늘 할 일', schedule: '내 일정', import: '엑셀 업로드', companies: admin ? '기업 목록' : '내 경영체', ir: 'IR 캘린더', outreach: '안내 메일', team: '컨설턴트 관리', assign: '배정 관리', reports: '보고 현황', review: '검토 의견서', settlement: '보고·정산', monthly: '월간 보고서 발송', users: '계정 및 권한', activity: '활동 기록', settings: '설정', delivery:'발송 이력', detail: '기업 상세' };
   const title = TITLES[section] || '기업 목록';
 
   const unassignedCount = admin ? companies.filter(awaitingConsultant).length : 0; // 자체 컨설턴트(경영체에서 구함)는 미배정으로 세지 않는다
@@ -812,10 +813,11 @@ export default function Workspace() {
       {section === 'assign' && admin && <AssignmentView sessions={allSessions} companies={companies} peopleById={peopleById} people={consultantPeople} admin={admin} onAssign={quickAssignRegion} onMove={moveAssignment} onQuickAssign={quickAssign} rosterActions={rosterActions} onAutoAssign={()=>setAutoOpen(true)}
         onBatchAssign={batchAssign} onApplyBatch={applyAssignBatch} session={serviceSession} onBootstrapDone={onBootstrapDone} onOpenDiagnosis={()=>{setStatusFilter('진단 대기');setSection('companies');}} onOpenBatch={ids=>setBatchAction({kind:'assign',ids})} onMail={openAssignNotice} emails={ops.emails||[]} emailReady={!!ops.emailReady}
         mutationBusy={mutationBusy} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
-      {section === 'reports' && <ReportsView sessions={allSessions} companies={companies} peopleById={peopleById} versions={reportVersions} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}
+      {section === 'reports' && <ReportsView admin={admin} sessions={allSessions} companies={companies} peopleById={peopleById} versions={reportVersions} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}
         canUpload={canEditSessions(profile)} session={serviceSession} rawSession={session} onUploaded={loadReportVersions} onToast={setToast}/>}
       {section==='outreach'&&admin&&<OutreachView key={profile.id+':'+outreachTarget.n} session={serviceSession} senderName={profile.display_name||''} initialEvent={outreachTarget.eventId} initialStep={outreachTarget.step} initialResponse={outreachTarget.n?'':urlParams?.get('pr')||''} onToast={setToast}/>}
       {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
+      {section === 'monthly' && admin && <MonthlyReportMail key={profile.id} session={serviceSession} senderName={profile.display_name||''} onToast={setToast}/>}
       {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} rounds={irRounds} session={serviceSession} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {editing && editing !== 'new' && admin && (()=>{const company=companies.find(item=>item.id===editing);return <CompanyEditPanel key={editing} form={form} setForm={setForm} onContactsRevealed={fillRevealedContacts} company={company||{id:editing,business_name:form.business_name}} companies={companies} consultants={consultantPeople} session={serviceSession} busy={mutationBusy} statusOptions={statusOptions}
         onSubmit={saveCompany} onClose={closeEditor} onLookupAddress={lookupAddress} onCopyAddress={copyKnownAddress} onFillAddress={fillKnownAddressOnBlur}/>;})()}
