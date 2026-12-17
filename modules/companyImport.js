@@ -39,8 +39,8 @@ export function mapHeaders(headers) {
     if(SENSITIVE.test(label.normalize('NFKC'))){ignored.push({index,label,reason:'민감 식별 정보는 가져오지 않습니다'});return;}
     const field=ALIAS_LOOKUP.get(norm(label)); if(!field){ignored.push({index,label,reason:'사용하지 않는 열'});return;}
     const rank=aliasRank(field,label);
-    if(best[field]&&best[field].rank<=rank){ignored.push({index,label,reason:'같은 항목이 이미 매핑됨'});return;}
-    if(best[field])ignored.push({index:best[field].index,label:best[field].label,reason:'같은 항목이 이미 매핑됨'});
+    if(best[field]&&best[field].rank<=rank){ignored.push({index,label,reason:`${best[field].label} 열을 씀`});return;}
+    if(best[field])ignored.push({index:best[field].index,label:best[field].label,reason:`${label} 열을 씀`});
     best[field]={index,label,rank};
   });
   for(const [field,{index,label}] of Object.entries(best)){fieldByColumn[index]=field;mapped.push({index,label,field});}
@@ -88,6 +88,7 @@ const yearOf=value=>{const m=/^\s*(\d{4})/.exec(String(value ?? ''));return m?Nu
 const clean=(value,max)=>{const s=String(value ?? '').replace(/\u0000/g,'').trim();return s.length>max?null:s;};
 // 엑셀 '구분'·'컨설팅구분' 칸에서 컨설팅으로 읽는 값: 컨설팅, 현장코칭, 기업진단, 맞춤형, 코칭, X/N 등
 export const isConsultingCategory = value => /컨설팅|현장\s*코칭|코칭|기업\s*진단|맞춤형|^(x|n|false|0|아니오)$/.test(String(value ?? '').trim().toLowerCase());
+export const CATEGORY_ERROR = "구분은 '컨설팅', '현장코칭' 또는 'IR 직행'이어야 합니다";
 export function sanitizeImportRow(raw) {
   const errors=[],warnings=[],values={};
   const fields={business_name:300,business_registration_number:40,founded_year:10,theme:100,presentation_date:100,intake_date:100,status:100,reapplicant:100,
@@ -100,13 +101,13 @@ export function sanitizeImportRow(raw) {
   if(values.founded_year){const y=parseFoundedYear(values.founded_year);if(y)values.founded_year=String(y);else{delete values.founded_year;warnings.push('설립연도를 읽지 못해 비워 두었어요 (2018처럼 4자리로 적어 주세요)');}}
   if(values.representative_birth_year){const y=parseBirthYear(values.representative_birth_year);if(y)values.representative_birth_year=String(y);else errors.push('대표자 생년은 연도 4자리로 입력해 주세요');}
   if(values.program_year){const y=yearOf(values.program_year);if(y>=2000&&y<=2200)values.program_year=y;else errors.push('사업연도 형식 오류');}
-  const category=String(raw?.ir_direct ?? '').trim().toLowerCase();
+  const category=String(raw?.ir_direct ?? '').normalize('NFKC').replace(/\s+/g,' ').trim().toLowerCase();
   if(typeof raw?.ir_direct==='boolean')values.ir_direct=raw.ir_direct;
   else if(!category)values.ir_direct=false;
   else if(/ir|직행|^(o|y|true|1|예)$/.test(category))values.ir_direct=true;
   // 현장코칭(=기업진단)·맞춤형·코칭은 모두 '컨설팅'으로 본다
   else if(isConsultingCategory(category))values.ir_direct=false;
-  else errors.push('구분은 컨설팅(현장코칭) 또는 IR 직행이어야 합니다');
+  else errors.push(CATEGORY_ERROR);
   if(values.reapplicant&&!/재도전|예|yes|true|1|o|y/i.test(values.reapplicant))values.reapplicant='';
   return {values,errors,warnings};
 }
@@ -117,12 +118,30 @@ export function buildImportPreview(matrix,existing=[]) {
   if(!mapped.some(item=>item.field==='business_name'))return {error:'경영체명 열을 찾지 못했습니다. 머리글을 확인하세요.',mapped,ignored};
   const body=rows.slice(1);if(!body.length)return {error:'데이터 행이 없습니다.',mapped,ignored};
   if(body.length>IMPORT_LIMITS.maxRows)return {error:`한 번에 ${IMPORT_LIMITS.maxRows}행까지만 가져올 수 있습니다. (현재 ${body.length}행)`,mapped,ignored};
-  const names=new Set(existing.map(x=>normalizeName(x.business_name)).filter(Boolean)),numbers=new Set(existing.map(x=>normalizeBizNo(x.business_registration_number)).filter(Boolean));
   const items=body.map((cells,i)=>{const raw={},source={};for(const [index,field] of Object.entries(fieldByColumn))raw[field]=cells[index];rows[0].forEach((header,index)=>{const label=String(header??'').trim();if(label&&!SENSITIVE.test(label.normalize('NFKC')))source[label.slice(0,120)]=String(cells[index]??'').slice(0,400);});
-    const {values,errors,warnings}=sanitizeImportRow(raw);values.source_payload=source;const item={line:i+2,values,errors,warnings,status:errors.length?'error':'new'};
-    if(!errors.length){const n=normalizeName(values.business_name),b=normalizeBizNo(values.business_registration_number);if(names.has(n)||(b&&numbers.has(b)))item.status='duplicate';else{names.add(n);if(b)numbers.add(b);}}
-    return item;});
-  return {mapped,ignored,items,counts:{total:items.length,new:items.filter(x=>x.status==='new').length,duplicate:items.filter(x=>x.status==='duplicate').length,error:items.filter(x=>x.status==='error').length}};
+    const {values,errors,warnings}=sanitizeImportRow(raw);values.source_payload=source;return {line:i+2,values,errors,warnings};});
+  return {mapped,ignored,...settleImportItems(items,existing)};
+}
+// 행마다 신규·중복·오류를 정한다(위에서부터, 파일 안의 중복도 본다).
+export function settleImportItems(items,existing=[]) {
+  const names=new Set(existing.map(x=>normalizeName(x.business_name)).filter(Boolean)),numbers=new Set(existing.map(x=>normalizeBizNo(x.business_registration_number)).filter(Boolean));
+  const out=items.map(item=>{const next={...item,status:item.errors.length?'error':'new'};
+    if(!item.errors.length){const n=normalizeName(item.values.business_name),b=normalizeBizNo(item.values.business_registration_number);if(names.has(n)||(b&&numbers.has(b)))next.status='duplicate';else{names.add(n);if(b)numbers.add(b);}}
+    return next;});
+  return {items:out,counts:{total:out.length,new:out.filter(x=>x.status==='new').length,duplicate:out.filter(x=>x.status==='duplicate').length,error:out.filter(x=>x.status==='error').length}};
+}
+// 미리보기에서 한 행을 고친 뒤 다시 검사한다. patch: { business_name, business_registration_number, ir_direct(boolean), founded_year, representative_birth_year, ... }
+export const EDITABLE_FIELDS = Object.freeze(['business_name','business_registration_number','ir_direct','founded_year','representative_birth_year','intake_date']);
+export function editImportItem(preview,line,patch,existing=[]) {
+  const items=preview.items.map(item=>{
+    if(item.line!==line)return item;
+    const merged={...item.values};
+    for(const key of EDITABLE_FIELDS)if(key in patch)merged[key]=patch[key];
+    const {values,errors,warnings}=sanitizeImportRow(merged);
+    values.source_payload=item.values.source_payload;
+    return {...item,values,errors,warnings,edited:true};
+  });
+  return {...preview,...settleImportItems(items,existing)};
 }
 export function parseCsv(text) {
   const rows=[];let row=[],cell='',quoted=false;const source=String(text).replace(/^﻿/,'');
@@ -136,7 +155,7 @@ const ERROR_HINTS = [
   ['사업자번호는', '사업자번호는 000-00-00000 또는 숫자 10자리로 적어 주세요'],
   ['대표자 생년', '생년은 1980처럼 4자리로 적어 주세요'],
   ['사업연도', '진행연도는 2026처럼 4자리로 적어 주세요'],
-  ['구분은', '구분 칸은 컨설팅(현장코칭) 또는 IR 직행으로 적어 주세요'],
+  ['구분은', "컨설팅구분 칸에 '컨설팅', '현장코칭' 또는 'IR 직행'(띄어쓰기 없어도 됨) 중 하나를 적거나, 아래 [고치기]에서 골라 주세요"],
   ['값이 너무 깁니다', '내용을 줄여 주세요']
 ];
 export const errorHint = reason => ERROR_HINTS.find(([prefix]) => String(reason).includes(prefix))?.[1] || '';

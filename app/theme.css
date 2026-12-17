@@ -419,3 +419,13 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 
 /* 연동 키: 비밀번호 칸이 아니라서 브라우저가 "비밀번호 저장"을 묻지 않게, 글자만 가린다 */
 .key-masked { -webkit-text-security: disc; text-security: disc; font-family: ui-monospace, monospace; }
+
+/* 엑셀 업로드 미리보기: 행 고치기 · IR 회차 추천 */
+.import-edit{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:10px 4px}
+.import-edit label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.import-edit input,.import-edit select{min-width:130px}
+.import-edit .fine-print{flex-basis:100%;margin:0}.import-edit .bad{color:#b42318}
+.import-edit-actions{display:flex;gap:6px}
+.import-edit-row td{background:#f7faf8 !important}
+.import-round{display:grid;gap:2px}.import-round select{max-width:230px}.import-round small{color:var(--muted);font-size:11px}
+.import-round-hint b{color:var(--fg-ink)}

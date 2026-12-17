@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../modules/api';
-import { IMPORT_LIMITS, FIELD_LABELS, buildImportPreview, parseCsv, errorHint, errorRowsCsv, mappingLabel } from '../modules/companyImport';
+import { IMPORT_LIMITS, FIELD_LABELS, buildImportPreview, parseCsv, errorHint, errorRowsCsv, mappingLabel, editImportItem, normalizeName, normalizeBizNo } from '../modules/companyImport';
+import { suggestIrRound, roundOptionLabel } from '../modules/irRoundSuggest';
 import { formatDateTime } from '../modules/format';
 import { SKIP_REASONS } from '../modules/weeklyUpload';
 
@@ -99,6 +100,26 @@ async function readMatrix(file) {
     .map(row => row.slice(0,60).map(cellText));
 }
 
+const shortDay = date => date ? `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}` : '';
+// 미리보기 한 행 고치기: 오류를 화면에서 바로 고쳐 등록할 수 있게.
+function RowEditor({ item, onSave, onCancel }) {
+  const v = item.values;
+  const [form, setForm] = useState({ business_name: v.business_name || '', business_registration_number: v.business_registration_number || '', ir_direct: v.ir_direct ? 'ir' : 'consulting',
+    founded_year: v.founded_year || '', representative_birth_year: v.representative_birth_year || '' });
+  const set = key => event => setForm(current => ({ ...current, [key]: event.target.value }));
+  return <tr className="import-edit-row"><td colSpan={8}>
+    <form className="import-edit" onSubmit={event => { event.preventDefault(); onSave({ ...form, ir_direct: form.ir_direct === 'ir' }); }}>
+      <label>경영체명<input value={form.business_name} onChange={set('business_name')} autoFocus /></label>
+      <label>사업자번호<input value={form.business_registration_number} onChange={set('business_registration_number')} placeholder="000-00-00000" inputMode="numeric" /></label>
+      <label>구분<select value={form.ir_direct} onChange={set('ir_direct')}><option value="consulting">컨설팅(현장코칭)</option><option value="ir">IR 직행</option></select></label>
+      <label>설립연도<input value={form.founded_year} onChange={set('founded_year')} placeholder="2019" inputMode="numeric" /></label>
+      <label>대표자 생년<input value={form.representative_birth_year} onChange={set('representative_birth_year')} placeholder="1980" inputMode="numeric" /></label>
+      <div className="import-edit-actions"><button className="primary small">다시 검사</button><button type="button" className="ghost-button small" onClick={onCancel}>닫기</button></div>
+      {item.errors.length > 0 && <p className="fine-print bad">지금 오류: {item.errors.join(', ')}</p>}
+      <p className="fine-print">고친 값은 이번 등록에만 쓰여요. 원본 엑셀은 바뀌지 않아요.</p>
+    </form></td></tr>;
+}
+
 export default function ImportPanel({ session, companies, onDone, weekly = null, onWeekly = () => {} }) {
   const [state, setState] = useState({ phase: 'idle' }); // idle | reading | preview | importing | done
   const [error, setError] = useState('');
@@ -107,7 +128,39 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
   const [history, setHistory] = useState([]);
   const [historyError, setHistoryError] = useState('');
   const lock = useRef(false);
+  const [editing, setEditing] = useState(null); // 고치는 중인 행 번호
+  const [rounds, setRounds] = useState([]); // IR 일정(회차 추천용)
+  const [roundPick, setRoundPick] = useState({}); // { 행 번호: 회차 번호 | '' }
+  const pendingRounds = useRef([]); // 등록 뒤 회차를 연결할 경영체 [{ name, biz, round }]
+  const [roundNote, setRoundNote] = useState('');
   useEffect(() => { let active=true; apiRequest(session, '/companies/import-history').then(rows => { if(active)setHistory(rows||[]); }).catch(() => { if(active)setHistoryError('최근 등록 이력을 불러오지 못했습니다.'); }); return () => { active=false; }; }, [session]);
+
+  useEffect(() => { let active = true; apiRequest(session, '/ir-events').then(rows => { if (active) setRounds(Array.isArray(rows) ? rows : []); }).catch(() => {}); return () => { active = false; }; }, [session]);
+  const suggestion = suggestIrRound(rounds, companies);
+  // 등록이 끝나 목록이 새로 오면, 고른 IR 회차를 새 경영체에 연결한다.
+  useEffect(() => {
+    const pending = pendingRounds.current;
+    if (!pending.length) return;
+    const work = [];
+    for (const want of pending) {
+      const found = companies.find(company => (want.biz && normalizeBizNo(company.business_registration_number) === want.biz) || normalizeName(company.business_name) === want.name);
+      if (found && !found.ir_round) work.push({ company: found, round: want.round });
+    }
+    if (!work.length) return;
+    pendingRounds.current = [];
+    (async () => {
+      let done = 0;
+      for (const { company, round } of work) { try { await apiRequest(session, '/companies/' + company.id, { method: 'PATCH', body: { ir_round: round } }); done += 1; } catch { /* 하나 실패해도 나머지는 계속 */ } }
+      setRoundNote(done === work.length ? `IR 직행 ${done}곳을 고른 회차에 넣었어요.` : `IR 직행 ${work.length}곳 중 ${done}곳만 회차에 넣었어요. 나머지는 기업 상세에서 회차를 골라 주세요.`);
+      try { await onDone?.(); } catch { /* best effort */ }
+    })();
+  }, [companies, session, onDone]);
+
+  function saveEdit(line, patch) {
+    setState(current => editImportItem(current, line, patch, companies));
+    setEditing(null);
+  }
+  const pickFor = item => (item.line in roundPick ? roundPick[item.line] : suggestion.recommended?.round ?? '');
 
   function downloadTemplate() {
     const csv = '\uFEFF기업명,사업자등록번호,설립연도,테마,사업연도,발표일정,접수주차,상태,구분\r\n';
@@ -137,6 +190,7 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
     try {
       const preview = buildImportPreview(await readMatrix(file), companies);
       if (preview.error) { setError(preview.error); setState(preview.mapped ? { phase: 'idle', mapped: preview.mapped, ignored: preview.ignored } : { phase: 'idle' }); return; }
+      setEditing(null); setRoundPick({}); setRoundNote('');
       setState({ phase: 'preview', name: file.name, ...preview });
     } catch (problem) {
       const detail=String(problem?.message||'').toLowerCase();
@@ -148,6 +202,8 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
   async function run() {
     if (lock.current || state.phase !== 'preview') return;
     const rows = state.items.map(item => item.status === 'error' ? { _invalid: true } : item.values);
+    pendingRounds.current = state.items.filter(item => item.status === 'new' && item.values.ir_direct && pickFor(item))
+      .map(item => ({ name: normalizeName(item.values.business_name), biz: normalizeBizNo(item.values.business_registration_number), round: Number(pickFor(item)) }));
     const batchId = crypto.randomUUID();
     if (!rows.length) return;
     lock.current = true; setError(''); setProgress({ done: 0, total: rows.length }); setState(prev => ({ ...prev, phase: 'importing' }));
@@ -183,16 +239,23 @@ export default function ImportPanel({ session, companies, onDone, weekly = null,
       <div className="import-summary" role="status"><span>전체 <b>{state.counts.total}</b>행</span><span className="ok">신규 <b>{state.counts.new}</b></span><span className="warn" title="이미 등록된 사업자번호(재도전이면 연도 확인)">이미 등록돼 건너뜀 <b>{state.counts.duplicate}</b></span><span className="bad">오류 <b>{state.counts.error}</b></span><span>설립연도 비움 <b>{state.items.filter(item => item.warnings?.length).length}</b></span></div>
       <p className="fine-print">인식한 열: {state.mapped.map(mappingLabel).join(' · ')}</p>
       {state.ignored.length > 0 && <p className="fine-print">제외한 열 {state.ignored.length}개: {state.ignored.map(item => `${item.label}(${item.reason})`).join(' · ')}</p>}
-      <div className="table-wrap"><table className="import-table"><caption className="sr-only">가져오기 미리보기 (앞 20행)</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>설립연도</th><th>구분</th><th>상태</th></tr></thead><tbody>{shown.map(item => <tr key={item.line} className={item.status}><td>{item.line}</td><td>{item.status === 'new' ? '신규' : item.status === 'duplicate' ? '이미 등록된 사업자번호(재도전이면 연도 확인)' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td><td>{item.values.business_name || '—'}</td><td>{item.values.business_registration_number || '—'}</td><td>{item.values.founded_year || '—'}</td><td>{item.values.ir_direct ? 'IR 직행' : '컨설팅'}</td><td>{item.values.status || '배정 대기'}</td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><table className="import-table"><caption className="sr-only">가져오기 미리보기 (앞 20행)</caption><thead><tr><th>행</th><th>결과</th><th>기업명</th><th>사업자번호</th><th>설립연도</th><th>구분</th><th>IR 회차</th><th aria-label="고치기" /></tr></thead><tbody>{shown.map(item => <Fragment key={item.line}><tr className={item.status}><td>{item.line}</td><td>{item.status === 'new' ? (item.edited ? '신규 · 고침' : '신규') : item.status === 'duplicate' ? '이미 등록됨 · 건너뜀' : item.errors.join(', ')}{item.warnings?.length ? ' · 설립연도 비움' : ''}</td><td>{item.values.business_name || '—'}</td><td>{item.values.business_registration_number || '—'}</td><td>{item.values.founded_year || '—'}</td><td>{item.values.ir_direct ? 'IR 직행' : '컨설팅'}</td>
+        <td>{item.values.ir_direct && item.status !== 'duplicate' ? (suggestion.options.length ? <div className="import-round"><select aria-label={`${item.values.business_name || item.line + '행'} IR 회차`} value={pickFor(item)} disabled={state.phase === 'importing'} onChange={event => setRoundPick(current => ({ ...current, [item.line]: event.target.value === '' ? '' : Number(event.target.value) }))}>
+            <option value="">나중에 정하기</option>{suggestion.options.map(option => <option key={option.round} value={option.round}>{roundOptionLabel(option)}{option.round === suggestion.recommended?.round ? ' (추천)' : ''}</option>)}</select>
+            <small>가장 빠른 회차: {suggestion.earliest.round}차 {shortDay(suggestion.earliest.date)}</small></div> : <small className="fine-print">잡힌 회차 없음</small>) : <span className="muted">—</span>}</td>
+        <td>{item.status !== 'duplicate' && state.phase !== 'importing' && <button type="button" className={item.status === 'error' ? 'primary small' : 'text-button'} onClick={() => setEditing(editing === item.line ? null : item.line)}>{item.status === 'error' ? '고치기' : '수정'}</button>}</td></tr>
+        {editing === item.line && <RowEditor item={item} onSave={patch => saveEdit(item.line, patch)} onCancel={() => setEditing(null)} />}</Fragment>)}</tbody></table></div>
       {state.items.length > 20 && <p className="fine-print">앞 20행만 표시합니다. 나머지도 같은 규칙으로 처리됩니다.</p>}
+      {state.items.some(item => item.values.ir_direct && item.status === 'new') && <p className="fine-print import-round-hint">IR 직행 회차 추천: {suggestion.recommended ? <><b>{suggestion.recommended.round}차 ({shortDay(suggestion.recommended.date)} 발표)</b> · {suggestion.reason}</> : suggestion.reason} 등록하면 고른 회차에 바로 넣어요.</p>}
       {state.phase === 'importing' && <div className="progress-box" role="status"><progress max={progress.total || 1} value={progress.done} aria-label="가져오기 진행률"/><span>등록 중 · {progress.done.toLocaleString()} / {progress.total.toLocaleString()}건 ({IMPORT_LIMITS.batchRows}건씩 전송)</span></div>}
       {state.counts.error > 0 && <section className="import-errors" aria-labelledby="import-errors-title">
-        <div className="section-head"><div><h3 id="import-errors-title">오류 행 {state.counts.error}건 (등록되지 않아요)</h3><p>정상 행은 오류와 상관없이 등록할 수 있어요. 오류 행은 고쳐서 다시 올려 주세요.</p></div><button type="button" className="ghost-button" onClick={downloadErrors}>오류 행 CSV 내려받기</button></div>
+        <div className="section-head"><div><h3 id="import-errors-title">오류 행 {state.counts.error}건 (등록되지 않아요)</h3><p>표에서 [고치기]를 눌러 바로 고칠 수 있어요. 고치지 않은 오류 행은 등록되지 않아요.</p></div><button type="button" className="ghost-button" onClick={downloadErrors}>오류 행 CSV 내려받기</button></div>
         <ul className="error-list">{state.items.filter(item => item.status === 'error').slice(0, 30).map(item => <li key={item.line}><b>{item.line}행 · {item.values.business_name || '(경영체명 없음)'}</b><span>{item.errors.join(', ')}</span>{item.errors.map(errorHint).filter(Boolean)[0] && <small>→ {item.errors.map(errorHint).filter(Boolean)[0]}</small>}</li>)}</ul>
         {state.counts.error > 30 && <p className="fine-print">앞 30건만 표시해요. 전체는 CSV로 받을 수 있어요.</p>}
       </section>}
       <div className="import-actions"><button className="primary" onClick={run} disabled={busy || !state.counts.new}>{state.phase === 'importing' ? '등록 중…' : `정상 ${state.counts.new}건 등록`}</button><button type="button" className="ghost-button" onClick={() => setState({ phase: 'idle' })} disabled={busy}>취소</button></div>
     </>}
+    {roundNote && <div className="alert info" role="status">{roundNote}</div>}
     {state.phase === 'done' && result && <div className="alert info" role="status">완료: 접수 {result.received}건 · 등록 <b>{result.inserted}</b>건 · 중복 건너뜀 {result.skipped_duplicate}건 · 오류 {result.invalid}건. 중복·오류 행은 위 미리보기에서 확인하세요.</div>}
     <section className="import-history" aria-labelledby="import-history-title"><div className="section-head"><div><h3 id="import-history-title">최근 등록 이력</h3><p>경영체가 등록된 시각과 작업 계정을 기록합니다.</p></div></div>{historyError && <p className="fine-print" role="status">{historyError}</p>}{history.length ? <div className="table-wrap"><table className="import-table"><caption className="sr-only">최근 업로드 이력과 되돌리기</caption><thead><tr><th>파일</th><th>작업자·시각</th><th>결과</th><th>작업</th></tr></thead><tbody>{history.map(item=><tr key={item.id}><td>{item.source_filename || '파일명 없음'}</td><td><b>{item.uploaded_by}</b><small><time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time></small></td><td>등록 {item.inserted_count} · 중복 {item.duplicate_count} · 오류 {item.invalid_count}</td><td>{item.undone_at ? <span className="pill">되돌림 완료</span> : item.inserted_count > 0 ? <button type="button" className="ghost-button danger-button" disabled={busy} onClick={async()=>{if(!window.confirm(`${item.source_filename||'이 업로드'}에서 추가된 ${item.inserted_count}개 경영체를 되돌릴까요? 수정했거나 회차가 연결된 데이터는 안전을 위해 취소되지 않습니다.`))return;setError('');try{await apiRequest(session,'/companies/import-undo',{method:'POST',body:{batch_id:item.id}});setHistory(await apiRequest(session,'/companies/import-history')||[]);await onDone?.();}catch(problem){setError(problem.message);}}}>업로드 취소</button> : <span>등록 없음</span>}</td></tr>)}</tbody></table></div>:!historyError&&<p className="fine-print">업로드 이력을 불러왔습니다. 새 배치부터 파일 단위로 기록됩니다.</p>}</section>
   </section></>;
