@@ -49,7 +49,7 @@ import { consultantText } from '../modules/team';
 import { usePersonPanel } from './people/PersonPanel';
 import { ConsultantNames } from './people/PersonName';
 
-const blank = { business_name: '', business_registration_number: '', founded_year: '', theme: '', presentation_date: '', program_year: String(new Date().getFullYear()), business_summary: '', consultant_id: '', status: '배정 대기', cooperation_level: '', report_status: '미제출', ir_direct: false, ir_confirmed: false, ir_scheduled_at:'', representative_name:'', representative_phone:'', representative_email:'', representative_birth_year:'', representative_gender:'', contact_name:'', contact_phone:'', contact_email:'', address:'', address_verification:'미확인', notes:'', intween_notes:'' };
+const blank = { business_name: '', business_registration_number: '', founded_year: '', theme: '', presentation_date: '', program_year: String(new Date().getFullYear()), business_summary: '', consultant_id: '', status: '배정 대기', cooperation_level: '', report_status: '미제출', ir_direct: false, ir_confirmed: false, ir_scheduled_at:'', representative_name:'', representative_phone:'', representative_email:'', representative_birth_year:'', representative_gender:'', contact_name:'', contact_phone:'', contact_email:'', address:'', address_verification:'미확인', notes:'', intween_notes:'', category_major:'', category_minor:'', startup_stage:'', revenue:'', ir_hope_period:'', diagnosis_need:'' };
 const DETAIL_TABS=[['overview','개요'],['documents','받은 자료'],['sessions','진단·컨설팅'],['analysis','사수래 AI 보고서'],['history','이력']];
 const DESTINATION_TABS={'company-documents-title':'documents','sasurae-ai-analysis':'analysis','company-contacts':'overview',sessions:'sessions',history:'history'};
 const EMPTY_OPS = {emails:[],aiRuns:[],irFiles:{},emailReady:false,aiReady:false,irReady:false};
@@ -399,6 +399,7 @@ export default function Workspace() {
     const ok = await mutate(async () => {
       const data = await apiRequest(serviceSession, creating ? '/companies' : `/companies/${editing}`, { method: creating ? 'POST' : 'PATCH', body });
       setEditing(null); setSelectedId(data.id); await refresh();
+      if (admin && typeof window !== 'undefined') window.alert(creating ? '경영체를 등록했어요.' : '저장했어요. 바뀐 내용이 DB에 들어갔어요.');
     }, admin ? '경영체 업무정보를 저장했습니다.' : '등록 요청을 저장했습니다. 관리자 검토 전까지 내 경영체 목록에서 확인할 수 있습니다.');
     if (ok) setSection('detail');
   }
@@ -797,7 +798,7 @@ export default function Workspace() {
               {id==='analysis'&&run&&<small className={`detail-ai-chip ${run.status}`}>{aiLabel(run)}</small>}
             </button>)}</div>
           <div role="tabpanel" className="detail-tabpanel" id={'detail-pane-'+activeTab} aria-labelledby={'detail-tab-'+activeTab} tabIndex={0}>
-            {activeTab==='overview'&&<CompanyDetailOverview key={key} company={selected} otherYears={otherYears.get(selected.id)||[]} onOpenRecord={company=>pick(company)} notes={companyNote(selected,'notes')}
+            {activeTab==='overview'&&<CompanyDetailOverview key={key} company={selected} companies={companies} otherYears={otherYears.get(selected.id)||[]} onOpenRecord={company=>pick(company)} notes={companyNote(selected,'notes')}
               internalNotes={companyNote(selected,'intween_notes')} consultant={consultant} consultantNode={<ConsultantNames company={selected} peopleById={peopleById}/>} admin={admin} canMail={admin||!!pseudoMode} session={serviceSession} canReveal={admin||profile.user_kind==='consultant'}
               busy={mutationBusy} materials={materials} emails={emailMessages} onAssign={()=>setBatchAction({kind:'assign',ids:[selected.id]})} onDesignated={()=>refresh()} onCompanyChanged={()=>refresh()} onToast={setToast}
               onEdit={()=>startEdit(selected)} onAbandon={()=>abandonCompany(selected)} onFiles={()=>selectDetailTab('documents')} onEditIR={()=>setIrEditingId(selected.id)} onMail={openEmailComposer}/>}

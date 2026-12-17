@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { STARTUP_STAGES, autoStartupStage, categoryOptions, suggestCategory } from '../modules/companyClass';
 import ConsultantSelect from './roster/ConsultantSelect';
 import { useContactReveal } from './ContactReveal';
 import { companyReportLabel, REPORT_STATUSES } from '../modules/workflow';
@@ -14,6 +15,8 @@ export default function CompanyEditPanel({ form, setForm, company, companies, co
   const firstRef = useRef(null);
   const abandoned = company?.status === '포기';
   const set = (key, value) => setForm(current => ({ ...current, [key]: value }));
+  const cats = useMemo(() => categoryOptions(companies || []), [companies]);
+  const suggestion = useMemo(() => suggestCategory({ ...company, business_summary: form.business_summary, business_name: form.business_name }), [company, form.business_summary, form.business_name]);
   useEffect(() => { firstRef.current?.focus({ preventScroll: true }); }, []);
   // 목록에는 가린 번호만 온다. '연락처 보기'로 받은 실제 번호를 수정 칸에 채운다.
   useEffect(() => { if (contacts.values) onContactsRevealed?.(contacts.values); }, [contacts.values]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -45,6 +48,13 @@ export default function CompanyEditPanel({ form, setForm, company, companies, co
           <label>주소 확인<select value={form.address_verification} onChange={event => set('address_verification', event.target.value)}><option>미확인</option><option>확인 필요</option><option>확인 완료</option><option>잠금</option></select></label>
           <div className="span-two address-form-row"><label>사업장 주소<input maxLength={500} value={form.address || ''} onChange={event => setForm(current => ({ ...current, address: event.target.value, address_verification: '확인 필요' }))}/></label><button type="button" onClick={onCopyAddress}>기존 주소 불러오기</button><button type="button" onClick={onLookupAddress}>주소 검색</button></div>
           <label className="span-two">경영체 업무 개요<textarea maxLength={4000} rows={3} value={form.business_summary || ''} onChange={event => set('business_summary', event.target.value)}/></label>
+          <label>대구분<input list="edit-cat-major" maxLength={100} placeholder="고르거나 직접 입력" value={form.category_major || ''} onChange={event => set('category_major', event.target.value)}/><datalist id="edit-cat-major">{cats.majors.map(value => <option key={value} value={value}/>)}</datalist></label>
+          <label>소구분<input list="edit-cat-minor" maxLength={100} placeholder="고르거나 직접 입력" value={form.category_minor || ''} onChange={event => set('category_minor', event.target.value)}/><datalist id="edit-cat-minor">{cats.minorsOf(form.category_major).map(value => <option key={value} value={value}/>)}</datalist></label>
+          {suggestion && (suggestion.major !== form.category_major || suggestion.minor !== form.category_minor) && <p className="category-suggest span-two">추천 분류: <b>{suggestion.major} › {suggestion.minor}</b> <button type="button" className="ghost-button small" onClick={() => { set('category_major', suggestion.major); set('category_minor', suggestion.minor); }}>이걸로 넣기</button></p>}
+          <div className="span-two"><span className="field-label">창업 연혁</span><span className="stage-tags" role="group" aria-label="창업 연혁">{STARTUP_STAGES.map(value => { const on = (form.startup_stage || autoStartupStage(form.founded_year)) === value; return <button key={value} type="button" aria-pressed={on} className={'stage-tag' + (on ? ' on' : '') + (on && !form.startup_stage ? ' auto' : '')} onClick={() => set('startup_stage', form.startup_stage === value ? '' : value)}>{value}</button>; })}<small className="fine-print">{form.startup_stage ? '직접 고름' : autoStartupStage(form.founded_year) ? '설립연도로 자동' : '설립연도를 넣거나 직접 고르세요'}</small></span></div>
+          <label>매출<input maxLength={300} value={form.revenue || ''} onChange={event => set('revenue', event.target.value)}/></label>
+          <label>IR 희망 시기<input maxLength={300} value={form.ir_hope_period || ''} onChange={event => set('ir_hope_period', event.target.value)}/></label>
+          <label>기업진단 필요<select value={form.diagnosis_need || ''} onChange={event => set('diagnosis_need', event.target.value)}><option value="">미정(비움)</option><option>필요</option><option>불필요</option><option>미정</option></select></label>
         </div></fieldset>
 
         <fieldset className="edit-group"><legend>{contactTitle}</legend>

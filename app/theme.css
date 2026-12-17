@@ -452,3 +452,26 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 
 /* 기업 목록: 접수일 아래 사이트 등록일 */
 .company-table .registered-on{display:block;margin-top:2px;font-size:11px;color:var(--muted);white-space:nowrap}
+/* 유선상담·정보 수정: 분류 추천, 창업 연혁 태그, 일정, 저장 바 */
+.category-suggest{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;padding:8px 12px;border-radius:10px;background:var(--surface-2,#f4f7f5);font-size:13px}
+.category-suggest small{color:var(--muted)}
+.field-label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.stage-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.stage-tag{border:1px solid var(--line,#d9dfdb);background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer;color:inherit}
+.stage-tag.on{background:var(--brand,#2f5d46);border-color:var(--brand,#2f5d46);color:#fff;font-weight:600}
+.stage-tag.on.auto{background:#fff;color:var(--brand,#2f5d46);border-style:dashed;border-width:2px}
+.session-planner{border:1px solid var(--line,#d9dfdb);border-radius:12px;padding:12px 14px;background:#fbfcfb}
+.plan-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px}.plan-head h3{margin:0;font-size:15px}.plan-head small{color:var(--muted)}
+.plan-slots{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.plan-slot{display:grid;grid-template-columns:minmax(140px,1.2fr) 150px 110px auto auto;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid transparent}
+.plan-slot.set{border-color:var(--brand,#2f5d46)}
+.plan-slot.diagnosis b{color:#8a5a00}
+.plan-slot-label{display:grid;gap:2px}.plan-slot-label small{color:var(--muted);font-size:12px}
+.plan-slot input[type=date],.plan-slot input[type=time]{height:34px}
+.plan-remote{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}
+.plan-actions{display:flex;gap:6px;align-items:center}
+.plan-wait{grid-column:2/-1}
+@media (max-width:760px){.plan-slot{grid-template-columns:1fr 1fr}.plan-slot-label{grid-column:1/-1}}
+.phone-save-bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 12px;margin:8px -12px 0;background:rgba(255,255,255,.96);border-top:1px solid var(--line,#d9dfdb)}
+.phone-save-bar .save-state{margin-right:auto;font-size:13px;color:var(--muted)}
+.phone-save-bar.dirty{background:#fff8e6;border-top-color:#e8b84a}.phone-save-bar.dirty .save-state{color:#8a5a00;font-weight:600}

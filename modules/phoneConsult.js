@@ -12,23 +12,23 @@ export const PHONE_FIELDS = Object.freeze([
   { key: 'representative_email', label: '대표 이메일', private: true, type: 'email' },
   { key: 'representative_birth_year', label: '대표 생년', private: true, type: 'year', optional: true },
   { key: 'representative_gender', label: '대표 성별', private: true, type: 'select', options: GENDER_OPTIONS, optional: true },
-  { key: 'contact_name', label: '담당자 이름·직책', private: true },
-  { key: 'contact_phone', label: '담당자 연락처', private: true, type: 'tel' },
-  { key: 'contact_email', label: '담당자 이메일', private: true, type: 'email' },
+  { key: 'contact_name', label: '담당자 이름·직책', private: true, optional: true },
+  { key: 'category_major', label: '대구분', type: 'category-major', optional: true },
+  { key: 'category_minor', label: '소구분', type: 'category-minor', optional: true },
+  { key: 'startup_stage', label: '창업 연혁', type: 'stage', optional: true, wide: true },
   { key: 'business_registration_number', label: '사업자등록번호' },
-  { key: 'founded_year', label: '설립연도', type: 'year' },
   { key: 'address', label: '주소', private: true, wide: true },
   { key: 'theme', label: '테마' },
   { key: 'revenue', label: '매출' },
   { key: 'ir_hope_period', label: 'IR 희망 시기' },
   { key: 'diagnosis_need', label: '기업진단 필요 여부', type: 'select', options: DIAGNOSIS_NEED_OPTIONS },
-  { key: 'business_summary', label: '사업 내용 (주요 제품 등)', type: 'textarea', wide: true },
+  { key: 'business_summary', label: '개념 (사업 내용·주요 제품)', type: 'textarea', wide: true },
   { key: 'notes', label: '비고·특이사항', private: true, type: 'textarea', wide: true, optional: true },
 ]);
 // 예전 엑셀에서 온 메모(원본 항목)를 이 칸의 처음 값으로 쓴다. 저장하면 해당 칸으로 옮겨진다.
-const LEGACY_KEYS = { intween_notes: ['초기 사전 진단(유선 상담)', '초기 사전 진단', '유선상담', '유선 상담', '인트윈 확인사항', '인트윈 확인 사항'], notes: ['비고', '특이사항', '특이 사항'] };
+const LEGACY_KEYS = { intween_notes: ['초기 사전 진단(유선 상담)', '초기 사전 진단', '유선상담', '유선 상담', '인트윈 확인사항', '인트윈 확인 사항'], notes: ['비고', '특이사항', '특이 사항'], category_major: ['대구분'], category_minor: ['소구분'], business_summary: ['개념', '사업내용(주요제품 등)'] };
 export function legacyValue(company, key) {
-  for (const label of LEGACY_KEYS[key] || []) { const value = String(company?.source_payload?.[label] ?? '').trim(); if (value) return value; }
+  for (const label of LEGACY_KEYS[key] || []) { const value = String(company?.source_payload?.[label] ?? '').replace(key.startsWith('category') ? /\s+/g : /$^/, ' ').trim(); if (value) return value; }
   return '';
 }
 /** 화면에 보일 값: 저장된 값, 없으면 예전 엑셀 원본 값 */

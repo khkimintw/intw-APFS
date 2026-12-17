@@ -63,7 +63,7 @@ function Field({label,value,wide}){
   return <div className={wide?'overview-wide':''}><dt>{label}</dt><dd>{value||'—'}</dd></div>;
 }
 
-export default function CompanyDetailOverview({company,otherYears=[],onOpenRecord,notes,internalNotes,consultant,consultantNode,admin,canMail,session,canReveal=admin,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR,onDesignated,onCompanyChanged,onToast}){
+export default function CompanyDetailOverview({company,companies=[],otherYears=[],onOpenRecord,notes,internalNotes,consultant,consultantNode,admin,canMail,session,canReveal=admin,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR,onDesignated,onCompanyChanged,onToast}){
   const [designate,setDesignate]=useState(null); // 경영체 지정 컨설턴트 창: 이미 등록된 지정 컨설턴트 목록
   const openDesignate=async()=>{let list=[];try{const team=await apiRequest(session,'/team');list=(team.consultants||[]).filter(item=>item.source==='company');}catch{/* 목록을 못 읽어도 새로 등록은 된다 */}setDesignate(list);};
   const [notice,setNotice]=useState(categories[0][0]);
@@ -92,7 +92,7 @@ export default function CompanyDetailOverview({company,otherYears=[],onOpenRecor
           <Field label="대표자 생년" value={company.representative_birth_year}/><Field label="대표자 성별" value={company.representative_gender}/>
         </dl></details>}
       </section>
-      {admin&&session&&<PhoneConsultPanel company={company} session={session} onChanged={onCompanyChanged} onToast={onToast}/>}
+      {admin&&session&&<PhoneConsultPanel company={company} companies={companies} session={session} onChanged={onCompanyChanged} onToast={onToast}/>}
       <section className="overview-card"><header><h2>진행 단계</h2>{admin&&<div className="overview-buttons"><button type="button" onClick={onEdit} disabled={busy||active<0}>단계 변경</button><button type="button" className="abandon-button" disabled={busy} onClick={onAbandon}>{active<0?'포기 해제':'포기 처리'}</button></div>}</header>
         {active<0?<p>포기 처리됨</p>:<ol className="detail-stepper" aria-label="진행 단계">{stages.map((stage,index)=><li key={stage} className={index<active?'done':index===active?'current':''} aria-current={index===active?'step':undefined}><span>{index<active?'✓':''}</span><b>{stage}</b></li>)}</ol>}
         {company.status&&<small className="fine-print">현재 상태 · {company.status}</small>}

@@ -12,7 +12,7 @@ const company = { id: 'c1', business_name: '들녘', representative_name: '김�
 
 test('빈칸 찾기·입력 초깃값: 가려진 연락처는 빈칸이 아니고 입력 칸은 비워 둔다', () => {
   const blanks = blankFieldKeys(company);
-  assert.ok(blanks.includes('contact_name') && blanks.includes('revenue'));
+  assert.ok(!blanks.includes('contact_name') && blanks.includes('revenue'));
   assert.ok(!blanks.includes('representative_phone') && !blanks.includes('theme'));
   const draft = phoneDraft(company);
   assert.equal(draft.representative_phone, '');
