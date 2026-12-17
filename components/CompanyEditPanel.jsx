@@ -49,8 +49,8 @@ export default function CompanyEditPanel({ form, setForm, company, companies, co
 
         <fieldset className="edit-group"><legend>{contactTitle}</legend>
           <div className="edit-group-note">
-            <small aria-live="polite">{contacts.revealed ? `번호를 보고 고칠 수 있어요 · ${contacts.remaining} 뒤 다시 가림` : '번호는 가려져 있어요. 고치려면 먼저 보기를 누르세요.'}</small>
-            {contacts.revealed ? <button type="button" className="text-button" onClick={contacts.hide}>가리기</button> : <button type="button" className="contact-reveal-button" disabled={contacts.busy} onClick={contacts.reveal}>{contacts.busy ? '여는 중…' : '연락처 보기'}</button>}
+            <small aria-live="polite">{contacts.revealed ? '번호를 보고 바로 고칠 수 있어요.' : contacts.busy ? '연락처 불러오는 중…' : ''}</small>
+            {!contacts.revealed && !contacts.busy && contacts.error && <button type="button" className="contact-reveal-button" onClick={contacts.reveal}>다시 불러오기</button>}
           </div>
           {contacts.error && <p className="contact-reveal-error" role="alert">{contacts.error}</p>}
           <div className="form-grid">

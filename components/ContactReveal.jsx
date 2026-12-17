@@ -1,44 +1,42 @@
 'use client';
 import { PersonName } from './people/PersonName';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../modules/api';
-import { contactRows, maskName, maskPhone, revealExpired, revealRemaining, telHref } from '../modules/contactReveal';
+import { contactRows, telHref } from '../modules/contactReveal';
 import { formatDateTime } from '../modules/format';
 
-// 연락처 보기 상태. 회사가 바뀌거나 5분이 지나면 다시 가린다. 열 때마다 서버가 열람 기록을 남긴다.
+// 연락처: 기업을 열면 바로 보여 준다(가리기·시간 제한 없음, 사용자 동의 완료). 열 때 서버가 열람 기록을 한 번 남긴다.
 export function useContactReveal(company, session, admin) {
   const [state, setState] = useState({ id: null, values: null, at: null, unlogged: false });
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const companyId = company?.id;
-  const current = state.id === companyId && state.values && !revealExpired(state.at, now) ? state : null;
+  const current = state.id === companyId && state.values ? state : null;
   useEffect(() => { setState({ id: null, values: null, at: null, unlogged: false }); setError(''); }, [companyId]);
-  useEffect(() => {
-    if (!current) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [current]);
   const reveal = useCallback(async () => {
     if (!companyId || busy) return null;
     setBusy(true); setError('');
     try {
       const values = await apiRequest(session, `/companies/${companyId}/contact-reveal`, { method: 'POST', body: {} });
       const at = Date.now();
-      setState({ id: companyId, values, at, unlogged: false }); setNow(at);
+      setState({ id: companyId, values, at, unlogged: false });
       return values;
     } catch (problem) {
       // 기록 함수가 아직 적용되지 않은 서버: 관리자는 이미 받은 값으로 보여 주되 기록이 없다고 알린다.
       if (admin && problem.code === 'CONTACT_REVEAL_NOT_READY') {
         const at = Date.now();
         const values = { representative_name: company.representative_name || '', representative_phone: company.representative_phone || '', contact_name: company.contact_name || '', contact_phone: company.contact_phone || '' };
-        setState({ id: companyId, values, at, unlogged: true }); setNow(at);
+        setState({ id: companyId, values, at, unlogged: true });
         return values;
       }
       setError(problem.message || '연락처를 불러오지 못했습니다.');
       return null;
     } finally { setBusy(false); }
   }, [admin, busy, company, companyId, session]);
-  const hide = useCallback(() => setState({ id: null, values: null, at: null, unlogged: false }), []);
-  return { revealed: !!current, values: current?.values || null, at: current?.at || null, unlogged: !!current?.unlogged, remaining: current ? revealRemaining(current.at, now) : '', busy, error, reveal, hide };
+  // 기업을 열면 한 번 자동으로 불러온다.
+  const asked = useRef(null);
+  useEffect(() => { if (!companyId || asked.current === companyId) return; asked.current = companyId; reveal(); }, [companyId, reveal]);
+  const hide = useCallback(() => {}, []);
+  return { revealed: !!current, values: current?.values || null, at: current?.at || null, unlogged: !!current?.unlogged, remaining: '', busy, error, reveal, hide };
 }
 
 function CopyButton({ text, label }) {
@@ -60,23 +58,21 @@ export default function ContactReveal({ company, session, admin, reveal: shared,
   return <div className="contact-reveal">
     <div className="contact-reveal-head">
       <b>{title}</b>
-      <small aria-live="polite">{r.revealed ? `${r.remaining} 뒤 다시 가림` : '가려서 표시'}</small>
-      {r.revealed
-        ? <button type="button" className="text-button" onClick={r.hide}>가리기</button>
-        : <button type="button" className="contact-reveal-button" disabled={r.busy} onClick={r.reveal}>{r.busy ? '여는 중…' : '연락처 보기'}</button>}
+      {!r.revealed && <small aria-live="polite">{r.busy ? '불러오는 중…' : ''}</small>}
+      {!r.revealed && !r.busy && r.error && <button type="button" className="contact-reveal-button" onClick={r.reveal}>다시 불러오기</button>}
     </div>
     <ul className="contact-reveal-list">{rows.map(row => {
       const tel = r.revealed ? telHref(row.phone) : '';
       return <li key={row.label}>
         <span className="contact-reveal-label">{row.label}</span>
-        <b>{r.revealed ? (row.name || '—') : (admin ? maskName(row.name) || '—' : '***')}</b>
-        <span className="contact-reveal-phone">{r.revealed ? (row.phone || '번호 없음') : (admin ? maskPhone(row.phone) || '번호 없음' : '***-****-****')}</span>
+        <b>{r.revealed ? (row.name || '—') : '…'}</b>
+        <span className="contact-reveal-phone">{r.revealed ? (row.phone || '번호 없음') : ''}</span>
         {r.revealed && row.phone && <span className="contact-reveal-actions"><CopyButton text={row.phone} label={row.label}/>{tel && <a className="text-button" href={tel}>전화</a>}</span>}
       </li>;
     })}</ul>
     {r.error && <p className="contact-reveal-error" role="alert">{r.error}</p>}
     {r.revealed && r.unlogged && <p className="fine-print">열람 기록 기능이 아직 적용되지 않아 기록 없이 표시했어요.</p>}
-    {!r.revealed && admin && !hasAny && <p className="fine-print">등록된 연락처가 없어요.</p>}
+    {r.revealed && !hasAny && <p className="fine-print">등록된 연락처가 없어요.</p>}
     {showLog && admin && <RevealLog company={company} session={session} refreshKey={r.at}/>}
   </div>;
 }
