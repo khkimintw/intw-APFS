@@ -54,3 +54,29 @@ export function buildRealRosterData(base, team, now = new Date().toISOString()) 
     realRoster: { at: now, consultants: consultants.length, companies: companies.length, sessions: sessions.length },
   };
 }
+
+const REAL_ID = /^p-r(c|p|co|ca|s)-/;
+/** 가상 데이터에 실제 명단에서 복사해 온 행이 있는지 */
+export function hasRealRoster(data) {
+  if (!data) return false;
+  return !!data.realRoster || ['consultants', 'profiles', 'companies', 'teamAssignments', 'sessions'].some(name => (data[name] || []).some(row => REAL_ID.test(String(row?.id || ''))));
+}
+/** 실제 명단에서 온 행(p-rc-/p-rp-/p-rco-/p-rca-/p-rs-)과 거기 딸린 기록을 걷어내고, 빠진 가상 예시 사람·팀은 되살린다. 사람이 가상 화면에서 만든 기록은 남긴다. */
+export function stripRealRoster(base) {
+  const seed = makePseudoSeed();
+  const real = row => REAL_ID.test(String(row?.id || ''));
+  const out = { ...base };
+  for (const [name, list] of Object.entries(base)) if (Array.isArray(list)) out[name] = list.filter(row => !(row && typeof row === 'object' && real(row)));
+  const gone = new Set((base.companies || []).filter(real).map(row => row.id));
+  const goneCon = new Set((base.consultants || []).filter(real).map(row => row.id));
+  const goneProfile = new Set((base.profiles || []).filter(real).map(row => row.id));
+  for (const [name, list] of Object.entries(out)) if (Array.isArray(list) && !['companies', 'consultants', 'profiles'].includes(name)) out[name] = list.filter(row => !(row && typeof row === 'object' && (gone.has(row.company_id) || goneCon.has(row.consultant_id))));
+  for (const name of ['consultants', 'profiles']) {
+    const have = new Set((out[name] || []).map(row => row.id));
+    out[name] = [...(out[name] || []), ...(seed[name] || []).filter(row => !have.has(row.id))];
+  }
+  out.consultants = out.consultants.map(row => goneCon.has(row.head_id) ? { ...row, head_id: null } : row);
+  out.companies = (out.companies || []).map(row => goneCon.has(row.consultant_id) || goneProfile.has(row.assigned_consultant_id) ? { ...row, consultant_id: null, assigned_consultant_id: null } : row);
+  delete out.realRoster;
+  return out;
+}

@@ -32,6 +32,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
   const [view, setView] = useState('overview'); // overview: 팀 현황(컨설턴트 관리) · board: 배정 보드
   const [fitting, setFitting] = useState(null);
   const [plan, setPlan] = useState(null);
+  const [newTeam, setNewTeam] = useState(false);
   const load = useCallback(() => apiRequest(session, '/team').then(next => { setData(next); setError(''); }).catch(problem => setError(problem.message)), [session]);
   useEffect(() => { load(); }, [load]);
 
@@ -79,8 +80,16 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
     const fake = Object.entries(loadOf).flatMap(([id, n]) => Array.from({ length: n }, () => ({ consultant_id: id, status: '컨설팅 진행' })));
     setPlan(planAutoAssign(open, members, fake).map(item => ({ ...item, pick: item.consultant?.id || '' })));
   }
-  const tabs = <div className="seg team-view-tabs" role="tablist" aria-label="팀 화면">{[['overview', admin ? '팀 현황' : '우리 팀 현황'], ['board', '배정 보드']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={view === id} className={view === id ? 'selected' : ''} onClick={() => setView(id)}>{label}</button>)}</div>;
+  const tabs = <div className="team-tabs-row"><div className="seg team-view-tabs" role="tablist" aria-label="팀 화면">{[['overview', admin ? '팀 현황' : '우리 팀 현황'], ['board', '배정 보드']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={view === id} className={view === id ? 'selected' : ''} onClick={() => setView(id)}>{label}</button>)}</div>{admin && <button type="button" className="primary team-new" disabled={busy} onClick={() => setNewTeam(true)}>+ 새 팀 만들기</button>}</div>;
   const dialogs = <>
+    {newTeam && <NewTeamDialog consultants={consultants} pseudo={!!session?.pseudoMode} busy={busy} onClose={() => setNewTeam(false)}
+      onCreate={({ pickId, name }) => run(async () => {
+        let id = pickId;
+        if (!id) { const out = await apiRequest(session, '/team/members', { method: 'POST', body: { name, source: 'team', head_id: null } }); id = out?.id || out?.consultant?.id || out?.consultant_id; }
+        if (!id) throw Error('새 팀장을 만들지 못했어요.');
+        await apiRequest(session, `/team/consultants/${id}`, { method: 'PATCH', body: { is_head: true, head_id: null } });
+        setNewTeam(false);
+      }, `${pickId ? consultants.find(item => item.id === pickId)?.name : name} 팀을 만들었어요. 팀 칸의 '+ 구성원 추가'로 사람을 넣거나, 컨설턴트 메뉴에서 이 팀으로 옮기세요.`)} />}
     {fitting && <ConsultantFitEditor consultant={fitting} suggestions={suggestions} onClose={() => setFitting(null)} onSave={patch => saveFit(fitting, patch)} />}
     {plan && <TeamPlanDialog plan={plan} kind={kind} members={consultants} busy={busy} onPick={(companyId, id) => setPlan(rows => rows.map(row => row.company.id === companyId ? { ...row, pick: id } : row))} onClose={() => setPlan(null)}
       onApply={rows => run(async () => { for (const row of rows) await apiRequest(session, '/team/assignments', { method: 'POST', body: { company_id: row.company.id, consultant_id: row.pick, kind } }); setPlan(null); }, `${rows.length}곳을 ${KIND_LABEL[kind]}(으)로 배정했어요.`)} />}
@@ -182,4 +191,28 @@ function TeamMenu({ member, heads, busy, onHead, onMove, onIssue }) {
 // 경영체 칸 아래 '진단 이형제·박상일' 같은 이름 줄: 이름마다 상세를 연다.
 function Names({ ids, nameOf }) {
   return ids.map((id, index) => <span key={id + index}>{index ? '·' : ''}<PersonName type="consultant" id={id} name={nameOf(id)} fallback="이름 없음" /></span>);
+}
+
+// 새 팀 = 팀장 한 명. 명단에 있는 컨설턴트를 팀장으로 세우거나(실제·가상 모두), 가상 화면에서는 이름만으로 새 팀장을 만들 수 있다.
+function NewTeamDialog({ consultants, pseudo, busy, onClose, onCreate }) {
+  const options = consultants.filter(item => !item.is_head && !isCompanyConsultant(item) && item.active !== false);
+  const [pickId, setPickId] = useState(options[0]?.id || '');
+  const [name, setName] = useState('');
+  const [how, setHow] = useState(options.length ? 'pick' : (pseudo ? 'new' : 'pick'));
+  const ready = how === 'pick' ? !!pickId : name.trim().length > 0;
+  return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <form className="edit-modal" role="dialog" aria-modal="true" aria-label="새 팀 만들기" onSubmit={event => { event.preventDefault(); if (ready) onCreate(how === 'pick' ? { pickId } : { name: name.trim() }); }}>
+      <h2>새 팀 만들기</h2>
+      <p className="fine-print">팀은 팀장 한 명으로 만들어져요. 팀장을 정하면 '○○ 헤드 팀' 칸이 생기고, 그 칸에 구성원을 넣을 수 있어요.</p>
+      <div className="seg" role="group" aria-label="팀장 고르는 방법">
+        <button type="button" aria-pressed={how === 'pick'} className={how === 'pick' ? 'selected' : ''} onClick={() => setHow('pick')}>명단에서 고르기</button>
+        {pseudo && <button type="button" aria-pressed={how === 'new'} className={how === 'new' ? 'selected' : ''} onClick={() => setHow('new')}>새 이름으로</button>}
+      </div>
+      {how === 'pick' ? (options.length
+        ? <label>팀장으로 세울 컨설턴트<select value={pickId} onChange={event => setPickId(event.target.value)}>{options.map(item => <option key={item.id} value={item.id}>{item.name}{item.head_id ? ` (지금 ${consultants.find(c => c.id === item.head_id)?.name || ''} 팀)` : ''}</option>)}</select></label>
+        : <p className="fine-print">팀장으로 세울 컨설턴트가 없어요. 먼저 컨설턴트 명단에서 사람을 추가해 주세요.</p>)
+        : <label>새 팀장 이름<input value={name} maxLength={60} autoFocus onChange={event => setName(event.target.value)} placeholder="예: 가상 팀장 2" /></label>}
+      <footer className="modal-actions"><button type="button" onClick={onClose}>취소</button><button type="submit" className="primary" disabled={busy || !ready}>팀 만들기</button></footer>
+    </form>
+  </div>;
 }

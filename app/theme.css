@@ -556,3 +556,4 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .stage-pick-hint{color:var(--brand-ink)!important;font-weight:600}
 .chip-delete{all:unset;margin-left:6px;cursor:pointer;font-weight:700;color:var(--muted);padding:0 4px;border-radius:50%}
 .chip-delete:hover,.chip-delete:focus-visible{color:var(--bad);background:var(--bad-soft)}
+.team-tabs-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

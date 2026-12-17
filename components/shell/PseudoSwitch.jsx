@@ -4,7 +4,7 @@ import { useApp } from '../AppProvider';
 import { personaList } from '../../modules/teamScope';
 import { readPseudoData, writePseudoData, resetPseudoData, pseudoSeedData, pseudoUserRecordCount } from '../../modules/pseudoApi';
 import { resetSharedPseudo, restoreSharedPseudo, listPseudoBackups } from '../../modules/pseudoSync';
-import { buildRealRosterData } from '../../modules/pseudoRealRoster';
+import { hasRealRoster, stripRealRoster } from '../../modules/pseudoRealRoster';
 import { apiRequest } from '../../modules/api';
 
 const LABEL = { admin: '관리자', user: '사용자' };
@@ -52,17 +52,16 @@ export default function PseudoSwitch({ pseudoMode, setPseudoMode, canExit = true
   const pick = mode => { setOpen(false); setPseudoMode(mode); onChange?.(mode); };
   const pickPersona = persona => { setOpen(false); setPseudoPersona(persona); onChange?.(persona.kind === 'admin' ? 'admin' : 'user'); };
   const realAdmin = !previewOnly && ['host', 'admin'].includes(actualProfile?.role) && !!liveSession?.access_token;
-  async function copyReal() {
-    if (!window.confirm((shared ? '실제 명단 구조(팀·팀장·컨설턴트 이름, 경영체 이름·배정·회차 일정)를 관리자 공유 가상 화면에 복사할까요?\n모든 관리자 가상 화면에 반영되고, 사람이 가상 화면에서 만든 기록은 남겨요.' : '실제 명단 구조(팀·팀장·컨설턴트 이름, 경영체 이름·배정·회차 일정)를 이 브라우저의 가상 화면에 복사할까요?')+'\n연락처·이메일·주소·메모는 가져오지 않고, 실제 DB에는 아무것도 쓰지 않아요.\n지금 가상 화면 연습 데이터는 바뀌어요.')) return;
-    setBusy(true); setNote('');
-    try {
-      const team = await apiRequest(liveSession, '/team');
-      if (!team?.admin) throw Error('관리자만 실제 명단을 복사할 수 있어요.');
-      const next = buildRealRosterData(readPseudoData(), team);
-      writePseudoData(next); setTick(n => n + 1); refreshPseudoProfile?.();
-      setNote(`복사했어요: 컨설턴트 ${next.realRoster.consultants}명 · 경영체 ${next.realRoster.companies}곳 · 회차 ${next.realRoster.sessions}건. 위에서 보는 사람을 고르세요.`);
-      if (!pseudoMode) setPseudoMode('admin');
-    } catch (problem) { setNote(problem.message); } finally { setBusy(false); }
+  // 가상 화면에는 실제 명단을 두지 않는다. 예전에 복사해 둔 실제 명단이 남아 있으면 걷어낸다(사람이 가상 화면에서 만든 기록은 남김).
+  const [realLeft, setRealLeft] = useState(false);
+  useEffect(() => { try { setRealLeft(hasRealRoster(readPseudoData())); } catch { setRealLeft(false); } }, [open, tick]);
+  useEffect(() => {
+    if (!pseudoMode || (shared && !realAdmin)) return;
+    try { const data = readPseudoData(); if (hasRealRoster(data)) { writePseudoData(stripRealRoster(data)); setTick(n => n + 1); refreshPseudoProfile?.(); setNote('가상 화면에 남아 있던 실제 명단을 걷어냈어요. 가상 예시 팀만 남았어요.'); } } catch { /* 다음에 다시 */ }
+  }, [pseudoMode, shared, realAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+  function clearReal() {
+    if (!window.confirm('가상 화면에서 실제 명단(팀·컨설턴트·경영체 이름)을 걷어낼까요? 가상 화면에서 직접 만든 기록은 남아요.')) return;
+    writePseudoData(stripRealRoster(readPseudoData())); setTick(n => n + 1); refreshPseudoProfile?.(); setNote('실제 명단을 걷어냈어요.');
   }
   async function resetSample() {
     if (!shared) {
@@ -90,7 +89,7 @@ export default function PseudoSwitch({ pseudoMode, setPseudoMode, canExit = true
       {choices.map(([label, persona]) => <button type="button" key={label} aria-pressed={pseudoAs === persona.id} onClick={() => pickPersona(persona)}>{label}<em>{persona.kind === 'admin' ? persona.name : persona.team || persona.name}</em></button>)}
       {!choices.length && ['admin', 'user'].map(mode => <button type="button" key={mode} aria-pressed={pseudoMode === mode} onClick={() => pick(mode)}>{LABEL[mode]} 화면으로 보기</button>)}
       <div className="pseudo-mini-tools">
-        {realAdmin && <button type="button" className="text-button" disabled={busy} onClick={copyReal}>{busy ? '복사 중…' : '실제 명단으로 채우기'}</button>}
+        {realLeft && (!shared || realAdmin) && <button type="button" className="text-button" disabled={busy} onClick={clearReal}>실제 명단 걷어내기</button>}
         {(!shared || realAdmin) && <button type="button" className="text-button" disabled={busy} onClick={resetSample}>처음 상태로 비우기</button>}
         {shared && realAdmin && undoable && <button type="button" className="text-button" disabled={busy} onClick={() => restore(undoable)}>되돌리기 취소</button>}
       </div>

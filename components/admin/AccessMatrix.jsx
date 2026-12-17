@@ -3,8 +3,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../AppProvider';
 import { apiRequest } from '../../modules/api';
-import { readPseudoData, writePseudoData } from '../../modules/pseudoApi';
-import { buildRealRosterData } from '../../modules/pseudoRealRoster';
+import { readPseudoData } from '../../modules/pseudoApi';
 import { personaList } from '../../modules/teamScope';
 import { isAdminRole } from '../../modules/people';
 import { PersonLink } from '../people/PersonPanel';
@@ -20,7 +19,7 @@ const parse = value => { const [key, raw] = value.split(':'); return { [key]: ra
 
 // 계정 × 권한 한눈에(관리자). 여러 계정을 골라 한 번에 바꾸고, '이 사람 화면으로 보기'로 가상 화면을 연다(실제 계정 전환 아님).
 export default function AccessMatrix({ accounts = [], roster = [], onChanged }) {
-  const { serviceSession, liveSession, isHost, pseudoMode, setPseudoPersona, actualProfile } = useApp();
+  const { serviceSession, isHost, pseudoMode, setPseudoPersona, actualProfile } = useApp();
   const router = useRouter();
   const [picked, setPicked] = useState(() => new Set());
   const [action, setAction] = useState(''), [busy, setBusy] = useState(false), [note, setNote] = useState(null), [q, setQ] = useState('');
@@ -56,15 +55,10 @@ export default function AccessMatrix({ accounts = [], roster = [], onChanged }) 
     setNote(null);
     try {
       if (isAdminRole(person)) { setPseudoPersona({ id: 'p-admin', kind: 'admin' }); router.push('/'); return; }
-      let data = readPseudoData();
+      const data = readPseudoData();
       const targetId = pseudoMode ? person.id : 'p-rp-' + person.id;
-      if (!data.profiles.some(item => item.id === targetId) && !pseudoMode) {
-        if (!window.confirm('가상 화면에 실제 명단 구조가 아직 없어요. 지금 복사할까요? (이름·배정·일정만, 실제 DB에는 쓰지 않아요)')) return;
-        const team = await apiRequest(liveSession, '/team');
-        data = buildRealRosterData(data, team); writePseudoData(data);
-      }
       const persona = personaList(data.profiles, data.consultants).find(item => item.id === targetId);
-      if (!persona) { setNote({ tone: 'error', text: '이 계정은 컨설턴트 명단과 연결돼 있지 않아 가상 화면으로 볼 수 없어요.' }); return; }
+      if (!persona) { setNote({ tone: 'error', text: pseudoMode ? '이 계정은 컨설턴트 명단과 연결돼 있지 않아 가상 화면으로 볼 수 없어요.' : '가상 화면에는 실제 사람이 없어요. 가상 화면에서 만든 사람으로 보세요.' }); return; }
       setPseudoPersona(persona); router.push('/');
     } catch (problem) { setNote({ tone: 'error', text: problem.message }); }
   }
