@@ -499,3 +499,4 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .import-review-table .import-cell-input.dirty{border-color:#e8b84a!important;background:#fff8e6!important}
 .import-review-table .import-cell-input.empty{border-style:dashed!important}
 .import-review-table{min-width:1180px}
+.undo-confirm{display:grid;gap:6px;max-width:340px}.undo-confirm small{color:#8a2d2d;line-height:1.4}.undo-confirm button{justify-self:start;margin-right:6px}.undo-confirm{grid-template-columns:auto auto}.undo-confirm small{grid-column:1/-1}
