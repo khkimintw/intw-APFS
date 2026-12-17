@@ -14,6 +14,9 @@ import { PRIVACY_FIELDS, PRIVACY_LEVELS, DEFAULT_PRIVACY, FIELD_LABELS, canEditR
 import { formatDateTime } from '../../modules/format';
 import { FEEDBACK_KINDS, KIND_LABEL, FEEDBACK_STATUS, claudeLabel, claudeTone, claudeUserText, claudeBusy } from '../../modules/feedback';
 import AccessMatrix from './AccessMatrix';
+import KpiSettingsCard from './KpiSettingsCard';
+import { accountState } from '../../modules/accountWithdraw';
+import { formatDate } from '../../modules/format';
 
 const when = value => formatDateTime(value, '—');
 function useLoad(loader, deps) {
@@ -30,11 +33,11 @@ export function AdminHome() {
   const accounts = useLoad(() => admin ? apiRequest(serviceSession, '/profiles') : Promise.resolve([]), [serviceSession, admin]);
   const feedback = useLoad(() => admin ? apiRequest(serviceSession, '/feedback') : Promise.resolve([]), [serviceSession, admin]);
   const activity = useLoad(() => admin ? apiRequest(serviceSession, '/activity?limit=5') : Promise.resolve({ rows: [] }), [serviceSession, admin]);
-  const pending = (accounts.data || []).filter(p => !p.approved).length, fresh = (feedback.data || []).filter(f => f.status === 'new').length;
+  const pending = (accounts.data || []).filter(p => !p.approved && !p.withdrawn_at).length, fresh = (feedback.data || []).filter(f => f.status === 'new').length;
   const links = [
     ['/admin/accounts', 'shield', '계정 및 권한', '승인·역할·구성원 관리 권한', admin], ['/admin/people', 'users', '사람 관리', '프로필 정보 고치기', true],
     ['/admin/privacy', 'lock', '개인정보 공개 범위', '연락처 등 누가 볼 수 있는지', admin], ['/admin/consultants', 'users', '컨설턴트 명단', '배정 대상 등록·계정 연결', admin], ['/admin/activity', 'history', '활동 기록', '변경 내역 보기·되돌리기', admin],
-    ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
+    ['/admin/kpi', 'check', 'KPI 목표·보정', '대시보드 목표·수기 보정', admin], ['/admin/delivery', 'mail', '발송 이력', '경영체 안내 메일 기록', admin], ['/admin/data', 'database', '데이터 관리', '엑셀 업로드 이력과 취소', admin], ['/admin/feedback', 'chat', '받은 의견', '사용자가 남긴 의견', admin],
   ].filter(item => item[4]);
   return <AdminShell title="관리 홈" subtitle="계정, 구성원 정보, 기록을 한곳에서 관리해요." need="people">
     {admin && <div className="stat-row">
@@ -61,7 +64,7 @@ export function AccountsPage() {
   const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [q, setQ] = useState(''), [filter, setFilter] = useState('all');
   const [approving, setApproving] = useState(null), [approveKind, setApproveKind] = useState('consultant');
   const [tab, setTab] = useState('list');
-  useEffect(() => { try { if (new URLSearchParams(window.location.search).get('tab') === 'access') setTab('access'); } catch { /* ignore */ } }, []);
+  useEffect(() => { try { const params = new URLSearchParams(window.location.search); if (params.get('tab') === 'access') setTab('access'); if (['pending', 'withdrawn'].includes(params.get('filter'))) setFilter(params.get('filter')); } catch { /* ignore */ } }, []);
   useAvatarUrls(serviceSession, accounts.data || []);
   const viewer = { ...profile, role: isHost ? 'host' : profile.role };
   async function update(person, patch) {
@@ -80,8 +83,19 @@ export function AccountsPage() {
     catch (problem) { setNote({ tone: 'error', text: problem.message }); }
     finally { setBusy(false); }
   }
-  const list = (accounts.data || []).filter(p => (filter === 'all' || (filter === 'pending' ? !p.approved : filter === 'admin' ? isAdminRole(p) : p.can_manage_people)) && (!q.trim() || [p.display_name, p.email].some(v => String(v || '').toLowerCase().includes(q.trim().toLowerCase()))));
-  const pending = (accounts.data || []).filter(p => !p.approved).length;
+  const matches = p => filter === 'all' ? true : filter === 'withdrawn' ? !!p.withdrawn_at || !!p.purged_at : p.withdrawn_at ? false
+    : filter === 'pending' ? !p.approved : filter === 'admin' ? isAdminRole(p) : p.can_manage_people;
+  const list = (accounts.data || []).filter(p => matches(p) && (!q.trim() || [p.display_name, p.email].some(v => String(v || '').toLowerCase().includes(q.trim().toLowerCase()))));
+  const pending = (accounts.data || []).filter(p => !p.approved && !p.withdrawn_at && !p.purged_at).length;
+  const withdrawn = (accounts.data || []).filter(p => p.withdrawn_at || p.purged_at).length;
+  async function restore(person) {
+    if (busy) return;
+    if (!window.confirm(`${person.display_name || '이 계정'}을(를) 복구할까요?\n보관 중인 이전 정보 그대로 바로 로그인해서 쓸 수 있게 돼요.`)) return;
+    setBusy(true); setNote(null);
+    try { await apiRequest(serviceSession, '/profiles/' + person.id + '/restore', { method: 'POST' }); await accounts.reload(); setNote({ tone: 'ok', text: '복구했습니다. 이제 로그인할 수 있어요.' }); }
+    catch (problem) { setNote({ tone: 'error', text: problem.message }); }
+    finally { setBusy(false); }
+  }
   const tabs = <div className="tabs" role="tablist" aria-label="계정 화면">{[['list', '계정 목록'], ['access', '권한 한눈에']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>;
   if (tab === 'access') return <AdminShell title="계정 및 권한" subtitle="모든 계정의 역할·팀·보는 범위를 한 표에서 보고, 여러 계정을 골라 한 번에 바꿔요.">
     {tabs}
@@ -93,19 +107,24 @@ export function AccountsPage() {
     <section className="tile">
       <div className="filter-row">
         <label className="search-box"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름이나 이메일로 찾기" aria-label="계정 검색" /></label>
-        <div className="tabs" role="tablist">{[['all', '전체'], ['pending', `승인 대기 ${pending}`], ['admin', '관리자'], ['mgr', '구성원 관리']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+        <div className="tabs" role="tablist">{[['all', '전체'], ['pending', `승인 대기 ${pending}`], ['admin', '관리자'], ['mgr', '구성원 관리'], ['withdrawn', `탈퇴 ${withdrawn}`]].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
       </div>
       <p className="alert info">소유자(host) 권한과 “구성원 정보 관리” 권한은 소유자만 줄 수 있어요. 본인과 소유자 계정의 권한 보호는 서버에서도 검사해요.</p>
       {accounts.error && <p className="alert error" role="alert">{accounts.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
       <div className="table-wrap"><table className="data-table"><caption className="sr-only">업무 계정별 승인·역할·배정 범위</caption>
         <thead><tr><th scope="col">계정</th><th scope="col">역할·유형</th><th scope="col">소속 경영체</th><th scope="col">구성원 관리</th><th scope="col">승인·활성</th></tr></thead>
         <tbody>{list.map((person, index) => { const protectedAccount = !canEditRoles(viewer, person); return <tr key={person.id}>
-          <td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b>{person.display_name || `업무 계정 ${index + 1}`}{person.id === actualProfile.id && <em className="me-tag">나</em>}</b>{person.email && <small className="account-email">{person.email}</small>}<small>{person.user_kind === 'consultant' ? '컨설턴트' : '경영체'} · {person.approved ? (person.active ? '사용 중' : '중지됨') : '승인 대기'}</small></div></div></td>
+          <td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b>{person.display_name || `업무 계정 ${index + 1}`}{person.id === actualProfile.id && <em className="me-tag">나</em>}</b>{person.email && <small className="account-email">{person.email}</small>}<small>{person.user_kind === 'consultant' ? '컨설턴트' : '경영체'} · {accountState(person).label}</small></div></div></td>
           <td><div className="stack"><select aria-label={`${person.display_name} 역할`} value={person.role} disabled={protectedAccount || busy} onChange={e => update(person, { role: e.target.value })}>{isHost && <option value="host">소유자(host)</option>}<option value="admin">관리자</option><option value="user">사용자</option>{!isHost && person.role === 'host' && <option value="host">소유자(host)</option>}</select>
             <select aria-label={`${person.display_name} 유형`} value={person.user_kind || 'client'} disabled={protectedAccount || busy} onChange={e => update(person, { user_kind: e.target.value })}><option value="consultant">컨설턴트</option><option value="client">경영체</option></select></div></td>
           <td><select aria-label={`${person.display_name} 경영체`} value={person.company_id || ''} disabled={protectedAccount || busy} onChange={e => update(person, { company_id: e.target.value || null })}><option value="">미배정</option>{(companies.data || []).map(company => <option key={company.id} value={company.id}>{company.business_name}</option>)}</select></td>
           <td>{isAdminRole(person) ? <span className="muted">관리자 권한 포함</span> : <button className={`toggle ${person.can_manage_people ? 'on' : ''}`} disabled={!canGrantPeopleManager(viewer) || busy} aria-pressed={!!person.can_manage_people} onClick={() => update(person, { can_manage_people: !person.can_manage_people })} title={canGrantPeopleManager(viewer) ? '' : '소유자만 바꿀 수 있어요.'}>{person.can_manage_people ? '권한 있음' : '없음'}</button>}</td>
-          <td><div className="stack row"><button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button>{person.email_unconfirmed && <span className="badge amber" title="이메일 확인 메일이 도착하지 않아도 승인하면 로그인할 수 있어요.">이메일 미확인</span>}<button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button>{!person.approved && rosterByEmail.get(String(person.email || '').toLowerCase()) && !rosterByEmail.get(String(person.email || '').toLowerCase()).profile_id && <button type="button" className="toggle" disabled={busy || protectedAccount} title="컨설턴트 명단에 같은 이메일이 있어요. 승인하면 명단과 자동으로 연결돼요." onClick={() => update(person, { user_kind: 'consultant', approved: true })}>컨설턴트로 승인 ({rosterByEmail.get(String(person.email || '').toLowerCase()).name})</button>}</div></td>
+          <td>{(person.withdrawn_at || person.purged_at) ? <div className="stack withdrawn-cell">
+            <span className={`pill ${person.purged_at ? '' : 'red'}`}>{person.purged_at ? '탈퇴 · 정보 삭제됨' : '탈퇴'}</span>
+            {person.withdrawn_at && <small>탈퇴 {formatDate(person.withdrawn_at)} · 보관 {formatDate(person.retain_until)}까지</small>}
+            {person.withdraw_reason && <small className="muted">사유: {person.withdraw_reason}</small>}
+            {!person.purged_at && <button type="button" className="toggle" disabled={busy || protectedAccount} onClick={() => restore(person)}>복구</button>}
+          </div> : <div className="stack row">{person.rejoined_at && !person.approved && <span className="badge amber" title={`${formatDate(person.rejoined_at)}에 이전 정보로 다시 가입`}>다시 가입</span>}<button className={`toggle ${person.approved ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { approved: !person.approved })}>{person.approved ? '승인됨' : '승인 대기'}</button>{person.email_unconfirmed && <span className="badge amber" title="이메일 확인 메일이 도착하지 않아도 승인하면 로그인할 수 있어요.">이메일 미확인</span>}<button className={`toggle ${person.active ? 'on' : ''}`} disabled={protectedAccount || busy} onClick={() => update(person, { active: !person.active })}>{person.active ? '활성' : '중지'}</button>{!person.approved && rosterByEmail.get(String(person.email || '').toLowerCase()) && !rosterByEmail.get(String(person.email || '').toLowerCase()).profile_id && <button type="button" className="toggle" disabled={busy || protectedAccount} title="컨설턴트 명단에 같은 이메일이 있어요. 승인하면 명단과 자동으로 연결돼요." onClick={() => update(person, { user_kind: 'consultant', approved: true })}>컨설턴트로 승인 ({rosterByEmail.get(String(person.email || '').toLowerCase()).name})</button>}</div>}</td>
         </tr>; })}</tbody></table>
         {accounts.data && !list.length && <p className="empty">조건에 맞는 계정이 없어요.</p>}</div>
     </section>
@@ -221,6 +240,15 @@ function ReplyToCard({ session }) {
     {setting.error && <p className="alert error">{setting.error}</p>}{note && <p className={`alert ${note.tone === 'ok' ? 'ok' : 'error'}`} role="status">{note.text}</p>}
     <p className="fine-print">AC/VC 안내 메일은 '안내 메일 &gt; 행사 정보'에서 회차별 회신 주소를 따로 적으면 그 회차만 그 주소를 써요.</p>
   </form>;
+}
+
+/* ───────── KPI 목표·수기 보정 ───────── */
+export function KpiPage() {
+  const { serviceSession } = useApp();
+  return <AdminShell title="KPI 목표·보정" subtitle="대시보드 맨 위 카드(기업진단·맞춤형 컨설팅·사업설명회)의 목표와 수기 보정을 정해요. 자동 집계는 그대로 두고 그 위에 더하거나 바꿔요."
+    actions={<Link className="ghost-button" href="/">대시보드 보기</Link>}>
+    <KpiSettingsCard session={serviceSession} />
+  </AdminShell>;
 }
 
 /* ───────── 데이터 관리 ───────── */

@@ -14,6 +14,7 @@ import { pseudoViewer } from './pseudoPeople.js';
 import { consultantScope, scrubCompanyAssignments } from './teamScope.js';
 import { callLogInput } from './phoneConsult.js';
 import { planBulkAccess } from './accessBulk.js';
+import { handlePseudoAccount } from './pseudoAccount.js';
 const makeSeed=makePseudoSeed;
 function read(){try{let d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.companies)||d.seedVersion!==PSEUDO_SEED_VERSION)d=makeSeed();if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];localStorage.setItem(KEY,JSON.stringify(d));return d}catch{return makeSeed()}}
 function pseudoSite(d){return {reply_to:d.mailReplyTo||SITE_DEFAULTS.reply_to,notify_time:validTime(d.notifyTime)?d.notifyTime:SITE_DEFAULTS.notify_time,notify_day_before:d.notifyDayBefore==='off'?'off':'on',defaults:SITE_DEFAULTS,updated_at:null};}
@@ -27,7 +28,7 @@ export function pseudoRequest(session,path,options={}){
  const own=c=>!!c&&(viewer?.user_kind==='consultant'?!!scope&&(scope.has(c.consultant_id)||assigned.some(row=>row.company_id===c.id&&scope.has(row.consultant_id))):!!viewer?.company_id&&viewer.company_id===c.id);
  const body=dropMaskedContacts(options.body&&typeof options.body==='object'&&'intake_date' in options.body&&/^\/companies(\/[^/]+)?$/.test(path)?{...options.body,intake_date:normalizeIntakeDate(options.body.intake_date,options.body.program_year)||null}:(options.body||{}));
  let out;const cp=path.match(/^\/companies\/([^/?]+)(?:\/(sessions|emails))?/);
- const handled=handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
+ const handled=handlePseudoAccount(d,session,path,method,body)||handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
  const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;
  if(handled){out=handled.out;if(handled.changed)localStorage.setItem(KEY,JSON.stringify(d))}
  else if(path==='/companies'&&method==='GET')out=withPseudoAssignments(d,d.companies.filter(c=>!c.archived_at&&(admin||own(c))).map(maskCompanyContacts)).map(c=>scrubCompanyAssignments(c,scope,viewer?.id));

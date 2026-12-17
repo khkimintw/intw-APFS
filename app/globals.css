@@ -1163,3 +1163,26 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .ob-value-ro{margin:0;font-size:12.5px}.ob-value-ro small{color:var(--muted);font-size:11px;margin-left:4px}
 .ob-save{font-style:normal}.ob-save.saved{color:#0a7a5a}.ob-save.error{color:#c0392b}.ob-save.saving,.ob-save.dirty{color:#9a7b1c}
 .ob-filled{background:#eef6f2;border-bottom:1px dotted #7fb39c;cursor:help}.ob-filled.empty{background:#fdecea;border-bottom-color:#d9534f;color:#b03a2e}
+/* 회원 탈퇴 · 다시 가입 (2026-12-17) */
+.withdraw-tile .sub{font-size:12px;margin-bottom:10px}
+.withdraw-modal{width:min(100%,520px)}
+.withdraw-facts{margin:0 0 4px;padding-left:18px;display:grid;gap:6px;font-size:13px;color:var(--ink)}
+.withdraw-facts b{color:var(--ink)}
+.check-line{display:flex;align-items:center;gap:8px;font-size:13px}
+.check-line input{width:auto}
+.rejoin-card h1{margin:14px 0 6px}
+.rejoin-summary{margin:12px 0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:#f8fafb}
+.rejoin-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.withdrawn-cell{display:grid;gap:3px;justify-items:start}.withdrawn-cell small{font-size:11px}
+/* KPI 목표·수기 보정 */
+.kpi-manual{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:#fbf2df;color:#8a5f12;font-size:11px;font-weight:600}
+.ops-kpi-link{margin:-12px 0 14px;text-align:right}
+.kpi-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:16px}
+.kpi-numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 14px}
+.kpi-numbers>div{padding:10px;border:1px solid var(--line);border-radius:10px;background:#f8fafb;display:grid;gap:2px}
+.kpi-numbers span{font-size:11px;color:var(--muted)}.kpi-numbers b{font-size:20px;color:var(--ink)}
+.kpi-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.kpi-fields .span-all,.kpi-fields .check-line,.kpi-fields .fine-print{grid-column:1/-1}
+.kpi-fields input,.kpi-fields select{border:1px solid #dbe3e8;border-radius:6px;padding:8px 10px;background:#fff;min-width:0}
+.kpi-history li{display:grid;gap:2px}.kpi-history small{color:var(--muted);font-size:11px}
+@media(max-width:720px){.kpi-fields,.kpi-numbers{grid-template-columns:1fr}}

@@ -6,6 +6,8 @@ import { apiRequest } from '../modules/api';
 import { pseudoRequest } from '../modules/pseudoApi';
 import Footer from './shell/Footer';
 import { loginEmail } from '../modules/team';
+import { RejoinCard } from './people/AccountWithdraw';
+import { formatDate } from '../modules/format';
 
 const SIGNUP_DONE = '가입 신청이 접수됐어요. 관리자가 승인하면 이 이메일·비밀번호로 로그인할 수 있어요.';
 const AppContext = createContext(null);
@@ -22,6 +24,8 @@ export default function AppProvider({ children }) {
   const [mode, setMode] = useState('login');
   const [message, setMessage] = useState('');
   const [signedUp, setSignedUp] = useState(false);
+  // 방금 탈퇴한 경우 로그아웃 뒤 한 번 보여 줄 안내(보관 기한 등)
+  const [farewell, setFarewell] = useState(null);
   const [form, setForm] = useState({ email: '', password: '', name: '' });
   const [pseudoTick, setPseudoTick] = useState(0);
   const [previewOnly, setPreviewOnlyState] = useState(false);
@@ -174,21 +178,28 @@ export default function AppProvider({ children }) {
     onProfile: next => { if (pseudoMode) setPseudoTick(n => n + 1); else setProfile(next); },
     refreshPseudoProfile: () => setPseudoTick(n => n + 1), pseudoTick,
     onSignOut: previewOnly ? (() => { setPseudoMode(null); }) : (() => signOut()), capabilities,
+    // 내 프로필 > 회원 탈퇴 완료: 실제 계정은 로그아웃하고 안내를 띄운다. 가상 화면은 그 사람의 '다시 가입' 화면으로 바뀐다.
+    onWithdrawn: async result => { if (pseudoMode) { setPseudoTick(n => n + 1); return; } await signOut(); setFarewell(result || {}); },
   }), [session, serviceSession, effectiveProfile, baseProfile, pseudoMode, setPseudoMode, pseudoAs, setPseudoPersona, pseudoTick, previewOnly, capabilities]); // eslint-disable-line react-hooks/exhaustive-deps
   if (ready && !pseudoMode && !previewOnly && profile?.must_change_password) return <FirstPassword profile={profile} onDone={() => loadProfile(sessionRef.current)} onSignOut={signOut} />;
+  // 가상 화면에서 고른 사람이 탈퇴했거나(다시 가입 화면), 다시 가입해 승인 대기면 실제와 같은 화면을 보여 준다.
+  if (ready && pseudoMode && pseudoSelf?.withdrawn_at) return <AuthCard><RejoinCard session={serviceSession} profile={pseudoSelf} pseudoMode onRejoined={() => setPseudoTick(n => n + 1)} onLeavePseudo={() => setPseudoPersona({ id: 'p-owner', kind: 'admin' })} /></AuthCard>;
+  if (ready && pseudoMode && pseudoSelf?.rejoined_at && !pseudoSelf.approved) return <AuthCard title="다시 가입 · 승인 대기 중"><p>{pseudoSelf.display_name}님이 이전 정보로 다시 가입했어요. 관리자가 ‘계정 및 권한’에서 승인하면 업무 화면을 쓸 수 있어요.</p><p className="alert info">가상 미리보기: 가상 소유자로 바꿔 ‘계정 및 권한’에서 승인해 볼 수 있어요.</p><button type="button" className="primary" onClick={() => setPseudoPersona({ id: 'p-owner', kind: 'admin' })}>가상 소유자로 보기</button></AuthCard>;
   if (ready) return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>;
   if (!supabase) return <AuthCard title="연결 설정이 필요합니다"><p>이 배포의 Supabase URL과 publishable key가 아직 설정되지 않았습니다. 관리자가 프로젝트 전용 공개 연결값을 설정해야 로그인할 수 있습니다.</p>{PREVIEW_ALLOWED && <button type="button" className="primary" onClick={() => setPreviewOnly(true)}>가상 화면 둘러보기</button>}</AuthCard>;
   if (busy) return <AuthCard title="연결 상태 확인 중"><p role="status">잠시 기다려 주세요.</p></AuthCard>;
   if (session && !profile) return <AuthCard title="계정 권한 확인이 필요합니다"><p role="alert">{message || '프로필을 확인하지 못했습니다. 관리자에게 계정 설정 확인을 요청해 주세요.'}</p><button onClick={() => loadProfile(session)}>다시 확인</button><button onClick={signOut}>로그아웃</button></AuthCard>;
+  if (!session && farewell) return <AuthCard title="탈퇴가 완료됐어요"><p>그동안 이용해 주셔서 감사합니다. 로그인이 멈췄고, 정보는 {formatDate(farewell.retain_until, '5년 뒤')}까지 보관한 뒤 지워요.</p><p className="muted">다시 이용하려면 같은 이메일·Google·아이디로 로그인한 뒤 ‘이전 정보로 다시 가입하기’를 누르면 돼요.</p><button type="button" className="primary" onClick={() => setFarewell(null)}>확인</button></AuthCard>;
+  if (session && profile?.withdrawn_at) return <AuthCard><RejoinCard session={session} profile={profile} onRejoined={() => loadProfile(sessionRef.current)} onSignOut={signOut} /></AuthCard>;
   if (session && profile && !profile.active) return <AuthCard title="사용 중지된 계정입니다"><p>관리자에게 계정 활성화를 요청해 주세요.</p><button onClick={signOut}>로그아웃</button></AuthCard>;
-  if (session && profile && !profile.approved) return <AuthCard title="가입 승인 대기 중입니다"><p>관리자가 계정을 승인하고 업무 역할과 배정 범위를 지정하면 업무 화면을 이용할 수 있습니다.</p>{message && <p role="status">{message}</p>}<button onClick={() => loadProfile(session)}>승인 상태 새로고침</button><button onClick={signOut}>로그아웃</button></AuthCard>;
+  if (session && profile && !profile.approved) return <AuthCard title={profile.rejoined_at ? '다시 가입 · 승인 대기 중' : '가입 승인 대기 중입니다'}>{profile.rejoined_at && <p>이전 정보로 다시 가입했어요. 관리자에게 알림이 갔어요.</p>}<p>관리자가 계정을 승인하고 업무 역할과 배정 범위를 지정하면 업무 화면을 이용할 수 있습니다.</p>{message && <p role="status">{message}</p>}<button onClick={() => loadProfile(session)}>승인 상태 새로고침</button><button onClick={signOut}>로그아웃</button></AuthCard>;
   return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><span className="eyebrow">농업정책보험금융원 × 인트윈</span><h1>투자 전 지원사업 운영관리</h1><p className="muted">사업 운영 현황과 컨설팅 기록을 한곳에서 관리합니다.</p>
     <div className="auth-tabs"><button className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); }}>로그인</button><button className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setMessage(''); }}>계정 만들기</button></div>
     <form onSubmit={submit} className="auth-form">{mode === 'signup' && <label>업무 표시명 (실명 대신 별칭)<input required maxLength={60} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} autoComplete="off" /></label>}{mode === 'login' ? <label>아이디 또는 이메일<input required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="username" autoCapitalize="none" spellCheck={false} /></label> : <label>로그인 이메일<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="email" /></label>}<label>비밀번호<input type="password" required minLength={8} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label><button className="primary full" disabled={busy}>{mode === 'login' ? '로그인' : '가입 신청'}</button></form>
     <div className="auth-divider"><span>또는</span></div><button type="button" className="google-button" onClick={googleSignIn} disabled={!googleEnabled || busy}><strong>G</strong> {googleEnabled ? 'Google로 계속하기' : 'Google 로그인 · 준비 대기'}</button>
     {!googleEnabled && <p className="fine-print">Google 로그인은 준비 중이에요. 이메일로 로그인해 주세요.</p>}
     {PREVIEW_ALLOWED && <button type="button" className="ghost-button full" onClick={() => setPreviewOnly(true)}>로그인 없이 가상 화면 둘러보기</button>}
-    {message && <p className={'form-message' + (signedUp && message === SIGNUP_DONE ? ' success' : '')} role="status">{message}</p>}<p className="fine-print">로그인 이메일은 인증에만 사용합니다. 업무 화면에는 개인 연락처·주소·개인이메일을 표시하지 않습니다. 신규 계정은 관리자 승인 전 자료에 접근할 수 없습니다.</p></section></main><Footer /></div>;
+    {message && <p className={'form-message' + (signedUp && message === SIGNUP_DONE ? ' success' : '')} role="status">{message}</p>}{mode === 'signup' && <p className="fine-print">예전에 탈퇴했다면 새로 가입하지 말고 같은 이메일·Google·아이디로 <b>로그인</b>하세요. 이전 정보로 바로 다시 시작할 수 있어요(탈퇴 후 5년 보관).</p>}<p className="fine-print">로그인 이메일은 인증에만 사용합니다. 업무 화면에는 개인 연락처·주소·개인이메일을 표시하지 않습니다. 신규 계정은 관리자 승인 전 자료에 접근할 수 없습니다.</p></section></main><Footer /></div>;
 }
 // 처음 받은 비밀번호로 들어온 계정은 새 비밀번호를 정해야 업무 화면으로 넘어간다.
 function FirstPassword({ profile, onDone, onSignOut }) {
@@ -217,4 +228,4 @@ function FirstPassword({ profile, onDone, onSignOut }) {
     <button type="button" className="ghost-button full" onClick={onSignOut}>로그아웃</button>
   </AuthCard>;
 }
-function AuthCard({ title, children }) { return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/><h1>{title}</h1>{children}</section></main><Footer /></div>; }
+function AuthCard({ title, children }) { return <div className="auth-screen"><main className="auth-main"><section className="auth-card"><img className="auth-logo" src="/brand/intween-logo.png" alt="인트윈(INTWEEN)" width="56" height="56"/>{title && <h1>{title}</h1>}{children}</section></main><Footer /></div>; }

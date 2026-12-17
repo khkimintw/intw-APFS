@@ -89,7 +89,7 @@ export default function AccessMatrix({ accounts = [], roster = [], onChanged }) 
         <td>{scopeText(person)}</td>
         <td className={person.can_manage_people || isAdminRole(person) ? 'on' : ''}>{isAdminRole(person) ? '포함' : person.can_manage_people ? '있음' : '—'}</td>
         <td className={person.approved ? 'on' : ''}>{person.approved ? '승인' : '대기'}</td>
-        <td className={person.active ? 'on' : ''}>{person.active ? '활성' : '중지'}</td>
+        <td className={person.active ? 'on' : ''}>{person.withdrawn_at || person.purged_at ? '탈퇴' : person.active ? '활성' : '중지'}</td>
         <td><button type="button" className="ghost-button small" onClick={() => viewAs(person)} title="가상 화면에서 이 사람이 보는 화면을 열어요(실제 로그인 전환 아님)">이 사람 화면으로 보기</button></td>
       </tr>)}</tbody></table>
       {!list.length && <p className="empty">조건에 맞는 계정이 없어요.</p>}</div>

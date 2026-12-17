@@ -36,6 +36,7 @@ export function planBulkAccess(actor, targets = [], input) {
   const apply = [], skipped = [];
   for (const target of targets) {
     const name = target.display_name || '이 계정';
+    if (target.withdrawn_at && patch.active === true) { skipped.push({ id: target.id, name, reason: "탈퇴한 계정은 '복구'로 되살려요." }); continue; }
     if (!host && target.role === 'host') { skipped.push({ id: target.id, name, reason: '소유자 계정은 소유자만 바꿀 수 있어요.' }); continue; }
     if (target.id === actor.id && actor.role === 'host' && ((patch.role && patch.role !== 'host') || patch.active === false || patch.approved === false)) { skipped.push({ id: target.id, name, reason: '본인의 소유자 권한·승인·활성은 해제할 수 없어요.' }); continue; }
     if (target.id === actor.id && actor.role === 'admin' && (patch.role === 'user' || patch.active === false || patch.approved === false)) { skipped.push({ id: target.id, name, reason: '본인 관리자 권한은 여기서 해제하지 않아요.' }); continue; }

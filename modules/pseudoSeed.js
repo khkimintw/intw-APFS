@@ -2,7 +2,7 @@
 // 날짜는 접속 시점 기준 상대값으로 만들어 언제 열어도 "이번 주 일정", "다가오는 IR"이 채워져 보이게 한다.
 import { ASSESSMENT_RUBRIC } from './assessmentWeights.js';
 
-export const PSEUDO_SEED_VERSION = 13;
+export const PSEUDO_SEED_VERSION = 14;
 const DAY = 86400000;
 const kst = offset => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, time = '14:00') => new Date(kst(offset) + 'T' + time + ':00+09:00').toISOString();
@@ -105,6 +105,8 @@ export function makePseudoSeed() {
     S('p-session-44', 'p-company-h2b', 'diagnosis', 1, 3, '미제출', { time: '16:00' }),
   ];
   const irEvents = [
+    { id: 'p-ir-sea', kind: 'presentation', round_number: null, title: '수산 IR (회차 번호 없음)', starts_at: at(-30, '14:00'), note: 'KPI 설정에서 셀지 정해요' },
+    { id: 'p-ir-road', kind: 'meeting', round_number: null, title: '투자 로드쇼', starts_at: at(-20, '10:00'), note: '미팅이라 IR 횟수에 넣지 않아요' },
     { id: 'p-ir-16', kind: 'presentation', round_number: 16, title: '농식품 투자 IR 발표회', starts_at: at(-13, '14:00'), note: '은하수양봉 발표 완료' },
     { id: 'p-ir-17d', kind: 'deadline', round_number: 17, title: 'IR 자료 제출 마감', starts_at: at(r17 - 9, '18:00'), note: 'PDF 1부 · 발표 10분 분량' },
     { id: 'p-ir-17r', kind: 'rehearsal', round_number: 17, title: '온라인 리허설', starts_at: at(r17 - 3, '15:00'), note: 'Zoom · 기업별 15분' },
@@ -283,6 +285,8 @@ function pseudoProfiles() {
     P('p-c3', 'user', 'consultant', '가상 컨설턴트 하늘', { title: '컨설턴트', department: '한빛 팀', phone: '010-0000-2003', region: '영남', expertise: ['축산', '유통'] }),
     P('p-c4', 'user', 'consultant', '가상 컨설턴트 바람', { title: '선임 컨설턴트', department: '운영 대기', phone: '010-0000-2004', region: '수도권', expertise: ['농업 로봇', '투자 유치'] }),
     P('p-c5', 'user', 'consultant', '가상 컨설턴트 들', { title: '컨설턴트', department: '마루 팀', region: '강원·제주', expertise: ['유기농'] }),
+    P('p-left', 'user', 'consultant', '가상 탈퇴 컨설턴트', { title: '컨설턴트', department: '마루 팀', region: '영남', expertise: ['축산'], active: false,
+      withdrawn_at: new Date(Date.now() - 20 * DAY).toISOString(), withdraw_reason: '다른 사업 참여', retain_until: new Date(Date.now() - 20 * DAY + 5 * 365.25 * DAY).toISOString() }),
     P('p-new', 'user', 'client', '가상 신규 가입자', { approved: false, active: true, email: 'saebyeok@example.invalid', email_unconfirmed: true }),
     P('p-client1', 'user', 'client', '푸른들스마트팜 담당자', { title: '대표', department: '경영체', company_id: 'p-company-u3', phone: '010-0000-3001', region: '충남' }),
     P('p-client2', 'user', 'client', '해담버섯농원 담당자', { title: '팀장', department: '경영체', company_id: 'p-company-u4', phone: '010-0000-3002', region: '충북' }),

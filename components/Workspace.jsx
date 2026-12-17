@@ -608,7 +608,10 @@ export default function Workspace() {
     try{setIrRounds(await apiRequest(serviceSession,'/ir-events')||[]);setRoundsError('');}
     catch{setIrRounds([]);setRoundsError('IR 회차 일정을 불러오지 못했습니다. 기업별 일정만 표시합니다.');}
   },[serviceSession]);
-  useEffect(()=>{if(section==='ir'||(admin&&section==='settlement')||(!admin&&['overview','schedule','companies'].includes(section)))loadRounds();},[section,admin,loadRounds]);
+  useEffect(()=>{if(section==='ir'||(admin&&['settlement','overview'].includes(section))||(!admin&&['overview','schedule','companies'].includes(section)))loadRounds();},[section,admin,loadRounds]);
+  // 대시보드 KPI 목표·수기 보정(관리자 > KPI 목표·보정에서 바꾼다). 못 읽으면 기본값(90·330·15)으로 보인다.
+  const [kpiSettings,setKpiSettings]=useState(null);
+  useEffect(()=>{if(!admin||section!=='overview')return;let alive=true;apiRequest(serviceSession,'/kpi-settings').then(data=>{if(alive)setKpiSettings(data?.settings||null);}).catch(()=>{if(alive)setKpiSettings(null);});return()=>{alive=false;};},[admin,section,serviceSession]);
   const NO_ROWS=useMemo(()=>[],[]);
   const schedule=useConsultantSchedule(admin?{companies:NO_ROWS,sessions:NO_ROWS,versions:NO_ROWS,rounds:NO_ROWS}:{companies,sessions:allSessions,versions:reportVersions,rounds:irRounds});
   async function moveIrEvent(event,date){
@@ -690,7 +693,7 @@ export default function Workspace() {
     <AIRunTracker runs={analysisRuns} companies={companies} onOpen={company=>pick(company,'sasurae-ai-analysis')}/><div className="page-content"><div className="page-heading" hidden={section==='detail'}><div><span className="eyebrow">농금원 투자 전 지원사업</span><h1>{title}</h1><p>{section==='overview'&&admin ? `${koreaDate()} · ${koreaDate().slice(0,4)} 투자 전 지원사업 · 농업정책보험금융원` : (SUBTITLES[section] || (admin ? '사업 진행과 회차별 제출 현황을 확인하세요.' : '배정 기업과 회차를 확인하세요.'))}</p></div><div className="ops-heading-actions"><button type="button" className="ghost-button" onClick={refresh} disabled={busy||mutationBusy}>새로고침</button>{admin&&section==='overview'&&<button className="primary" onClick={()=>setSection('import')}>엑셀 업로드</button>}{canAddCompany && ['companies','overview'].includes(section) && <button className={admin&&section==='overview'?'ghost-button':'primary'} disabled={mutationBusy} onClick={startCreate}>＋ {admin ? '경영체 추가' : '경영체 등록'}</button>}</div></div>
       {error && <div className="alert error" role="alert">{error}<button onClick={() => setError('')}>닫기</button></div>}{toast && <div className="toast" role="status">✓ {toast}{toastAction && <button type="button" className="toast-action" onClick={async()=>{const run=toastAction.run;setToastAction(null);setToast('');await run();}}>{toastAction.label}</button>}</div>}
       {!admin && profile.user_kind==='consultant' && section!=='detail' && <ConsultantSettlementBanner session={serviceSession} sessions={allSessions} showSchedule={section==='reports'}/>}
-      {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={dashboardOps}
+      {section==='overview' && (admin ? <OperationsDashboard companies={companies} sessions={allSessions} peopleById={peopleById} ops={dashboardOps} kpiSettings={kpiSettings} irEvents={irRounds}
         loading={busy||sessionsBusy} sessionsError={sessionsError} onOpen={company=>{setPreviewId(company.id);setSection('companies');}} onNavigate={(section,date)=>{if(section==='ir'&&date)setIrMonth(date.slice(0,7));setSection(section);}} onMail={(task,targets)=>setBulk({task,targets})}/> :
         <ConsultantToday companies={companies} schedule={schedule} loading={busy||sessionsBusy} error={sessionsError} onPick={pick} onOpenSchedule={()=>setSection('schedule')} onOpenCompanies={()=>setSection('companies')}/>)}
       {section==='schedule'&&!admin&&<ConsultantSchedule schedule={schedule} loading={busy||sessionsBusy} error={sessionsError} onPick={pick}/>}
