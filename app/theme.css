@@ -545,3 +545,7 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .import-card .import-actions .primary:disabled{background:#cfcfcf;border-color:#cfcfcf}
 .import-review-hint{padding:12px 14px;border-radius:10px;background:#f7f7f7;font-size:13px;color:#555}
 .import-warn{display:block;color:#9a6a00;font-size:11.5px;margin-top:2px}
+.phone-count{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;font-size:13px;color:var(--body)}
+.phone-count b{color:var(--brand-ink);margin-right:4px}
+.phone-count-chip{padding:4px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand-ink);font-size:12px}
+.phone-check-more{border:1px dashed var(--brand)!important;color:var(--brand-ink)!important;background:#fff!important}

@@ -55,14 +55,14 @@ export default function PhoneConsultPanel({ company, companies = [], session, on
         setMemo('');
       }
       if (mode === 'temp' && typeof window !== 'undefined') window.alert('저장했어요. 바뀐 내용이 DB에 들어갔어요.');
-      onToast?.(mode === 'temp' ? '입력한 내용을 저장했어요.' : mode === 'done' ? '유선상담 완료로 저장했어요.' : '통화 기록을 추가했어요.');
+      onToast?.(mode === 'temp' ? '입력한 내용을 저장했어요.' : mode === 'done' ? '유선상담 완료로 체크했어요.' : '유선상담 1회를 더 기록했어요.');
       resync.current = true;
       await onChanged?.();
     } catch (problem) { setError(problem.message || '저장하지 못했습니다.'); }
     finally { setBusy(''); }
   }
   async function undoDone() {
-    if (busy || !window.confirm('유선상담 완료 표시를 취소할까요? 통화 이력은 그대로 남아요.')) return;
+    if (busy || !window.confirm('유선상담 완료 체크를 취소할까요? 횟수 기록은 그대로 남아요.')) return;
     setBusy('undo'); setError('');
     try { await apiRequest(session, '/companies/' + company.id, { method: 'PATCH', body: { phone_consult_done_at: null } }); await onChanged?.(); }
     catch (problem) { setError(problem.message || '취소하지 못했습니다.'); }
@@ -98,7 +98,6 @@ export default function PhoneConsultPanel({ company, companies = [], session, on
       {suggestion && (suggestion.major !== draft.category_major || suggestion.minor !== draft.category_minor) && <p className="category-suggest span-two">추천 분류: <b>{suggestion.major} › {suggestion.minor}</b> <small>(사업 내용의 ‘{suggestion.words.slice(0, 3).join('·')}’)</small> <button type="button" className="ghost-button small" onClick={() => setDraft(current => ({ ...current, category_major: suggestion.major, category_minor: suggestion.minor }))}>이걸로 넣기</button></p>}
       {!fields.length && <p className="fine-print span-two">빈칸이 없어요.</p>}
       <div className="span-two"><SessionPlanner company={company} session={session} onToast={onToast} onChanged={onChanged}/></div>
-      <label className="span-two">이번 통화 기록 (이력에 남음)<textarea rows={2} maxLength={4000} value={memo} onChange={e => setMemo(e.target.value)} placeholder="이번 통화 내용, 다음 연락 시점 등 — 위 '유선상담 메모'는 계속 보이는 요약, 여기는 통화별 기록"/></label>
       <label className="span-two check-row"><input type="checkbox" checked={self.on} onChange={e => setSelf(current => ({ ...current, on: e.target.checked }))}/> 경영체에서 컨설턴트 구함</label>
       {self.on && <label className="span-two">누구인지 (선택)<input type="text" maxLength={300} value={self.note} onChange={e => setSelf(current => ({ ...current, note: e.target.value }))} placeholder="예: OO컨설팅 홍길동"/></label>}
       {self.on && <p className="fine-print span-two">배정·일정 조율·컨설턴트 정산에서 빠지고, KPI에는 1곳당 맞춤형 컨설팅 1건으로 셉니다.</p>}
@@ -108,14 +107,10 @@ export default function PhoneConsultPanel({ company, companies = [], session, on
     <div className={'overview-buttons phone-save-bar' + (dirty ? ' dirty' : '')}>
       <span className="save-state">{dirty ? `저장 안 한 변경 ${Object.keys(body()).length}개` : '모두 저장됨'}</span>
       <button type="button" className={dirty ? 'primary' : undefined} disabled={!!busy || !dirty} onClick={() => save('temp')}>{busy === 'temp' ? '저장 중…' : '저장'}</button>
-      {state.done ? <button type="button" className="primary" disabled={!!busy || (!dirty && !memo.trim())} onClick={() => save('log')}>{busy === 'log' ? '저장 중…' : '통화 기록 추가'}</button>
-        : <button type="button" className="primary" disabled={!!busy} onClick={() => save('done')}>{busy === 'done' ? '저장 중…' : '유선상담 완료로 저장'}</button>}
+      {state.done ? <button type="button" className="phone-check-more" disabled={!!busy} onClick={() => save('log')}>{busy === 'log' ? '저장 중…' : '+ 유선상담 1회 더'}</button>
+        : <button type="button" className="primary phone-check" disabled={!!busy} onClick={() => save('done')}>{busy === 'done' ? '저장 중…' : '☑ 유선상담 완료 체크'}</button>}
       {state.done && !state.legacy && <button type="button" className="text-button" disabled={!!busy} onClick={undoDone}>완료 취소</button>}
     </div>
-    <h3>통화 이력</h3>
-    {logs === null ? <p className="fine-print">불러오는 중…</p> : logs.length ? <ul className="overview-checklist phone-log">{logs.map(item => <li key={item.id}>
-      <span>{formatDateTime(item.called_at)} · <PersonName type="profile" id={item.actor_id} name={item.actor_name} fallback="업무 계정" />{item.marked_done ? ' · 완료 처리' : ''}</span>
-      <b>{item.note || '메모 없음'}{item.filled_fields?.length ? <small> · 채운 칸: {item.filled_fields.map(key => PHONE_FIELD_LABEL[key] || key).join(', ')}</small> : null}</b>
-    </li>)}</ul> : <p className="fine-print">아직 통화 기록이 없어요.</p>}
+    {logs === null ? null : logs.length > 0 && <p className="phone-count"><b>유선상담 {logs.length}회</b>{[...logs].reverse().map((item, index) => <span key={item.id} className="phone-count-chip">{index + 1}회 {formatDateTime(item.called_at)} · <PersonName type="profile" id={item.actor_id} name={item.actor_name} fallback="업무 계정" /></span>)}</p>}
   </section>;
 }
