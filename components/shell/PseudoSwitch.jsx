@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppProvider';
-import { personaList, PERSONA_LABEL } from '../../modules/teamScope';
+import { personaList } from '../../modules/teamScope';
 import { readPseudoData, writePseudoData, resetPseudoData } from '../../modules/pseudoApi';
 import { buildRealRosterData } from '../../modules/pseudoRealRoster';
 import { apiRequest } from '../../modules/api';
@@ -22,8 +22,20 @@ export default function PseudoSwitch({ pseudoMode, setPseudoMode, canExit = true
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
-  const personas = useMemo(() => { if (!open) return []; try { const d = readPseudoData(); return personaList(d.profiles, d.consultants); } catch { return []; } }, [open, tick]);
-  const groups = ['admin', 'head', 'consultant', 'client'].map(kind => [kind, personas.filter(item => item.kind === kind)]).filter(([, list]) => list.length);
+  // 고를 수 있는 사람은 네 가지로만 줄인다: 관리자 · 소유자 · 헤드 컨설턴트(팀장) · 개인 컨설턴트(팀원).
+  const choices = useMemo(() => {
+    if (!open) return [];
+    try {
+      const d = readPseudoData(), list = personaList(d.profiles, d.consultants);
+      const roleOf = id => d.profiles.find(item => item.id === id)?.role;
+      return [
+        ['관리자', list.find(item => item.kind === 'admin' && roleOf(item.id) === 'admin')],
+        ['소유자', list.find(item => item.kind === 'admin' && roleOf(item.id) === 'host')],
+        ['헤드 컨설턴트', list.find(item => item.kind === 'head')],
+        ['개인 컨설턴트', list.find(item => item.kind === 'consultant' && item.team && item.team !== '팀 미정') || list.find(item => item.kind === 'consultant')],
+      ].filter(([, persona]) => persona);
+    } catch { return []; }
+  }, [open, tick]);
   const pick = mode => { setOpen(false); setPseudoMode(mode); onChange?.(mode); };
   const pickPersona = persona => { setOpen(false); setPseudoPersona(persona); onChange?.(persona.kind === 'admin' ? 'admin' : 'user'); };
   const realAdmin = !previewOnly && ['host', 'admin'].includes(actualProfile?.role) && !!liveSession?.access_token;
@@ -52,12 +64,13 @@ export default function PseudoSwitch({ pseudoMode, setPseudoMode, canExit = true
       {pseudoMode && canExit && <button type="button" className="pseudo-mini-exit" onClick={() => pick(null)}>나가기</button>}
     </div>
     {open && <div className="pseudo-mini-menu" id="pseudo-mini-menu" role="group" aria-label="가상 화면 선택">
-      <small>이 브라우저에만 저장되는 연습 화면이에요. 보는 사람을 고르면 그 사람 화면 그대로 보여요.</small>
-      {groups.map(([kind, list]) => <div className="pseudo-persona-group" key={kind}><b>{PERSONA_LABEL[kind]}</b>
-        {list.slice(0, kind === 'client' ? 4 : 40).map(persona => <button type="button" key={persona.id} aria-pressed={pseudoAs === persona.id} onClick={() => pickPersona(persona)}>{persona.name}{persona.team && kind !== 'head' ? <em>{persona.team}</em> : null}</button>)}</div>)}
-      {!groups.length && ['admin', 'user'].map(mode => <button type="button" key={mode} aria-pressed={pseudoMode === mode} onClick={() => pick(mode)}>{LABEL[mode]} 화면으로 보기</button>)}
-      {realAdmin && <button type="button" className="pseudo-real" disabled={busy} onClick={copyReal}>{busy ? '복사 중…' : '실제 명단 구조로 가상 화면 채우기'}</button>}
-      <button type="button" className="text-button" onClick={resetSample}>예시 데이터로 되돌리기</button>
+      <small>이 브라우저에만 저장되는 연습 화면이에요. 고른 사람의 화면 그대로 보여요.</small>
+      {choices.map(([label, persona]) => <button type="button" key={label} aria-pressed={pseudoAs === persona.id} onClick={() => pickPersona(persona)}>{label}<em>{persona.kind === 'admin' ? persona.name : persona.team || persona.name}</em></button>)}
+      {!choices.length && ['admin', 'user'].map(mode => <button type="button" key={mode} aria-pressed={pseudoMode === mode} onClick={() => pick(mode)}>{LABEL[mode]} 화면으로 보기</button>)}
+      <div className="pseudo-mini-tools">
+        {realAdmin && <button type="button" className="text-button" disabled={busy} onClick={copyReal}>{busy ? '복사 중…' : '실제 명단으로 채우기'}</button>}
+        <button type="button" className="text-button" onClick={resetSample}>예시로 되돌리기</button>
+      </div>
       {note && <small role="status">{note}</small>}
       {pseudoMode && canExit && <button type="button" className="pseudo-return" onClick={() => pick(null)}>운영 화면으로 돌아가기</button>}
     </div>}
