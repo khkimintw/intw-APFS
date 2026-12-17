@@ -7,6 +7,7 @@ import { readPseudoData, writePseudoData } from '../../modules/pseudoApi';
 import { buildRealRosterData } from '../../modules/pseudoRealRoster';
 import { personaList } from '../../modules/teamScope';
 import { isAdminRole } from '../../modules/people';
+import { PersonLink } from '../people/PersonPanel';
 
 const ROLE = { host: '소유자', admin: '관리자', user: '사용자' };
 const BULK = [
@@ -82,7 +83,7 @@ export default function AccessMatrix({ accounts = [], roster = [], onChanged }) 
         <th scope="col">계정</th><th scope="col">역할</th><th scope="col">유형</th><th scope="col">팀</th><th scope="col">보는 범위</th><th scope="col">구성원 관리</th><th scope="col">승인</th><th scope="col">활성</th><th scope="col"><span className="sr-only">보기</span></th></tr></thead>
       <tbody>{list.map(person => <tr key={person.id}>
         <td><input type="checkbox" checked={picked.has(person.id)} onChange={() => toggle(person.id)} aria-label={`${person.display_name} 선택`} /></td>
-        <td><b>{person.display_name || '업무 계정'}</b>{person.id === actualProfile?.id && <em className="me-tag">나</em>}{person.email && <small className="account-email">{person.email}</small>}</td>
+        <td><b><PersonLink type="profile" id={person.id}>{person.display_name || '업무 계정'}</PersonLink></b>{person.id === actualProfile?.id && <em className="me-tag">나</em>}{person.email && <small className="account-email">{person.email}</small>}</td>
         <td className={isAdminRole(person) ? 'on' : ''}>{ROLE[person.role] || person.role}</td>
         <td>{person.user_kind === 'consultant' ? '컨설턴트' : '경영체·운영'}</td>
         <td>{teamText(person)}</td>

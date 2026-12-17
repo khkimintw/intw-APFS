@@ -1203,3 +1203,12 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .ob-snack span{flex:1}.ob-snack .text-button{color:#bfeedd;font-weight:700}.ob-snack .icon-button{color:#fff;background:transparent}
 .ob-progress.has-failed{border-color:#e7b4b4;background:#fff7f7}
 .ob-why{margin:4px 0 0;font-size:12px}
+
+/* 가상 화면 공유 저장소: 안내 줄 상태 · 공유 명단 표시 · 백업 목록 */
+.pseudo-strip .pseudo-sync { font-style: normal; font-size: 12px; opacity: .85; margin-left: 8px; display: inline-flex; gap: 6px; align-items: center; }
+.pseudo-strip .pseudo-sync.error, .pseudo-strip .pseudo-sync.offline { color: #b42318; opacity: 1; }
+.pseudo-strip .pseudo-incoming { margin-left: 8px; font-weight: 600; }
+.ob-shared-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #1d4ed8; font-size: 12px; font-weight: 600; vertical-align: middle; }
+.pseudo-backups { margin-top: 6px; font-size: 12px; }
+.pseudo-backups summary { cursor: pointer; }
+.pseudo-backups button { display: block; text-align: left; margin-top: 4px; }

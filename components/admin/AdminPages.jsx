@@ -14,6 +14,7 @@ import { PRIVACY_FIELDS, PRIVACY_LEVELS, DEFAULT_PRIVACY, FIELD_LABELS, canEditR
 import { formatDateTime } from '../../modules/format';
 import { FEEDBACK_KINDS, KIND_LABEL, FEEDBACK_STATUS, claudeLabel, claudeTone, claudeUserText, claudeBusy } from '../../modules/feedback';
 import AccessMatrix from './AccessMatrix';
+import { PersonLink } from '../people/PersonPanel';
 import KpiSettingsCard from './KpiSettingsCard';
 import { accountState } from '../../modules/accountWithdraw';
 import { formatDate } from '../../modules/format';
@@ -114,7 +115,7 @@ export function AccountsPage() {
       <div className="table-wrap"><table className="data-table"><caption className="sr-only">업무 계정별 승인·역할·배정 범위</caption>
         <thead><tr><th scope="col">계정</th><th scope="col">역할·유형</th><th scope="col">소속 경영체</th><th scope="col">구성원 관리</th><th scope="col">승인·활성</th></tr></thead>
         <tbody>{list.map((person, index) => { const protectedAccount = !canEditRoles(viewer, person); return <tr key={person.id}>
-          <td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b>{person.display_name || `업무 계정 ${index + 1}`}{person.id === actualProfile.id && <em className="me-tag">나</em>}</b>{person.email && <small className="account-email">{person.email}</small>}<small>{person.user_kind === 'consultant' ? '컨설턴트' : '경영체'} · {accountState(person).label}</small></div></div></td>
+          <td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b><PersonLink type="profile" id={person.id}>{person.display_name || `업무 계정 ${index + 1}`}</PersonLink>{person.id === actualProfile.id && <em className="me-tag">나</em>}</b>{person.email && <small className="account-email">{person.email}</small>}<small>{person.user_kind === 'consultant' ? '컨설턴트' : '경영체'} · {accountState(person).label}</small></div></div></td>
           <td><div className="stack"><select aria-label={`${person.display_name} 역할`} value={person.role} disabled={protectedAccount || busy} onChange={e => update(person, { role: e.target.value })}>{isHost && <option value="host">소유자(host)</option>}<option value="admin">관리자</option><option value="user">사용자</option>{!isHost && person.role === 'host' && <option value="host">소유자(host)</option>}</select>
             <select aria-label={`${person.display_name} 유형`} value={person.user_kind || 'client'} disabled={protectedAccount || busy} onChange={e => update(person, { user_kind: e.target.value })}><option value="consultant">컨설턴트</option><option value="client">경영체</option></select></div></td>
           <td><select aria-label={`${person.display_name} 경영체`} value={person.company_id || ''} disabled={protectedAccount || busy} onChange={e => update(person, { company_id: e.target.value || null })}><option value="">미배정</option>{(companies.data || []).map(company => <option key={company.id} value={company.id}>{company.business_name}</option>)}</select></td>
@@ -150,7 +151,7 @@ export function AdminPeoplePage() {
       <div className="filter-row"><label className="search-box"><Icon name="search" size={16} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름, 직함, 소속으로 찾기" aria-label="구성원 검색" /></label><Link className="ghost-button" href="/admin/people/board">부서별 보드에서 옮기기</Link></div>
       {error && <p className="alert error" role="alert">{error}</p>}
       <div className="table-wrap"><table className="data-table"><thead><tr><th scope="col">이름</th><th scope="col">직함</th><th scope="col">소속</th><th scope="col">연락처</th><th scope="col">지역</th><th scope="col"><span className="sr-only">수정</span></th></tr></thead>
-        <tbody>{list.map(person => <tr key={person.id}><td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b>{person.display_name}</b><small>{roleChip(person)}{person.can_manage_people ? ' · 구성원 관리' : ''}</small></div></div></td>
+        <tbody>{list.map(person => <tr key={person.id}><td><div className="who"><Avatar person={person} session={serviceSession} size={34} /><div><b><PersonLink type="profile" id={person.id}>{person.display_name}</PersonLink></b><small>{roleChip(person)}{person.can_manage_people ? ' · 구성원 관리' : ''}</small></div></div></td>
           <td>{person.title || '—'}</td><td>{person.department || '—'}</td><td>{(person.masked || []).includes('phone') ? <span className="lock"><Icon name="lock" size={13} /> 비공개</span> : person.phone || '—'}</td><td>{(person.masked || []).includes('region') ? <span className="lock"><Icon name="lock" size={13} /> 비공개</span> : person.region || '—'}</td>
           <td><Link className="ghost-button small" href={'/admin/people/' + person.id}>보기·수정</Link></td></tr>)}</tbody></table>
         {people && !list.length && <p className="empty">조건에 맞는 구성원이 없어요.</p>}</div>

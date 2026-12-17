@@ -15,7 +15,8 @@ import { consultantScope, scrubCompanyAssignments } from './teamScope.js';
 import { callLogInput } from './phoneConsult.js';
 import { planBulkAccess } from './accessBulk.js';
 import { handlePseudoAccount } from './pseudoAccount.js';
-import { upgradeSeed, withSeedHashes } from './pseudoSync.js';
+import { upgradeSeed, withSeedHashes, notifyPseudoWrite, seedIdSet, countUserRecords } from './pseudoSync.js';
+import { handlePseudoPersonPanel } from './pseudoPersonPanel.js'; // 사람 상세·IR 회차 고치기·미배정에서 빼기
 const makeSeed=makePseudoSeed;
 // 가상 데이터 읽기. 처음이면 예시 데이터. 예시 버전이 바뀌면 통째로 바꾸지 않고, 새 예시 기록만 더하고 손대지 않은 예시만 새 것으로(사람이 만든 기록은 남김).
 function read(){let d;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch{d=null}
@@ -23,10 +24,11 @@ function read(){let d;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch{
  if(!d||!Array.isArray(d.companies)){d=freshSeed();grown=true}
  else if(d.seedVersion!==PSEUDO_SEED_VERSION){d=upgradeSeed(d,makeSeed(),PSEUDO_SEED_VERSION);grown=true}
  if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];
- try{localStorage.setItem(KEY,JSON.stringify(d))}catch{/* 저장소 가득 */}return d}
+ try{localStorage.setItem(KEY,JSON.stringify(d))}catch{/* 저장소 가득 */}if(grown)notifyPseudoWrite();return d}
 const freshSeed=()=>withSeedHashes(makeSeed());
 // 가상 데이터 저장(이 브라우저 사본)
-function save(d){localStorage.setItem(KEY,JSON.stringify(d))}
+// 저장: 이 브라우저 사본에 쓰고, 관리자 공유 가상 저장소에 바뀐 기록만 올린다(modules/pseudoSync.js · 공유를 켠 경우만).
+function save(d){localStorage.setItem(KEY,JSON.stringify(d));notifyPseudoWrite()}
 function pseudoSite(d){return {reply_to:d.mailReplyTo||SITE_DEFAULTS.reply_to,notify_time:validTime(d.notifyTime)?d.notifyTime:SITE_DEFAULTS.notify_time,notify_day_before:d.notifyDayBefore==='off'?'off':'on',defaults:SITE_DEFAULTS,updated_at:null};}
 function uid(k){return'p-'+k+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
 export function pseudoRequest(session,path,options={}){
@@ -38,7 +40,7 @@ export function pseudoRequest(session,path,options={}){
  const own=c=>!!c&&(viewer?.user_kind==='consultant'?!!scope&&(scope.has(c.consultant_id)||assigned.some(row=>row.company_id===c.id&&scope.has(row.consultant_id))):!!viewer?.company_id&&viewer.company_id===c.id);
  const body=dropMaskedContacts(options.body&&typeof options.body==='object'&&'intake_date' in options.body&&/^\/companies(\/[^/]+)?$/.test(path)?{...options.body,intake_date:normalizeIntakeDate(options.body.intake_date,options.body.program_year)||null}:(options.body||{}));
  let out;const cp=path.match(/^\/companies\/([^/?]+)(?:\/(sessions|emails))?/);
- const handled=handlePseudoAccount(d,session,path,method,body)||handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
+ const handled=handlePseudoPersonPanel(d,session,path,method,body)||handlePseudoAccount(d,session,path,method,body)||handlePseudoPeople(d,session,path,method,body)||handlePseudoConsultants(d,session,path,method,body)||handlePseudoOutreach(d,session,path,method,body)||handlePseudoTeam(d,session,path,method,body);
  const snap=method!=='GET'?{companies:Object.fromEntries(d.companies.map(c=>[c.id,JSON.stringify(c)])),sessions:Object.fromEntries(d.sessions.map(c=>[c.id,JSON.stringify(c)]))}:null;
  if(handled){out=handled.out;if(handled.changed)save(d)}
  else if(path==='/companies'&&method==='GET')out=withPseudoAssignments(d,d.companies.filter(c=>!c.archived_at&&(admin||own(c))).map(maskCompanyContacts)).map(c=>scrubCompanyAssignments(c,scope,viewer?.id));
@@ -131,7 +133,12 @@ export function pseudoRequest(session,path,options={}){
  if(snap){let n=0;for(const [key,table] of [['companies','companies'],['sessions','consultation_sessions']]){const now=Object.fromEntries(d[key].map(c=>[c.id,c]));for(const id of Object.keys(now)){const row=now[id];const before=snap[key][id]?JSON.parse(snap[key][id]):null;if(!before){logActivity(d,session,{table_name:table,row_id:id,company_id:key==='companies'?id:row.company_id,action:'INSERT',old_row:null,new_row:row});n++}else if(JSON.stringify(row)!==snap[key][id]){logActivity(d,session,{table_name:table,row_id:id,company_id:key==='companies'?id:row.company_id,action:'UPDATE',old_row:before,new_row:row,changed_keys:diffKeys(before,row)});n++}}for(const id of Object.keys(snap[key]))if(!now[id]){const before=JSON.parse(snap[key][id]);logActivity(d,session,{table_name:table,row_id:id,company_id:key==='companies'?id:before.company_id,action:'DELETE',old_row:before,new_row:null});n++}}if(n)save(d)}
  return options.includeMeta?{data:out,capabilities:{audit:true}}:out
 }
+// 로그인 없는 미리보기(공유 안 함)에서만 쓰는 이 브라우저 사본 되돌리기. 공유 가상 데이터는 pseudoSync.resetSharedPseudo(관리자, 서버 백업 뒤).
 export function resetPseudoData(){localStorage.removeItem(KEY)}
+// 공유 저장소용: 새 예시 데이터(손대지 않은 예시 지문 포함), 예시 id 모음, 사람이 추가한 기록 수
+export function pseudoSeedData(){return freshSeed()}
+export function pseudoSeedInfo(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch{/* 없음 */}return {seedIds:seedIdSet(makeSeed()),seedHashes:d?.seedHashes||{}}}
+export function pseudoUserRecordCount(){return countUserRecords(read(),makeSeed())}
 // 실제 명단 구조 복사(관리자, modules/pseudoRealRoster)와 '보는 사람' 목록에 쓰는 읽기·쓰기
 export function readPseudoData(){return read()}
-export function writePseudoData(next){localStorage.setItem(KEY,JSON.stringify({...next,seedVersion:PSEUDO_SEED_VERSION}))}
+export function writePseudoData(next){localStorage.setItem(KEY,JSON.stringify({...next,seedVersion:PSEUDO_SEED_VERSION}));notifyPseudoWrite()}

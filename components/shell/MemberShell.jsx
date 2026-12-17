@@ -9,11 +9,13 @@ import Footer from './Footer';
 import Feedback from './Feedback';
 import CommandPalette from './CommandPalette';
 import PseudoSwitch from './PseudoSwitch';
+import PseudoStrip from './PseudoStrip';
 import NotificationBell from '../NotificationBell';
 import OutreachAlert, { OUTREACH_OPEN } from '../OutreachAlert';
 import { MEMBER_NAV, navVisible, isHeadProfile, meRole } from './nav';
 import QuickSwitch from './QuickSwitch';
 import { canManagePeople, canSeeAdminSite, isAdminRole } from '../../modules/people';
+import { MeButton } from '../people/PersonPanel';
 
 // 구성원 화면의 공통 틀: 왼쪽 사이드바 + 상단 헤더 + 하단 푸터.
 // active: 현재 메뉴 id, onNavigate(id): 같은 화면 안에서 메뉴를 바꾸는 방법(없으면 주소 이동), badges: { 메뉴id: 문구 }
@@ -82,12 +84,12 @@ export default function MemberShell({ active, onNavigate, badges = {}, title, cr
             }} />}
             <NotificationBell session={pseudoMode ? serviceSession : session} disabled={!!pseudoMode && !admin} refreshKey={notifyKey} />
             <QuickSwitch />
-            <Link className="util-link" href="/settings/profile" title="내 프로필"><Icon name="user" size={16} /><span className="hide-narrow me-name">{profile.display_name || '업무 계정'} 님<em>{meRole(profile)}</em>{pseudoMode && <span className="pseudo-tag">가상</span>}</span></Link>
+            <MeButton profile={profile}><Icon name="user" size={16} /><span className="hide-narrow me-name">{profile.display_name || '업무 계정'} 님<em>{meRole(profile)}</em>{pseudoMode && <span className="pseudo-tag">가상</span>}</span></MeButton>
             {canSeeAdminSite(profile) && <Link className="util-link strong" href={adminHref}><Icon name="shield" size={16} /><span className="hide-narrow">관리자 페이지</span><Icon name="chevron" size={13} className="hide-narrow" /></Link>}
             <button type="button" className="util-link" onClick={onSignOut}><Icon name="logout" size={16} /><span className="hide-narrow">로그아웃</span></button>
           </div>
         </div>
-        {pseudoMode && <div className="pseudo-strip" role="status"><b>가상 미리보기</b><span>이 브라우저에만 저장되는 연습 화면이에요. 실제 데이터는 바뀌지 않지만, 메일 발송 테스트는 허용된 테스트 주소로 실제 발송돼요.</span></div>}
+        <PseudoStrip />
       </header>
       <main className="main" id="main-content">
         {(title || crumbs) && <div className="page-head"><div>{crumbs && <nav className="crumbs" aria-label="현재 위치">{crumbs}</nav>}{title && <h1>{title}</h1>}</div>{onRefresh && <button type="button" className="text-button" onClick={onRefresh}>새로고침</button>}</div>}

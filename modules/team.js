@@ -35,6 +35,7 @@ export function indexAssignments(assignments = []) {
 // 배정이 필요한데 아무도 없는 경영체: 포기·IR 직행·원본에 '없음'으로 적힌 곳·자체 컨설턴트는 빼고 센다.
 export function needsAssignment(company, assigned) {
   if (!company || company.status === '포기' || company.ir_direct || company.status === 'IR 직행') return false;
+  if (company.assign_excluded_at) return false; // 관리자가 '미배정에서 빼기'로 뺀 곳
   if (company.self_consultant === true) return false; // 경영체에서 컨설턴트 구함: 배정 대상 아님
   if (assigned && (assigned.diagnosis.length || assigned.custom.length)) return false;
   return String(company.diagnosis_consultant || '').trim() !== '없음';

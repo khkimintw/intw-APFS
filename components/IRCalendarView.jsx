@@ -2,6 +2,8 @@
 import { useEffect,useMemo,useState } from 'react';
 import { calendarEvents,hasIR,inputInSeoul,IR_FIELDS,irMaterialState,KIND_LABEL,koreanDay,monthGrid,shiftMonth,timestampFromSeoul } from '../modules/irCalendar';
 import { companyIRDate,koreaDate,koreaTimestamp } from '../modules/operationsDashboard';
+import { useApp } from './AppProvider';
+import IrRoundEditor from './ir/IrRoundEditor';
 
 const WEEKDAYS=['일','월','화','수','목','금','토'];
 const KINDS=[['presentation','IR 발표'],['deadline','IR 자료 마감'],['rehearsal','IR 리허설'],['meeting','투자사·기타 미팅']];
@@ -13,32 +15,6 @@ function Flags({company}){
 }
 const monthTitle=month=>{const [y,m]=month.split('-').map(Number);return `${y}년 ${m}월`;};
 const shortDate=date=>`${Number(date.slice(5,7))}/${date.slice(8,10)}`;
-
-function EventDialog({initial,busy,onSave,onClose}){
-  const [draft,setDraft]=useState(()=>({kind:'presentation',round_number:'',title:'',date:'',time:'14:00',note:'',...initial}));
-  const set=(key,value)=>setDraft(old=>({...old,[key]:value}));
-  const meeting=draft.kind==='meeting';
-  const invalid=!draft.date||(meeting?!draft.title.trim():!draft.round_number);
-  async function submit(event){
-    event.preventDefault();if(invalid||busy)return;
-    const ok=await onSave({kind:draft.kind,round_number:draft.round_number?Number(draft.round_number):null,title:draft.title.trim()||null,
-      note:draft.note.trim()||null,starts_at:timestampFromSeoul(`${draft.date}T${draft.time||'00:00'}`)});
-    if(ok)onClose();
-  }
-  return <div className="modal-backdrop"><form className="edit-modal irc-dialog" role="dialog" aria-modal="true" aria-labelledby="irc-dialog-title" onSubmit={submit}>
-    <div className="section-head"><div><h2 id="irc-dialog-title">{initial?.id?'IR 일정 수정':'IR 일정 추가'}</h2><p>한국 시간 기준입니다.</p></div><button type="button" className="icon-button" aria-label="닫기" disabled={busy} onClick={onClose}>×</button></div>
-    <div className="irc-kind-pick" role="radiogroup" aria-label="일정 유형">{KINDS.map(([id,label])=><button type="button" role="radio" key={id} aria-checked={draft.kind===id} className={id} onClick={()=>set('kind',id)}>{label}</button>)}</div>
-    <div className="irc-form">
-      {!meeting&&<label>IR 회차<span className="irc-round-input"><input type="number" min="1" max="999" required value={draft.round_number} onChange={e=>set('round_number',e.target.value)}/>회차</span></label>}
-      <label className={meeting?'wide':''}>{meeting?'미팅 이름':'메모 제목 (선택)'}<input maxLength={120} required={meeting} value={draft.title} placeholder={meeting?'예: 투자사 미팅':'예: 농식품 분야'} onChange={e=>set('title',e.target.value)}/></label>
-      <label>날짜<input type="date" required value={draft.date} onChange={e=>set('date',e.target.value)}/></label>
-      <label>시간 (비우면 미정)<input type="time" value={draft.time} onChange={e=>set('time',e.target.value)}/></label>
-      <label className="wide">메모<textarea rows={3} maxLength={2000} value={draft.note} onChange={e=>set('note',e.target.value)}/></label>
-    </div>
-    <p className="irc-preview">달력 표시 · <b>{meeting?(draft.title||'미팅'):`${draft.round_number||'N'}회차 ${KIND_LABEL[draft.kind]}`}</b></p>
-    <div className="modal-actions"><button type="button" disabled={busy} onClick={onClose}>취소</button><button className="primary" disabled={busy||invalid}>{busy?'저장 중…':'저장'}</button></div>
-  </form></div>;
-}
 
 function EventPanel({event,companies,received,today,busy,onClose,onPick,onEdit,onDelete,onMail,onSetRound,onEditCompany}){
   const round=event.source==='round'?event.record:null;
@@ -54,7 +30,7 @@ function EventPanel({event,companies,received,today,busy,onClose,onPick,onEdit,o
     <dl className="irc-when"><div><dt>일시</dt><dd>{koreanDay(event.date)} {event.time||'시간 미정'}</dd></div>
       {round?.title&&round.kind!=='meeting'&&<div><dt>메모 제목</dt><dd>{round.title}</dd></div>}
       {round?.note&&<div><dt>메모</dt><dd className="irc-note">{round.note}</dd></div>}</dl>
-    {round&&<div className="irc-panel-actions"><button type="button" disabled={busy} onClick={()=>onEdit(round)}>일정 수정</button><button type="button" className="danger-text" disabled={busy} onClick={()=>onDelete(round)}>삭제</button></div>}
+    {round&&<div className="irc-panel-actions"><button type="button" disabled={busy} onClick={()=>onEdit(round)}>{round.kind==='meeting'?'일정 고치기':'회차 고치기'}</button><button type="button" className="danger-text" disabled={busy} onClick={()=>onDelete(round)}>삭제</button></div>}
     {event.source==='company'&&<div className="irc-panel-actions"><button type="button" onClick={()=>onPick(event.record)}>기업 상세 열기</button><button type="button" onClick={()=>onEditCompany(event.record)}>IR 일정 관리</button></div>}
     {(round?.round_number||event.source==='company')&&<div className="irc-members">
       <div className="irc-members-head"><b>{event.source==='round'?`참여 기업 ${members.length}곳`:'기업'}</b>
@@ -136,6 +112,7 @@ function PicksTable({picks,received,rounds,today,ready,onPick,onMail,onEditCompa
 }
 
 export default function IRCalendarView({companies,rounds,roundsError,month,onMonthChange,onPick,ops,onMail,onRefresh,onMoveEvent,onSaveRound,onDeleteRound,onSetCompanyRound,onEditCompany,busy}){
+  const {serviceSession}=useApp(); // 회차 고치기 대화상자(IrRoundEditor)가 직접 저장한다. onSaveRound·onDeleteRound는 예전 호출부 호환용.
   const today=koreaDate();
   const [selectedId,setSelectedId]=useState(null);
   const [dialog,setDialog]=useState(null);
@@ -178,7 +155,7 @@ export default function IRCalendarView({companies,rounds,roundsError,month,onMon
   }
   return <div className="irc">
     <header className="irc-head"><div><h2>회차 일정 {roundsError&&<Badge tone="late">회차 일정 미연결</Badge>}</h2></div>
-      <div className="irc-head-actions"><button type="button" onClick={onRefresh}>새로고침</button><button type="button" className="primary" disabled={!!roundsError} onClick={()=>setDialog({date:month===today.slice(0,7)?today:month+'-01'})}>+ IR 일정 추가</button></div></header>
+      <div className="irc-head-actions"><button type="button" onClick={onRefresh}>새로고침</button><button type="button" className="primary" disabled={!!roundsError} onClick={()=>setDialog({date:month===today.slice(0,7)?today:month+'-01'})}>+ 회차·일정 추가</button></div></header>
     {roundsError&&<p className="alert info">{roundsError}</p>}
     <div className="irc-grid">
       <section className="irc-card irc-cal" aria-label={monthTitle(month)+' IR 달력'}>
@@ -211,8 +188,7 @@ export default function IRCalendarView({companies,rounds,roundsError,month,onMon
       <aside className="irc-side">
         {selected&&<EventPanel key={selected.id} event={selected} companies={companies} received={received} today={today} busy={busy}
           onClose={()=>setSelectedId(null)} onPick={onPick} onMail={onMail} onSetRound={onSetCompanyRound} onEditCompany={onEditCompany}
-          onEdit={round=>setDialog({id:round.id,kind:round.kind,round_number:round.round_number||'',title:round.title||'',note:round.note||'',date:koreaDate(new Date(round.starts_at)),time:inputInSeoul(round.starts_at).slice(11)==='00:00'?'':inputInSeoul(round.starts_at).slice(11)})}
-          onDelete={async round=>{if(window.confirm(`'${selected.label}' 일정을 삭제할까요? 기업의 회차 연결은 유지됩니다.`)&&await onDeleteRound(round))setSelectedId(null);}}/>}
+          onEdit={round=>setDialog({id:round.id})} onDelete={round=>setDialog({id:round.id,deleting:true})}/>}
         <section className="irc-card irc-month-list"><h3>이번 달 IR 일정</h3>
           {monthList.length?<ul>{(showAllMonth?monthList:monthList.slice(0,MONTH_LIST_MAX)).map(item=><li key={item.key}><button type="button" className={item.ids.includes(selectedId)?'on':''} onClick={()=>setSelectedId(item.ids[0])}>
             <i className={`irc-dot ${item.type}`}/><b>{shortDate(item.date)}</b><span>{item.text}{item.extra&&<small> · {item.extra}</small>}</span></button></li>)}</ul>
@@ -225,7 +201,8 @@ export default function IRCalendarView({companies,rounds,roundsError,month,onMon
     </div>
     <PicksTable picks={picks} received={received} rounds={rounds} today={today} ready={!!ops.irReady} onPick={onPick} onMail={onMail} onEditCompany={onEditCompany}/>
     {undo&&<div className="assign-followup" role="status"><span>✓ <b>{undo.event.label}</b> · {shortDate(undo.from)} → {shortDate(undo.to)}로 옮겼습니다.</span><div><button type="button" onClick={revert}>되돌리기</button></div></div>}
-    {dialog&&<EventDialog initial={dialog} busy={busy} onClose={()=>setDialog(null)} onSave={payload=>onSaveRound(dialog.id||null,payload)}/>}
+    {dialog&&<IrRoundEditor session={serviceSession} event={dialog.id?rounds.find(item=>item.id===dialog.id)||null:null} defaults={dialog.id?null:dialog} rounds={rounds||[]} startDeleting={!!dialog.deleting}
+      onSaved={onRefresh} onDeleted={()=>{setSelectedId(null);onRefresh();}} onClose={()=>setDialog(null)}/>}
   </div>;
 }
 

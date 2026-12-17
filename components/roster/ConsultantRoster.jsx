@@ -11,6 +11,7 @@ import { isAdminRole } from '../../modules/people';
 import { DEFAULT_CAPACITY } from '../../modules/consultants';
 import ConsultantFitEditor from '../team/ConsultantFitEditor';
 import { expertiseSuggestions } from '../../modules/consultantRecommend';
+import { PersonLink } from '../people/PersonPanel';
 
 // 한 칸을 바로 고치는 입력. 다른 곳을 누르거나 Enter를 치면 저장하고, Esc는 되돌린다.
 function Cell({ value, onSave, label, type = 'text', width, placeholder }) {
@@ -112,7 +113,7 @@ export default function ConsultantRoster({ variant = 'member' }) {
             const over = row.load > row.capacity;
             return <tr key={row.id} className={row.active ? '' : 'inactive'}>
               <td><input type="checkbox" aria-label={`${row.name} 선택`} checked={checked.includes(row.id)} onChange={() => setChecked(c => c.includes(row.id) ? c.filter(id => id !== row.id) : [...c, row.id])} /></td>
-              <td><Cell label={`${row.name} 이름`} value={row.name} onSave={value => save(row, { name: value })} /></td>
+              <td><Cell label={`${row.name} 이름`} value={row.name} onSave={value => save(row, { name: value })} /> <PersonLink type="consultant" id={row.id} title={`${row.name} 상세 보기`}>상세</PersonLink></td>
               <td><Cell label={`${row.name} 팀`} value={row.team || ''} placeholder="팀" onSave={value => save(row, { team: value })} /></td>
               <td><Cell label={`${row.name} 이메일`} value={row.email || ''} placeholder="이메일" onSave={value => save(row, { email: value })} width={190} /></td>
               <td><button type="button" className="cell-input fit-cell" aria-label={`${row.name} 지역 고르기`} onClick={() => setFitting(row)}>{(row.region || []).join(', ') || <span className="muted">지역 고르기</span>}</button></td>

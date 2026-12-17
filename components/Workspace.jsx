@@ -30,7 +30,7 @@ import ReportVersions from './ReportVersions';
 import { ConsultantToday, ConsultantSchedule, useConsultantSchedule, nextEventText, EventDot } from './consultant/ConsultantViews';
 import { otherYearRecords } from '../modules/reportVersions';
 import { filterCompanies, intakeLabel, intakeOptions } from '../modules/companyFilters';
-import { awaitingConsultant, isSelfConsultant, phoneConsultDone } from '../modules/phoneConsult';
+import { awaitingConsultant, isSelfConsultant, phoneConsultDone, noConsultantLabel } from '../modules/phoneConsult';
 import { companyIntake } from '../modules/intakeDate';
 import ImportPanel from './ImportPanel';
 import { uploadPending } from '../modules/weeklyUpload';
@@ -45,6 +45,7 @@ import { AssignmentView, ASSIGN_NOTICE_SUBJECT, ReportsView, SettlementView, REP
 import { buildCompanyXlsx, downloadBlob, resolveRange } from '../modules/exportXlsx';
 import { canEditSessions, companyReportLabel, isAdmin, REPORT_STATUSES, sessionError, sessionLabel } from '../modules/workflow';
 import { consultantText } from '../modules/team';
+import { usePersonPanel } from './people/PersonPanel';
 
 const blank = { business_name: '', business_registration_number: '', founded_year: '', theme: '', presentation_date: '', program_year: String(new Date().getFullYear()), business_summary: '', consultant_id: '', status: '배정 대기', cooperation_level: '', report_status: '미제출', ir_direct: false, ir_confirmed: false, ir_scheduled_at:'', representative_name:'', representative_phone:'', representative_email:'', representative_birth_year:'', representative_gender:'', contact_name:'', contact_phone:'', contact_email:'', address:'', address_verification:'미확인', notes:'', intween_notes:'' };
 const DETAIL_TABS=[['overview','개요'],['documents','받은 자료'],['sessions','진단·컨설팅'],['analysis','사수래 AI 보고서'],['history','이력']];
@@ -253,6 +254,10 @@ export default function Workspace() {
     catch (problem) { setError(problem.message); return false; }
     finally { mutationLock.current = false; setMutationBusy(false); }
   }
+  // 사람 상세 사이드바의 '담당 경영체'를 누르면 기업 상세로 간다.
+  const personPanel = usePersonPanel();
+  const pickRef = useRef(null);
+  useEffect(() => { personPanel?.setCompanyOpener(id => pickRef.current?.(id)); return () => personPanel?.setCompanyOpener(null); }, [personPanel]);
   function pick(company, target) {
     selectDetailTab(DESTINATION_TABS[target] || lastDetailTabs.current[profile.id+':'+company.id] || 'overview',company.id);
     if(section!=='detail')setReturnTo(section);
@@ -427,6 +432,8 @@ export default function Workspace() {
   const rosterActions = {
     create: async payload => { await rosterApi.create(payload); setToast('컨설턴트를 추가했어요.'); },
     update: async (id, payload) => { await rosterApi.update(id, payload); setToast('저장했어요.'); },
+    // 미배정에서 빼기(input 있음) / 다시 넣기(input 없음). 관리자 전용 서버 함수가 확인하고 활동 기록에 남는다.
+    assignExclusion: (company, input) => mutate(async () => { await apiRequest(serviceSession, `/companies/${company.id}/assign-exclusion`, input ? { method: 'POST', body: input } : { method: 'DELETE' }); await refresh(); }, input ? `${company.business_name}을(를) 미배정에서 뺐어요.` : `${company.business_name}을(를) 미배정 목록에 다시 넣었어요.`),
     importRows: async rows => { const out = await rosterApi.importRows(rows); setToast(`${out.inserted}명을 추가했어요.${out.duplicate ? ` 이미 있는 ${out.duplicate}명은 건너뛰었어요.` : ''}`); return out; },
     toggleActive: row => mutate(() => rosterApi.update(row.id, { active: !row.active }), row.active ? `${row.name}을(를) 비활성으로 바꿨어요. 새 배정에서는 빠져요.` : `${row.name}을(를) 다시 활성화했어요.`),
     remove: async (row, total) => {
@@ -604,6 +611,9 @@ export default function Workspace() {
     setBulk({task:{id:'assign',subject:ASSIGN_NOTICE_SUBJECT,body:'농금원 투자 전 지원사업의 담당 컨설턴트가 배정되었습니다.\n담당 컨설턴트가 기업진단 일정 조율을 위해 곧 연락드릴 예정입니다.'},targets:list});
     setJustAssigned([]);
   }
+  // 사람 상세에서 고친 이름·연락처가 배정 화면 등에 바로 보이게 명단을 다시 읽는다.
+  useEffect(() => { if (personPanel?.personTick) rosterApi.reload(); }, [personPanel?.personTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  pickRef.current = id => { const company = companies.find(item => item.id === id); if (company) pick(company); };
   // IR 회차 일정: 관리자는 IR 캘린더에서 관리, 컨설턴트는 내 일정·오늘 할 일에서 읽기만 한다.
   const loadRounds=useCallback(async()=>{
     try{setIrRounds(await apiRequest(serviceSession,'/ir-events')||[]);setRoundsError('');}
@@ -745,7 +755,7 @@ export default function Workspace() {
       {section==='detail'&&selected&&(()=>{
         const materials=receivedSummary(received,currentSessions);
         const count=materials?Object.values(materials).filter(item=>item.received).length:null;
-        const consultant=consultantText(selected, peopleById[selected.consultant_id]?.display_name || (selected.consultant_id?'배정됨':isSelfConsultant(selected)?'자체 컨설턴트':'미배정'));
+        const consultant=consultantText(selected, peopleById[selected.consultant_id]?.display_name || (selected.consultant_id?'배정됨':noConsultantLabel(selected)));
         const run=analysisRuns.find(item=>item.company_id===selected.id);
         const tabs=DETAIL_TABS.filter(([id])=>id!=='history'||admin||pseudoMode);
         const activeTab=tabs.some(([id])=>id===detailTab)?detailTab:'overview';
@@ -860,7 +870,7 @@ export default function Workspace() {
           <div className="modal-actions"><button type="button" disabled={mutationBusy} onClick={closeEditor}>취소</button><button className="primary" disabled={mutationBusy}>{mutationBusy ? '저장 중…' : admin ? '저장' : '관리자 검토 요청'}</button></div>
         </form>
       </div>}
-      {emailComposeOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeEmail();}}><form className="edit-modal email-compose" role="dialog" aria-modal="true" aria-labelledby="email-compose-title" onSubmit={sendCompanyEmail}><div className="section-head"><div><span className="eyebrow">COMPANY COMMUNICATION</span><h2 id="email-compose-title">{selected?.business_name} 메일 보내기</h2></div><button type="button" className="icon-button" aria-label="메일 창 닫기" disabled={emailSending} onClick={closeEmail}>×</button></div><p className="fine-print">메일은 플랫폼에서 발송되고 시간·횟수·본문이 발송 내역에 저장됩니다. 두 번째 발송부터 제목과 본문에 재발송 표시가 붙습니다.</p>{serviceSession.pseudoMode&&<div className="alert pseudo-email-warning" role="status"><b>Pseudo 실제 메일 테스트</b><br/>전송 버튼을 누르면 실제 이메일이 발송됩니다. GIA·IIA 테스트 주소만 허용되며, 이 내역은 현재 브라우저의 Pseudo 기록에 남습니다.</div>}<div className="form-grid"><label className="span-two">받는 사람<input required type="email" maxLength={240} value={emailDraft.recipient} onChange={event=>setEmailDraft({...emailDraft,recipient:event.target.value})}/></label><label className="span-two">제목<input required maxLength={300} value={emailDraft.subject} onChange={event=>setEmailDraft({...emailDraft,subject:event.target.value})}/></label><label className="span-two">본문<textarea required rows={9} maxLength={8000} value={emailDraft.body} onChange={event=>setEmailDraft({...emailDraft,body:event.target.value})}/></label><label className="checkbox-label span-two"><input type="checkbox" checked={emailDraft.replyToPrevious} onChange={event=>setEmailDraft({...emailDraft,replyToPrevious:event.target.checked})}/> 가능하면 이전 메일 대화에 이어 보내기</label></div><div className="modal-actions"><button type="button" disabled={emailSending} onClick={closeEmail}>취소</button><button className="primary" disabled={emailSending}>{emailSending?'발송 중…':'메일 보내기'}</button></div></form></div>}
+      {emailComposeOpen && <div className="modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)closeEmail();}}><form className="edit-modal email-compose" role="dialog" aria-modal="true" aria-labelledby="email-compose-title" onSubmit={sendCompanyEmail}><div className="section-head"><div><span className="eyebrow">COMPANY COMMUNICATION</span><h2 id="email-compose-title">{selected?.business_name} 메일 보내기</h2></div><button type="button" className="icon-button" aria-label="메일 창 닫기" disabled={emailSending} onClick={closeEmail}>×</button></div><p className="fine-print">메일은 플랫폼에서 발송되고 시간·횟수·본문이 발송 내역에 저장됩니다. 두 번째 발송부터 제목과 본문에 재발송 표시가 붙습니다.</p>{serviceSession.pseudoMode&&<div className="alert pseudo-email-warning" role="status"><b>Pseudo 실제 메일 테스트</b><br/>전송 버튼을 누르면 실제 이메일이 발송됩니다. 내 계정 주소, @intw.co.kr 주소, 등록된 테스트 주소로만 보낼 수 있고, 이 내역은 가상 화면 기록에 남습니다.</div>}<div className="form-grid"><label className="span-two">받는 사람<input required type="email" maxLength={240} value={emailDraft.recipient} onChange={event=>setEmailDraft({...emailDraft,recipient:event.target.value})}/></label><label className="span-two">제목<input required maxLength={300} value={emailDraft.subject} onChange={event=>setEmailDraft({...emailDraft,subject:event.target.value})}/></label><label className="span-two">본문<textarea required rows={9} maxLength={8000} value={emailDraft.body} onChange={event=>setEmailDraft({...emailDraft,body:event.target.value})}/></label><label className="checkbox-label span-two"><input type="checkbox" checked={emailDraft.replyToPrevious} onChange={event=>setEmailDraft({...emailDraft,replyToPrevious:event.target.checked})}/> 가능하면 이전 메일 대화에 이어 보내기</label></div><div className="modal-actions"><button type="button" disabled={emailSending} onClick={closeEmail}>취소</button><button className="primary" disabled={emailSending}>{emailSending?'발송 중…':'메일 보내기'}</button></div></form></div>}
     </div></MemberShell>;
 }
 function Fact({ label, value }) { return <div className="fact"><span>{label}</span><b>{value || '미기재'}</b></div>; }
@@ -885,7 +895,7 @@ function CompanyTable({rows,otherYears,peopleById,onPick,empty,intakeName='접�
         <td>{companyRegion(company)}</td><td>{company.ir_direct&&<Pill tone="blue">IR 직행</Pill>}{(otherYears?.get(company.id)||[]).length>0?<Pill tone="blue">재도전 ({otherYears.get(company.id).map(item=>item.program_year||'이전').join('·')} 이력)</Pill>:/재도전|^(o|y|true|1|예)$/i.test(company.reapplicant||'')&&<Pill tone="blue">재도전</Pill>}</td>
         <td><Pill tone={statusTone(company.status)}>{company.status||'상태 미기재'}</Pill></td>
         {nextOf?<td>{(()=>{const next=nextOf(company);return next==='unscheduled'?<span className="next-event none">일정 미정</span>:next?<span className="next-event"><EventDot type={next.type}/>{nextEventText(next)}</span>:<span className="next-event">—</span>;})()}</td>
-        :<td>{consultantText(company, peopleById[company.consultant_id]?.display_name||(company.consultant_id?'배정됨':isSelfConsultant(company)?'자체 컨설턴트':'미배정'))}</td>}
+        :<td>{consultantText(company, peopleById[company.consultant_id]?.display_name||(company.consultant_id?'배정됨':noConsultantLabel(company)))}</td>}
         <td>{companyIntake(company)||'—'}</td><td>{isActiveRun(run)?<button type="button" className="ai-inline-button" onClick={event=>{event.stopPropagation();onAnalysis?.(company);}}><AIRunInline run={run} estimate={run.simulate_ms||estimateMs(ops.aiRuns)}/></button>:run&&onAnalysis?<button className={`text-button status-${run.status}`} onClick={event=>{event.stopPropagation();onAnalysis(company);}}>{ai}</button>:run?ai:'—'}</td>{onContact&&<td onClick={event=>event.stopPropagation()}><button type="button" className="contact-button" aria-label={`${company.business_name} 연락처 보기`} onClick={()=>onContact(company)}>연락</button></td>}<td><button type="button" className="row-arrow" aria-label={`${company.business_name} ${admin?'미리보기':'보기'}`} onClick={event=>{event.stopPropagation();onPick(company);}}>›</button></td>
       </tr>;
     })}</tbody></table>{empty&&!rows.length&&<div className="empty-state">{onReset?<>조건에 맞는 기업이 없어요. <button type="button" className="text-button" onClick={onReset}>필터 초기화</button></>:'기업이 없습니다. 검색어와 필터를 확인하세요.'}</div>}</div>;

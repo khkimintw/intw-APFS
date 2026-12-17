@@ -1,0 +1,42 @@
+/* 사람 상세 사이드바(오른쪽에서 열림) */
+.pp-backdrop{position:fixed;inset:0;background:rgba(17,17,17,.28);z-index:80;}
+.pp-drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--tile);border-left:1px solid var(--line);z-index:81;display:flex;flex-direction:column;box-shadow:-8px 0 24px rgba(0,0,0,.08);}
+.pp-head{display:flex;gap:12px;align-items:flex-start;padding:18px 18px 12px;border-bottom:1px solid var(--line);}
+.pp-avatar{flex:none;width:44px;height:44px;border-radius:50%;background:var(--brand-soft);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:18px;}
+.pp-head h2{margin:0;font-size:18px;line-height:1.3;}
+.pp-head small{display:block;color:var(--muted);margin-top:2px;}
+.pp-head .icon-button{margin-left:auto;}
+.pp-body{flex:1;overflow:auto;padding:14px 18px 24px;display:flex;flex-direction:column;gap:16px;}
+.pp-section h3{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600;}
+.pp-dl{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;margin:0;}
+.pp-dl dt{color:var(--muted);font-size:13px;}
+.pp-dl dd{margin:0;word-break:break-all;}
+.pp-masked{color:var(--faint);font-size:13px;}
+.pp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;}
+.pp-list li{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:14px;}
+.pp-list small{color:var(--muted);}
+.pp-tags{display:flex;flex-wrap:wrap;gap:4px;}
+.pp-tags span{background:var(--canvas);border-radius:var(--r-s);padding:1px 6px;font-size:12px;}
+.pp-edit{display:flex;flex-direction:column;gap:10px;}
+.pp-edit fieldset{border:1px solid var(--line);border-radius:var(--r-m);padding:10px 12px;display:flex;flex-direction:column;gap:8px;margin:0;}
+.pp-edit legend{font-size:13px;color:var(--muted);padding:0 4px;}
+.pp-edit label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--body);}
+.pp-edit label.pp-check{flex-direction:row;align-items:center;gap:6px;}
+.pp-edit input,.pp-edit select,.pp-edit textarea{font:inherit;}
+.pp-actions{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line);background:var(--tile);}
+.pp-meta{font-size:12px;color:var(--muted);}
+.pp-error{color:var(--bad);font-size:13px;margin:0;}
+.pp-ok{color:var(--ok);font-size:13px;margin:0;}
+.person-link{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px;}
+.person-link:hover{color:var(--brand);text-decoration-color:currentColor;}
+.person-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px;}
+/* IR 회차 고치기 */
+.irr-usage{background:var(--canvas);border-radius:var(--r-m);padding:8px 10px;font-size:13px;display:flex;flex-direction:column;gap:4px;}
+.irr-usage b{color:var(--ink);}
+.irr-danger{border:1px solid var(--bad-soft);background:#fff8f7;border-radius:var(--r-m);padding:10px;display:flex;flex-direction:column;gap:6px;font-size:13px;}
+.irr-danger label{flex-direction:row !important;align-items:center;gap:6px;}
+.assign-excluded-tag{display:inline-block;background:var(--warn-soft);color:var(--warn);border-radius:var(--r-s);padding:0 6px;font-size:12px;margin-left:4px;}
+.irr-time{display:flex;gap:10px;align-items:flex-end;}
+.irr-time .pp-check{flex-direction:row;align-items:center;gap:4px;font-size:13px;}
+.me-button{background:none;border:0;font:inherit;cursor:pointer;}
+.cc-detail{font-size:12px;color:var(--muted);align-self:center;}

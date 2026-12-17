@@ -1,6 +1,7 @@
 // 분기 정산 마감일·제출 상태 불러오기와 바꾸기(브라우저).
-// 가상 미리보기는 서버에 가지 않고 이 브라우저에만 따로 저장한다(공용 가상 기록과 섞지 않음).
+// 가상 미리보기는 실제 정산 표에 가지 않고 따로 저장한다(관리자 공유 가상 저장소에 'settlement_' 묶음으로 함께 올라간다).
 import { defaultDueOn, validDueOn } from './settlementPeriods.js';
+import { notifyPseudoWrite } from './pseudoSync.js';
 
 const PSEUDO_KEY = 'apfs-pseudo-settlement-v1';
 const PSEUDO_ROSTER = 'p-con-1'; // 가상 컨설턴트 화면의 명단 id
@@ -14,7 +15,8 @@ function pseudoStore() {
   }
   return store;
 }
-const savePseudo = store => localStorage.setItem(PSEUDO_KEY, JSON.stringify(store));
+// 가상 정산 기록도 관리자 공유 가상 저장소로 올린다(modules/pseudoSync.js, 'settlement_' 묶음).
+const savePseudo = store => { localStorage.setItem(PSEUDO_KEY, JSON.stringify(store)); notifyPseudoWrite(); };
 
 async function liveFetch(session, path, { method = 'GET', body } = {}) {
   if (!session?.access_token) throw new Error('로그인이 필요합니다. 다시 로그인해 주세요.');

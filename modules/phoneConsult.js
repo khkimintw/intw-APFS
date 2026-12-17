@@ -75,8 +75,23 @@ export const phoneConsultDone = company => phoneConsultState(company).done;
 /** 경영체가 직접 컨설턴트를 구한 곳: 배정·일정 조율·컨설턴트 정산 대상이 아니다(KPI에는 1건씩 센다). */
 export const isSelfConsultant = company => company?.self_consultant === true;
 
-/** 배정 관리에서 '미배정'으로 셀 경영체: 담당 없음 · 포기 아님 · 자체 컨설턴트 아님 */
-export const awaitingConsultant = company => !!company && !company.consultant_id && company.status !== '포기' && !isSelfConsultant(company);
+/** IR 직행(컨설팅 없이 바로 IR): 배정 대상이 아니다. */
+export const isIrDirect = company => company?.ir_direct === true || company?.status === 'IR 직행';
+/** 관리자가 '미배정에서 빼기'로 뺀 경영체 */
+export const isAssignExcluded = company => !!company?.assign_excluded_at;
+/**
+ * 배정 관리에서 '미배정'으로 셀 경영체(모든 화면·서버·가상 화면이 이 한 규칙을 쓴다):
+ * 담당 없음 · 포기 아님 · 자체 컨설턴트 아님 · IR 직행 아님 · 관리자가 빼지 않음 · 숨긴 경영체 아님
+ */
+export const awaitingConsultant = company => !!company && !company.consultant_id && company.status !== '포기' && !isSelfConsultant(company) && !isIrDirect(company) && !isAssignExcluded(company) && !company.archived_at;
+
+/** 담당이 없을 때 보여 줄 말: 미배정이 아닌 이유가 있으면 그 이유(IR 직행·배정 제외·자체 컨설턴트) */
+export function noConsultantLabel(company) {
+  if (isSelfConsultant(company)) return '자체 컨설턴트';
+  if (isIrDirect(company)) return 'IR 직행(배정 불필요)';
+  if (isAssignExcluded(company)) return '배정 제외';
+  return '미배정';
+}
 
 /** 이력 저장 요청 본문 정리(서버·가상 화면 공용). 잘못된 값은 Error. */
 export function callLogInput(body) {

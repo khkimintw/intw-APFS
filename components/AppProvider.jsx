@@ -1,13 +1,15 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SUPABASE_URL, SUPABASE_KEY } from '../lib/public-config';
 import { supabase } from '../lib/supabase';
 import { apiRequest } from '../modules/api';
 import { pseudoRequest } from '../modules/pseudoApi';
+import { usePseudoShare } from './shell/usePseudoShare';
 import Footer from './shell/Footer';
 import { loginEmail } from '../modules/team';
 import { RejoinCard } from './people/AccountWithdraw';
 import { formatDate } from '../modules/format';
+import { PersonPanelProvider } from './people/PersonPanel';
 
 const SIGNUP_DONE = '가입 신청이 접수됐어요. 관리자가 승인하면 이 이메일·비밀번호로 로그인할 수 있어요.';
 const AppContext = createContext(null);
@@ -172,7 +174,9 @@ export default function AppProvider({ children }) {
   const effectiveProfile = pseudoMode && pseudoSelf ? { ...baseProfile, ...pseudoSelf } : baseProfile;
   const serviceSession = useMemo(() => (pseudoMode ? { ...(session || { user: { id: 'preview-user', email: 'preview@local' } }), pseudoMode, pseudoAs } : session), [session, pseudoMode, pseudoAs, previewOnly]);
   const ready = previewOnly ? !!pseudoMode : !!(session && profile?.active && profile?.approved);
+  const { share: pseudoShare, gen: pseudoGen } = usePseudoShare({ pseudoMode, previewOnly, session, profile, onRefresh: () => setPseudoTick(n => n + 1) }); // 가상 화면 공유 저장소
   const ctx = useMemo(() => ({
+    pseudoShare,
     session: session || { user: { id: 'preview-user', email: 'preview@local' } }, serviceSession, profile: effectiveProfile, actualProfile: baseProfile, pseudoMode, setPseudoMode, pseudoAs, setPseudoPersona, liveSession: session,
     isHost: pseudoMode ? pseudoMode === 'admin' : baseProfile?.role === 'host', previewOnly,
     onProfile: next => { if (pseudoMode) setPseudoTick(n => n + 1); else setProfile(next); },
@@ -180,12 +184,12 @@ export default function AppProvider({ children }) {
     onSignOut: previewOnly ? (() => { setPseudoMode(null); }) : (() => signOut()), capabilities,
     // 내 프로필 > 회원 탈퇴 완료: 실제 계정은 로그아웃하고 안내를 띄운다. 가상 화면은 그 사람의 '다시 가입' 화면으로 바뀐다.
     onWithdrawn: async result => { if (pseudoMode) { setPseudoTick(n => n + 1); return; } await signOut(); setFarewell(result || {}); },
-  }), [session, serviceSession, effectiveProfile, baseProfile, pseudoMode, setPseudoMode, pseudoAs, setPseudoPersona, pseudoTick, previewOnly, capabilities]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [session, serviceSession, effectiveProfile, baseProfile, pseudoMode, setPseudoMode, pseudoAs, setPseudoPersona, pseudoTick, previewOnly, capabilities, pseudoShare]); // eslint-disable-line react-hooks/exhaustive-deps
   if (ready && !pseudoMode && !previewOnly && profile?.must_change_password) return <FirstPassword profile={profile} onDone={() => loadProfile(sessionRef.current)} onSignOut={signOut} />;
   // 가상 화면에서 고른 사람이 탈퇴했거나(다시 가입 화면), 다시 가입해 승인 대기면 실제와 같은 화면을 보여 준다.
   if (ready && pseudoMode && pseudoSelf?.withdrawn_at) return <AuthCard><RejoinCard session={serviceSession} profile={pseudoSelf} pseudoMode onRejoined={() => setPseudoTick(n => n + 1)} onLeavePseudo={() => setPseudoPersona({ id: 'p-owner', kind: 'admin' })} /></AuthCard>;
   if (ready && pseudoMode && pseudoSelf?.rejoined_at && !pseudoSelf.approved) return <AuthCard title="다시 가입 · 승인 대기 중"><p>{pseudoSelf.display_name}님이 이전 정보로 다시 가입했어요. 관리자가 ‘계정 및 권한’에서 승인하면 업무 화면을 쓸 수 있어요.</p><p className="alert info">가상 미리보기: 가상 소유자로 바꿔 ‘계정 및 권한’에서 승인해 볼 수 있어요.</p><button type="button" className="primary" onClick={() => setPseudoPersona({ id: 'p-owner', kind: 'admin' })}>가상 소유자로 보기</button></AuthCard>;
-  if (ready) return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>;
+  if (ready) return <AppContext.Provider value={ctx}><PersonPanelProvider><Fragment key={pseudoMode ? 'g' + pseudoGen : 'live'}>{children}</Fragment></PersonPanelProvider></AppContext.Provider>;
   if (!supabase) return <AuthCard title="연결 설정이 필요합니다"><p>이 배포의 Supabase URL과 publishable key가 아직 설정되지 않았습니다. 관리자가 프로젝트 전용 공개 연결값을 설정해야 로그인할 수 있습니다.</p>{PREVIEW_ALLOWED && <button type="button" className="primary" onClick={() => setPreviewOnly(true)}>가상 화면 둘러보기</button>}</AuthCard>;
   if (busy) return <AuthCard title="연결 상태 확인 중"><p role="status">잠시 기다려 주세요.</p></AuthCard>;
   if (session && !profile) return <AuthCard title="계정 권한 확인이 필요합니다"><p role="alert">{message || '프로필을 확인하지 못했습니다. 관리자에게 계정 설정 확인을 요청해 주세요.'}</p><button onClick={() => loadProfile(session)}>다시 확인</button><button onClick={signOut}>로그아웃</button></AuthCard>;

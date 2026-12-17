@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../modules/api';
+import { PersonLink } from '../people/PersonPanel';
 import { KINDS, KIND_LABEL, KIND_SHORT, COMPANY_LABEL, isCompanyConsultant, groupTeams, indexAssignments, needsAssignment, suggestUsername, USERNAME_RE } from '../../modules/team';
 import AccountIssueDialog from './AccountIssueDialog';
 import AddConsultantDialog from './AddConsultantDialog';
@@ -124,7 +125,7 @@ export default function TeamBoard({ session, viewer, onOpenCompany }) {
             const count = k => (byConsultant.get(member.id) || []).filter(row => row.kind === k).length;
             return <div key={member.id} className={`team-col${over === member.id ? ' over' : ''}`} onDragOver={event => allowDrop(member, event)} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(null); }} onDrop={event => { event.preventDefault(); drop(member, event); }}>
               <div className="team-col-head">
-                <b>{member.name}</b>{member.is_head && <span className="team-tag head">헤드</span>}{isCompanyConsultant(member) && <span className="team-tag company">{COMPANY_LABEL}</span>}
+                <b><PersonLink type="consultant" id={member.id}>{member.name}</PersonLink></b>{member.is_head && <span className="team-tag head">헤드</span>}{isCompanyConsultant(member) && <span className="team-tag company">{COMPANY_LABEL}</span>}
                 {admin && <span className={`team-tag ${member.profile_id ? (member.account?.must_change_password ? 'wait' : 'ok') : 'none'}`} title={member.account?.username ? `아이디 ${member.account.username}` : ''}>{member.profile_id ? (member.account?.must_change_password ? '첫 로그인 전' : '계정 있음') : '계정 없음'}</span>}
                 <small>진단 {count('diagnosis')} · 맞춤 {count('custom')}</small>
                 {!isCompanyConsultant(member) && <small className="team-fit"><FitSummary consultant={member} />{canFit(member) && <button type="button" className="text-button" onClick={() => setFitting(member)}>고치기</button>}</small>}

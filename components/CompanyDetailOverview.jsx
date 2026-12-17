@@ -8,6 +8,8 @@ import { formatDate, formatDateTime } from '../modules/format';
 import ContactReveal from './ContactReveal';
 import AddConsultantDialog from './team/AddConsultantDialog';
 import { apiRequest } from '../modules/api';
+import { PersonLink } from './people/PersonPanel';
+import { AssignExclusionControl } from './assign/AssignExclude';
 import { COMPANY_LABEL } from '../modules/team';
 import PhoneConsultPanel from './PhoneConsultPanel';
 
@@ -103,8 +105,9 @@ export default function CompanyDetailOverview({company,otherYears=[],onOpenRecor
     <div className="overview-stack">
       <section className="overview-card"><header><h2>담당 컨설턴트</h2>{admin&&<button type="button" disabled={busy||active<0} onClick={onAssign}>{company.consultant_id?'변경':'배정'}</button>}{admin&&<button type="button" disabled={busy} onClick={openDesignate} title="경영체가 직접 데려온 컨설턴트를 등록·배정">{COMPANY_LABEL}</button>}</header>
         {company.assignments&&(company.assignments.diagnosis.length||company.assignments.custom.length)
-          ?[['diagnosis','기업진단'],['custom','맞춤형 컨설팅']].map(([kind,label])=>{const list=company.assignments[kind],names=list.map(item=>item.name).join(', ');return <div key={kind} className="overview-consultant"><span aria-hidden="true">{names?.[0]||'–'}</span><div><b>{names||'아직 없음'}</b>{list.some(item=>item.company)&&<span className="consultant-company-badge">경영체에서 직접 지정한 컨설턴트</span>}<small>{label}</small></div></div>;})
+          ?[['diagnosis','기업진단'],['custom','맞춤형 컨설팅']].map(([kind,label])=>{const list=company.assignments[kind],names=list.map(item=>item.name).join(', ');return <div key={kind} className="overview-consultant"><span aria-hidden="true">{names?.[0]||'–'}</span><div><b>{list.length?list.map((item,index)=><span key={item.id}>{index?', ':''}<PersonLink type="consultant" id={item.id}>{item.name}</PersonLink></span>):'아직 없음'}</b>{list.some(item=>item.company)&&<span className="consultant-company-badge">경영체에서 직접 지정한 컨설턴트</span>}<small>{label}</small></div></div>;})
           :<div className="overview-consultant"><span aria-hidden="true">{consultant?.[0]||'–'}</span><div><b>{consultant||'미배정'}</b></div></div>}
+        {admin&&session&&<AssignExclusionControl company={company} session={session} onChanged={onCompanyChanged} onToast={onToast}/>}
         {company.self_consultant===true&&<p className="fine-print">경영체에서 컨설턴트 구함{company.self_consultant_note?` · ${company.self_consultant_note}`:''} · 배정·일정 조율·컨설턴트 정산 제외</p>}
       </section>
       {designate&&<AddConsultantDialog session={session} mode="company" company={company} existing={designate} onClose={()=>setDesignate(null)} onDone={onDesignated}/>}

@@ -10,8 +10,11 @@ import {
 } from '../modules/outreach';
 import { uploadOutreachFile } from '../modules/outreachFiles';
 import RecruitTab from './outreach/RecruitTab';
+import IrRoundEditor from './ir/IrRoundEditor';
+import { PersonLink } from './people/PersonPanel';
 import { testRecipientProblem, splitPseudoSend, MAX_REAL_PSEUDO_SENDS } from '../modules/pseudoTestMail';
 import { sendButtonState, sendSummary } from '../modules/outreachComposer';
+import { useApp } from './AppProvider';
 
 const STATUS = {
   upcoming: ['예정', ''], today: ['오늘 보낼 날', 'amber'], overdue: ['지남 · 안 보냄', 'red'], done: ['보냄', 'green'], waiting: ['앞 단계 전', ''],
@@ -23,6 +26,7 @@ const roundName = event => (event?.round_number ? `${event.round_number}회차` 
 
 export default function OutreachView({ session, senderName = '', initialEvent = '', initialStep = '', initialResponse = '', onToast }) {
   const [events, setEvents] = useState(null), [eventId, setEventId] = useState(initialEvent);
+  const [roundEdit, setRoundEdit] = useState(false), [roundsTick, setRoundsTick] = useState(0);
   const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('');
   const [tab, setTab] = useState('steps'), [openStep, setOpenStep] = useState(initialStep);
   // 보내기가 끝나면 창을 닫고 이 페이지에 띄우는 안내('보낸 메일 보기')
@@ -40,7 +44,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
       setEvents(list);
       setEventId(current => current && list.some(item => item.id === current) ? current : (upcomingPresentations(list, today)[0] || list[list.length - 1])?.id || '');
     }).catch(problem => { setEvents([]); setError(problem.message); });
-  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [userId, roundsTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async (quiet = false) => {
     if (!eventId) return;
@@ -129,6 +133,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
         <select value={eventId} onChange={event => { setEventId(event.target.value); setOpenStep(''); }}>
           {(events || []).map(event => <option key={event.id} value={event.id}>{roundName(event)}{eventDate(event) < today ? ' (지난 회차)' : ''}</option>)}
         </select>
+        {eventId && <button type="button" className="text-button" onClick={() => setRoundEdit(true)}>회차 고치기</button>}
       </label>
       {ctx && <div className="ob-facts">
         <span><b>{settings.title}</b></span>
@@ -152,6 +157,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
       : <SettingsTab key={(ctx.campaign?.id || '') + (ctx.campaign?.updated_at || '')} settings={settings} event={ctx.event} senderName={senderName} onSave={value => saveCampaign({ settings: value }, '행사 정보를 저장했어요.')} />}
     {ctx && step && <Composer key={eventId + step.id} session={session} ctx={ctx} step={step} settings={settings} senderName={senderName} eventId={eventId}
       onClose={() => setOpenStep('')} onSent={() => load(true)} onDone={summary => { setOpenStep(''); setTab(current => (current === 'history' ? current : 'steps')); setSnack(summary); load(true); }} onSaveSettings={patch => saveCampaign({ settings: patch })} onSaveTemplate={template => saveCampaign({ templates: { [step.id]: template } }, '이 단계 문안을 저장했어요.')} onToast={onToast} />}
+    {roundEdit && <IrRoundEditor session={session} event={(events || []).find(e => e.id === eventId) || null} rounds={events || []} onSaved={() => { setRoundsTick(n => n + 1); load(true); }} onDeleted={() => { setEventId(''); setRoundsTick(n => n + 1); }} onClose={() => setRoundEdit(false)} />}
   </div>;
 }
 
@@ -436,7 +442,7 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
           {!candidates.length && <p className="empty-state">{step.audience === 'investor' ? 'AC/VC 명단이 비어 있어요. "AC/VC 명단·회신" 탭에서 엑셀 명단을 붙여 넣어 주세요.' : `${ctx.event.round_number || ''}회차로 지정된 경영체가 없어요. IR 캘린더에서 경영체의 회차를 지정해 주세요.`}</p>}
           <ul className="ob-recipients">{visible.map(item => <li key={item.key} className={(picked.has(item.key) ? 'on ' : '') + (previewKey === item.key ? 'previewing' : '')}>
             <label><input type="checkbox" checked={picked.has(item.key)} disabled={!item.email} onChange={() => setPicked(current => { const next = new Set(current); if (next.has(item.key)) next.delete(item.key); else next.add(item.key); return next; })} />
-              <span><b>{item.name}</b>{item.org && <em>{item.org}</em>}<small>{item.email || '이메일 없음'}</small></span></label>
+              <span><b>{String(item.key).startsWith('contact:') ? <PersonLink type="contact" id={String(item.key).slice(8)}>{item.name}</PersonLink> : item.name}</b>{item.org && <em>{item.org}</em>}<small>{item.email || '이메일 없음'}</small></span></label>
             <div className="ob-badges">{item.selected && <span className="pill green">추천</span>}{item.sentThisStep && <span className="pill amber">이 단계 받음</span>}{item.badges.map(badge => <span className="pill" key={badge}>{badge}</span>)}</div>
             <div className="ob-row">
               <button type="button" className="text-button" onClick={() => setPreviewKey(item.key)}>미리보기</button>
@@ -533,6 +539,7 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
   const [query, setQuery] = useState(''), [paste, setPaste] = useState(false), [editing, setEditing] = useState(null), [filter, setFilter] = useState('all');
   const status = new Map(ctx.participants.map(item => [item.contact_id, item.status]));
   const tiers = tierChoices(ctx.campaign);
+  const sharedPseudo = !!useApp()?.pseudoShare?.shared; // 관리자 공유 가상 저장소
   const counts = { applied: 0, confirmed: 0, declined: 0 };
   for (const item of ctx.participants) counts[item.status] = (counts[item.status] || 0) + 1;
   const rows = ctx.contacts.filter(item => (!query || [item.org, item.name, item.email, item.title].join(' ').toLowerCase().includes(query.toLowerCase()))
@@ -546,14 +553,14 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
     catch (problem) { onError(problem.message); }
   }
   return <section className="surface">
-    <div className="section-head"><div><h2>AC/VC 명단 · 이번 회차 회신</h2><p>참여 회신 {counts.applied} · 확정 {counts.confirmed}/{settings.quota || 10} · 불참 {counts.declined} · 명단 {ctx.contacts.length}명</p></div>
+    <div className="section-head"><div><h2>AC/VC 명단 · 이번 회차 회신{session?.pseudoMode && sharedPseudo && <span className="ob-shared-tag" title="가상 화면에서 추가·수정한 명단은 다른 관리자 가상 화면에도 보여요(실제 명단과는 따로).">공유 테스트 명단 · 모두에게 보여요</span>}</h2><p>참여 회신 {counts.applied} · 확정 {counts.confirmed}/{settings.quota || 10} · 불참 {counts.declined} · 명단 {ctx.contacts.length}명</p></div>
       <div className="ob-row"><button type="button" className="ghost-button" onClick={() => setEditing({})}>＋ 한 명 추가</button><button type="button" className="primary" onClick={() => setPaste(true)}>엑셀에서 붙여넣기</button></div></div>
     <p className="fine-print ob-tight">회신 메일이 오면 '이번 회차 회신'을 바꿔 주세요. 검토 중이면 <b>참여 회신</b>, 모시기로 하면 <b>확정</b>. 확정된 분의 운용사는 다음 차수 모집에서 빠지고, 확정된 분께 확정 메일 알림이 떠요(정원이 차면 바로). '안내 차수'가 있으면 그 차수 모집부터 받아요(1차 대상은 1차부터, 3차 대상은 3차부터). 차수가 비어 있으면 '최근 참여'는 1차, 최근 1년 참여는 2차부터예요.</p>
     <div className="ob-row ob-filters"><input className="ob-search" placeholder="기관·이름·이메일 검색" value={query} onChange={event => setQuery(event.target.value)} />
       <div className="tabs" role="tablist" aria-label="회신 상태">{[['all', '전체'], ['applied', '참여 회신'], ['confirmed', '확정'], ['declined', '불참'], ['none', '회신 없음']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div></div>
     {ctx.contacts.length ? <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>안내 차수</th><th>최근 참여</th><th>참여 연도</th><th>이번 회차 회신</th><th aria-label="관리" /></tr></thead>
       <tbody>{rows.map(contact => <tr key={contact.id} className={contact.active === false ? 'off' : ''}>
-        <td>{contact.org || '—'}</td><td><b>{contact.name}</b>{contact.title && <small>{contact.title}</small>}</td><td>{contact.email}</td>
+        <td>{contact.org || '—'}</td><td><b><PersonLink type="contact" id={contact.id}>{contact.name}</PersonLink></b>{contact.title && <small>{contact.title}</small>}</td><td>{contact.email}</td>
         <td><select aria-label={contact.name + ' 안내 차수'} value={contact.tier || ''} onChange={event => patch(contact, { tier: event.target.value ? Number(event.target.value) : null })}><option value="">—</option>{[...new Set([...tiers, ...(contact.tier ? [contact.tier] : [])])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n}차</option>)}</select></td>
         <td><input type="checkbox" aria-label={contact.name + ' 최근 참여'} checked={!!contact.recent_participant} onChange={event => patch(contact, { recent_participant: event.target.checked })} /></td>
         <td>{contact.last_year || '—'}</td>

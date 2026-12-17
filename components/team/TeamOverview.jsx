@@ -4,6 +4,7 @@ import { teamSummary, teamsForViewer } from '../../modules/teamScope';
 import { koreaDate } from '../../modules/operationsDashboard';
 import { KIND_SHORT } from '../../modules/team';
 import { FitSummary } from './ConsultantFitEditor';
+import { PersonLink } from '../people/PersonPanel';
 
 const md = date => (date ? `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}` : '');
 const sessionText = session => (session ? `${md(session.scheduled_on)} ${session.kind === 'diagnosis' ? '진단' : `${session.round_number || ''}회차`}` : '');
@@ -40,7 +41,7 @@ export default function TeamOverview({ data, viewer, onOpenCompany, onEditFit })
     <div className="team-ov-list">{summary.members.map(member => { const rows = rowsOf(member), expanded = open[member.consultant.id] ?? (rows.length <= 6);
       return <section key={member.consultant.id} className="surface team-ov-member">
         <header>
-          <div><b>{member.consultant.name}</b>{member.isHead && <span className="team-tag head">팀장 · 직접 담당</span>}
+          <div><b><PersonLink type="consultant" id={member.consultant.id}>{member.consultant.name}</PersonLink></b>{member.isHead && <span className="team-tag head">팀장 · 직접 담당</span>}
             <small className="team-ov-fit"><FitSummary consultant={member.consultant} />{onEditFit && <button type="button" className="text-button" onClick={() => onEditFit(member.consultant)}>고치기</button>}</small></div>
           <ul className="team-ov-counts">
             <li>경영체 <b>{member.counts.companies}</b><small>진단 {member.counts.diagnosis} · 맞춤 {member.counts.custom}</small></li>
