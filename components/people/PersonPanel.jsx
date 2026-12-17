@@ -51,9 +51,11 @@ export function PersonPanelProvider({ children }) {
 export function PersonLink({ type = 'profile', id, children, className = '', title }) {
   const panel = usePersonPanel();
   if (!panel || !id || panel.canOpen?.(type, id) === false) return <>{children}</>;
-  return <button type="button" className={'person-link ' + className} title={title || '상세 보기'}
-    onClick={event => { event.stopPropagation(); event.preventDefault(); panel.openPerson({ type, id }); }}
-    onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} draggable={false}>{children}</button>;
+  // 버튼·링크 안에도 들어가므로 <button> 대신 role=button 인 span(버튼 안 버튼 금지 규칙 회피). Enter·Space로도 열린다.
+  const open = event => { event.stopPropagation(); event.preventDefault(); panel.openPerson({ type, id }); };
+  return <span role="button" tabIndex={0} className={'person-link ' + className} title={title || '상세 보기'}
+    onClick={open} onPointerDown={event => event.stopPropagation()}
+    onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter' || event.key === ' ') open(event); }} draggable={false}>{children}</span>;
 }
 
 /** 위 막대의 '내 이름': 누르면 내 상세 사이드바가 열린다(로그인 없는 미리보기는 내 프로필 화면으로). */

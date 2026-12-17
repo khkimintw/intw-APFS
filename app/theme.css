@@ -393,3 +393,9 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .key-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .key-form,.key-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
 .key-form input{flex:1 1 280px;min-width:0;border:1px solid #dbe3e8;border-radius:6px;padding:9px 11px;font-family:ui-monospace,monospace}
+
+/* 의견 보내기: 긴급 체크는 머리줄 ✕ 왼쪽에 작게 */
+.fb-head{gap:8px}.fb-head>b{margin-right:auto}
+.fb-urgent-mini{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--bad);cursor:pointer;padding:2px 8px;border:1px solid var(--line);border-radius:999px;line-height:1.6}
+.fb-urgent-mini input{width:13px;height:13px;margin:0;accent-color:var(--bad)}
+.fb-urgent-mini.on{border-color:var(--bad);background:var(--bad-soft)}

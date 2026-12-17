@@ -1,5 +1,7 @@
-// 컨설턴트 추천. 지역 일치 + 전문분야 + 남은 정원으로 점수를 매기는 순수 함수 모음.
+// 컨설턴트 추천. 지역 일치 + 전문분야 + 남은 정원 + (알 수 있으면) 대략 이동 거리로 점수를 매기는 순수 함수 모음.
 import { workloadByConsultant } from './consultants.js';
+import { areaOf, approxKm, distanceText } from './regionCentroids.js';
+import { baseOf } from './visitRoute.js';
 
 export const PROVINCES = [
   ['서울', /^서울/], ['부산', /^부산/], ['대구', /^대구/], ['인천', /^인천/], ['광주', /^광주/], ['대전', /^대전/], ['울산', /^울산/], ['세종', /^세종/],
@@ -57,8 +59,27 @@ export function expertiseSuggestions(companies = [], limit = 30) {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).slice(0, limit).map(([tag]) => tag);
 }
 
-/** 한 컨설턴트의 점수와 이유. 정원이 찼으면 full=true. */
-export function scoreConsultant(company, consultant, load) {
+/** 거리 가점: 가까울수록 높다(지역 일치 50점보다 작게 둬 시·도 규칙을 뒤집지 않는다). */
+export function distanceScore(km) {
+  if (km == null) return 0;
+  return km <= 20 ? 15 : km <= 40 ? 12 : km <= 70 ? 8 : km <= 120 ? 4 : 0;
+}
+// 같은 경영체 배열로 여러 번 추천할 때 컨설턴트 기준점을 한 번만 계산한다.
+const baseCache = new WeakMap();
+function cachedBase(consultant, companies) {
+  if (!companies || typeof companies !== 'object') return baseOf(consultant, []);
+  let map = baseCache.get(companies);
+  if (!map) { map = new Map(); baseCache.set(companies, map); }
+  const key = consultant.id + '|' + JSON.stringify(consultant.region || '');
+  if (!map.has(key)) map.set(key, baseOf(consultant, companies));
+  return map.get(key);
+}
+
+/**
+ * 한 컨설턴트의 점수와 이유. 정원이 찼으면 full=true.
+ * base(출발 기준점, visitRoute.baseOf)가 시·군·구 단위이면 대략 거리(km)를 점수와 이유에 넣는다.
+ */
+export function scoreConsultant(company, consultant, load, base = undefined) {
   const reasons = [];
   let score = 0;
   const province = provinceOf(company.address);
@@ -72,15 +93,22 @@ export function scoreConsultant(company, consultant, load) {
   const full = used >= capacity;
   score += full ? -100 : Math.round(20 * (1 - used / capacity));
   reasons.push(`담당 ${used}/${capacity}${full ? ' (정원 참)' : ''}`);
-  return { score, reasons, full, regionMatch, used, capacity };
+  const start = base === undefined ? baseOf(consultant, []) : base;
+  const target = start?.level === 'city' ? areaOf(company.address) : null;
+  const km = target?.level === 'city' ? approxKm(start, target) : null;
+  if (km != null) {
+    score += distanceScore(km);
+    reasons.push(`${start.key === target.key ? '같은 시·군·구 · ' : ''}${start.label}에서 ${distanceText(km)}`);
+  }
+  return { score, reasons, full, regionMatch, used, capacity, km, base: start || null };
 }
 
 /** 활성 컨설턴트 중 상위 후보. 정원이 찬 사람은 맨 뒤로 보낸다. */
 export function recommend(company, consultants, companies, { limit = 3, load } = {}) {
   const current = load || workloadByConsultant(companies);
   return (consultants || []).filter(item => item.active !== false)
-    .map(consultant => ({ consultant, ...scoreConsultant(company, consultant, current) }))
-    .sort((a, b) => Number(a.full) - Number(b.full) || b.score - a.score || a.used - b.used || String(a.consultant.name).localeCompare(String(b.consultant.name), 'ko'))
+    .map(consultant => ({ consultant, ...scoreConsultant(company, consultant, current, cachedBase(consultant, companies)) }))
+    .sort((a, b) => Number(a.full) - Number(b.full) || b.score - a.score || (a.km ?? 999) - (b.km ?? 999) || a.used - b.used || String(a.consultant.name).localeCompare(String(b.consultant.name), 'ko'))
     .slice(0, limit)
     .map(item => ({ ...item, text: item.reasons.join(' · ') }));
 }

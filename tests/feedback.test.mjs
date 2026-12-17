@@ -28,7 +28,7 @@ test('status codes map to admin labels and plain user sentences', () => {
   for (const code of CLAUDE_CODES) assert.ok(claudeLabel(code));
   assert.equal(claudeLabel('pr_open'), 'PR 열림');
   assert.equal(claudeLabel('no_key'), '키 없음');
-  assert.equal(claudeUserText({ urgent: true, claude_status: 'proposed' }), 'Claude가 수정안을 만들었어요 · 관리자 검토 중');
+  assert.equal(claudeUserText({ urgent: true, claude_status: 'proposed' }), '수정안을 만들었어요 · 관리자 검토 중');
   assert.equal(claudeUserText({ urgent: true, claude_status: 'no_key' }), '관리자가 API 키를 등록하면 진행돼요');
   assert.equal(claudeUserText({ urgent: false, claude_status: 'none' }), '');
   assert.equal(initialClaudeStatus(false, { ready: true }), 'none');

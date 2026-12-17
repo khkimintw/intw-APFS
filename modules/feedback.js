@@ -21,10 +21,10 @@ export function feedbackMigrationPath(feedbackId, now = new Date()) {
 // Claude 처리 상태 코드 → 관리자용 짧은 이름, 사용자용 문장, 배지 색.
 export const CLAUDE_STATUS = {
   none: { label: '—', user: '', tone: '' },
-  queued: { label: '대기', user: 'Claude가 곧 살펴볼 거예요', tone: 'amber' },
-  running: { label: '분석 중', user: 'Claude가 화면을 살펴보고 있어요', tone: 'blue' },
-  proposed: { label: '수정안 준비', user: 'Claude가 수정안을 만들었어요 · 관리자 검토 중', tone: 'blue' },
-  pr_open: { label: 'PR 열림', user: 'Claude가 수정안을 만들었어요 · 관리자 검토 중', tone: 'blue' },
+  queued: { label: '대기', user: '긴급으로 접수됐어요', tone: 'amber' },
+  running: { label: '분석 중', user: '살펴보고 있어요', tone: 'blue' },
+  proposed: { label: '수정안 준비', user: '수정안을 만들었어요 · 관리자 검토 중', tone: 'blue' },
+  pr_open: { label: 'PR 열림', user: '수정안을 만들었어요 · 관리자 검토 중', tone: 'blue' },
   applied: { label: '반영됨', user: '수정이 반영됐어요', tone: 'green' },
   failed: { label: '실패', user: '자동 수정안을 만들지 못했어요 · 관리자가 직접 확인해요', tone: 'red' },
   no_key: { label: '키 없음', user: '관리자가 API 키를 등록하면 진행돼요', tone: '' },

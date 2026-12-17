@@ -14,6 +14,9 @@ import { downloadManagementLog, downloadSettlementClaim } from '../modules/repor
 import { SettlementPeriodList, SettlementTargets, useSettlement } from './settlement/SettlementSchedule';
 import { ConsultantNames } from './people/PersonName';
 import { awaitingConsultant, isSelfConsultant } from '../modules/phoneConsult';
+import { areaOf, approxKm, distanceText } from '../modules/regionCentroids';
+import { baseOf } from '../modules/visitRoute';
+import { VisitRoutePanel } from './consultant/VisitRoute';
 
 const tone = status => status === '제출 완료' ? 'green' : status === '미제출' ? 'amber' : status ? 'blue' : '';
 const Badge = ({ children, tone: t }) => <span className={`pill ${t || ''}`}>{children}</span>;
@@ -71,6 +74,7 @@ export function AssignmentView({ companies, peopleById, people = [], sessions = 
     })()}
     {admin&&onMove&&<AssignBoard companies={companies} consultants={people} onMove={onMove} onQuickAssign={onQuickAssign} onPick={onPick} busy={mutationBusy} roster={rosterActions} onAutoAssign={onAutoAssign} onApplyBatch={onApplyBatch} session={session} onBootstrapDone={onBootstrapDone}/>}
     {admin&&<RegionMatchingPanel companies={companies} people={people} sessions={sessions} onAssign={onAssign} onBatchAssign={onBatchAssign} onOpenBatch={onOpenBatch} onPick={onPick} loading={loading} mutationBusy={mutationBusy}/>}
+    {admin&&!loading&&<VisitRoutePanel companies={companies} sessions={sessions} people={people} peopleById={peopleById} onPick={onPick}/>}
     <section className="assign-done" aria-labelledby="assign-done-title">
       <div className="section-head"><div><h3 id="assign-done-title">배정 완료 기업 <span className="pill">{assigned.length}곳</span></h3>
         {admin&&<p>경영체와 담당 컨설턴트에게 배정 안내 메일을 여기서 함께 보냅니다. 컨설턴트 안내는 아래에 있어요.</p>}</div>
@@ -106,6 +110,7 @@ function areaParts(address) {
 }
 function regionCandidates(company,companies,people,sessions) {
   const target=areaParts(company.address);
+  const spot=areaOf(company.address); // 시·군·구 중심 좌표(대략)
   const activeByConsultant={}, visitsByConsultant={};
   const companyById=Object.fromEntries(companies.map(item=>[item.id,item]));
   for(const item of companies) {
@@ -129,10 +134,24 @@ function regionCandidates(company,companies,people,sessions) {
         proximity=Math.max(proximity,level);
       }
       const active=activeByConsultant[person.id]||0, visits=visitsByConsultant[person.id]||0;
+      // 대략 거리: 출발 기준점(등록 지역 또는 담당 경영체가 많은 곳)과 진행 중인 담당 경영체 중 가장 가까운 곳
+      let km=null, from='';
+      if(spot?.level==='city'){
+        const base=baseOf(person,companies);
+        if(base?.level==='city'){km=approxKm(base,spot);from=base.label;}
+        for(const item of companies){
+          if(item.consultant_id!==person.id||item.id===company.id||item.status==='포기'||/완료/.test(item.status||''))continue;
+          const area=areaOf(item.address);
+          if(area?.level!=='city')continue;
+          const d=approxKm(area,spot);
+          if(km===null||d<km){km=d;from=item.business_name;}
+        }
+      }
+      const distance=km===null?'':distanceText(km);
       const fit=proximity===3?'같은 시·군·구':proximity===2?'같은 시·군 권역':proximity===1?'같은 시·도':target?'기존 지역 이력 없음':'주소 미확인';
       const load='담당 '+active+'개 · 30일 내 방문 '+visits+'건';
-      return {person,proximity,active,visits,fit,load};
-    }).sort((a,b)=>b.proximity-a.proximity||(a.active+a.visits*2)-(b.active+b.visits*2)||String(a.person.display_name).localeCompare(String(b.person.display_name),'ko'));
+      return {person,proximity,active,visits,fit,load,km,from,distance};
+    }).sort((a,b)=>(a.km??999)-(b.km??999)||b.proximity-a.proximity||(a.active+a.visits*2)-(b.active+b.visits*2)||String(a.person.display_name).localeCompare(String(b.person.display_name),'ko'));
 }
 
 export function RegionMatchingPanel({companies,people,sessions,onAssign,onBatchAssign,onOpenBatch,onPick,loading,mutationBusy}) {
@@ -156,7 +175,7 @@ export function RegionMatchingPanel({companies,people,sessions,onAssign,onBatchA
   }
   return <section className="region-match-panel" aria-label="지역 기반 담당자 추천">
     <div className="region-match-heading"><div><span className="eyebrow">컨설턴트 이동 부담을 고려한 배정</span><h3>미배정 경영체 지역 매칭 <span className="pill">{unassigned.length}건</span></h3><p>같은 시·군·구의 기존 담당 이력을 우선 찾고, 같은 권역과 담당량을 함께 비교합니다.</p></div><label>지역 필터<select value={areaFilter} onChange={event=>setAreaFilter(event.target.value)}>{areas.map(area=><option key={area}>{area}</option>)}</select></label></div>
-    <div className="region-match-note"><span aria-hidden="true">ⓘ</span><span>추천은 등록 주소와 기존 배정 지역을 이용한 행정구역 기준입니다. 실제 이동 km·교통시간은 계산하지 않으므로 주소 확인 후 지도 경로를 확인해 주세요. 주소 미입력 {missingAddress}건</span></div>
+    <div className="region-match-note"><span aria-hidden="true">ⓘ</span><span>추천은 가까운 순입니다. 거리는 시·군·구 중심 좌표의 직선거리 × 1.3으로 낸 대략값(차로 시간은 평균 60km/h + 10분)이며, 컨설턴트의 등록 지역 또는 진행 중인 담당 경영체 중 가장 가까운 곳에서 잽니다. 실제 경로는 지도에서 확인해 주세요. 주소 미입력 {missingAddress}건</span></div>
     {!loading&&rows.length>0&&<div className="region-bulk-bar">
       <label className="region-check-all"><input type="checkbox" checked={allOn} disabled={mutationBusy} onChange={()=>setChecked(allOn?[]:rows.map(company=>company.id))}/> 전체 선택 <small>{selectedRows.length}/{rows.length}곳</small></label>
       <div><button type="button" disabled={!selectedRows.length||mutationBusy} onClick={()=>onOpenBatch(selectedRows.map(company=>company.id))}>직접 골라 배정</button>
@@ -170,7 +189,7 @@ export function RegionMatchingPanel({companies,people,sessions,onAssign,onBatchA
       return <article className={`region-match-card${checked.includes(company.id)?' checked':''}`} key={company.id}>
         <input type="checkbox" className="region-check" aria-label={company.business_name+' 일괄 배정 선택'} checked={checked.includes(company.id)} disabled={mutationBusy} onChange={()=>toggle(company.id)}/>
         <div className="region-company"><button type="button" className="company-name-button" onClick={()=>onPick(company)}><b>{company.business_name}</b></button><span title={company.address || ''}>{area?.label || '주소 미확인'}{company.address ? ' · '+company.address : ''}</span><a href={company.address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(company.address):undefined} target="_blank" rel="noreferrer" aria-disabled={!company.address} onClick={event=>{if(!company.address)event.preventDefault();}}>위치 확인 ↗</a></div>
-        {candidates.length?<div className="region-recommendation"><label>배정 후보<select value={picked} disabled={mutationBusy} onChange={event=>setChosen(current=>({...current,[company.id]:event.target.value}))}>{candidates.map(item=><option key={item.person.id} value={item.person.id}>{item.person.display_name||'업무 담당자'} · {item.fit} · {item.load}</option>)}</select></label><div className="region-fit"><b>{selected?.fit}</b><span>{selected?.load}</span><small>{selected?.proximity>=2?'기존 담당 경영체의 같은 생활권 이력을 확인했습니다.':selected?.proximity===1?'같은 시·도 안의 기존 담당 이력을 참고했습니다.':'지역 이력이 없어 담당량이 적은 컨설턴트를 우선 제안합니다.'}</small></div><button type="button" className="primary" disabled={!picked||mutationBusy} onClick={()=>onAssign(company,picked)}>배정</button></div>:<div className="region-fit empty">승인·활성된 컨설턴트 계정이 없습니다.</div>}
+        {candidates.length?<div className="region-recommendation"><label>배정 후보<select value={picked} disabled={mutationBusy} onChange={event=>setChosen(current=>({...current,[company.id]:event.target.value}))}>{candidates.map(item=><option key={item.person.id} value={item.person.id}>{item.person.display_name||'업무 담당자'} · {item.distance?item.distance+' · ':''}{item.fit} · {item.load}</option>)}</select></label><div className="region-fit"><b>{selected?.fit}{selected?.distance?' · '+selected.distance:''}</b><span>{selected?.load}</span>{selected?.distance&&<small>{selected.from}에서 잰 대략 거리</small>}<small>{selected?.proximity>=2?'기존 담당 경영체의 같은 생활권 이력을 확인했습니다.':selected?.proximity===1?'같은 시·도 안의 기존 담당 이력을 참고했습니다.':'지역 이력이 없어 담당량이 적은 컨설턴트를 우선 제안합니다.'}</small></div><button type="button" className="primary" disabled={!picked||mutationBusy} onClick={()=>onAssign(company,picked)}>배정</button></div>:<div className="region-fit empty">승인·활성된 컨설턴트 계정이 없습니다.</div>}
       </article>;
     })}</div>:<div className="empty-state">현재 배정 대기 중인 경영체가 없습니다.</div>}
   </section>;

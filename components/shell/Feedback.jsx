@@ -67,7 +67,7 @@ export default function Feedback({ session }) {
       const saved = await apiRequest(session, '/feedback', { method: 'POST', body: { kind, message: text.trim(), page: currentPage(), ...(urgent ? { urgent: true } : {}), ...(screenshot_path ? { screenshot_path } : {}) } });
       const status = saved?.claude_status;
       setText(''); setUrgent(false); setShot(null);
-      setNote({ ok: true, text: !urgent ? '보내 주셔서 고맙습니다. 운영팀이 확인할게요.' : status === 'no_key' ? '긴급 의견으로 보냈어요. 관리자가 API 키를 등록하면 Claude가 살펴봐요.' : status === 'limited' ? '긴급 의견으로 보냈어요. 오늘 자동 처리 한도를 넘어 관리자가 직접 확인해요.' : '긴급 의견으로 보냈어요. Claude가 살펴보고 관리자가 검토할게요.' });
+      setNote({ ok: true, text: !urgent ? '보내 주셔서 고맙습니다. 운영팀이 확인할게요.' : status === 'no_key' ? '긴급 의견으로 보냈어요. 운영팀이 바로 확인할게요.' : status === 'limited' ? '긴급 의견으로 보냈어요. 오늘 자동 처리 한도를 넘어 관리자가 직접 확인해요.' : '긴급 의견으로 보냈어요. 바로 살펴볼게요.' });
       setMine(null); setTimeout(() => { setTab('mine'); setNote(null); }, 1400);
     } catch (error) { setNote({ ok: false, text: error.message || '보내지 못했어요. 잠시 후 다시 시도해 주세요.' }); }
     finally { setBusy(false); }
@@ -75,7 +75,7 @@ export default function Feedback({ session }) {
 
   return <div className="fb-wrap" ref={box}>
     {open && <div className={`fb-panel${capturing ? ' fb-hidden' : ''}`} aria-label="의견 보내기" role="dialog" onPaste={tab === 'write' ? paste : undefined}>
-      <div className="fb-head"><b>의견 보내기</b><button type="button" className="icon-plain" aria-label="닫기" onClick={() => setOpen(false)}><Icon name="close" size={16} /></button></div>
+      <div className="fb-head"><b>의견 보내기</b>{tab === 'write' && <label className={`fb-urgent-mini${urgent ? ' on' : ''}`} title="긴급하면 체크하세요"><input type="checkbox" checked={urgent} onChange={event => setUrgent(event.target.checked)} />긴급</label>}<button type="button" className="icon-plain" aria-label="닫기" onClick={() => setOpen(false)}><Icon name="close" size={16} /></button></div>
       <div className="tabs fb-tabs" role="tablist">{[['write', '의견 쓰기'], ['mine', '내가 보낸 의견']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>
       {tab === 'write' ? <form className="fb-form" onSubmit={send}>
         <div className="seg" role="group" aria-label="의견 종류">{FEEDBACK_KINDS.map(([value, label]) => <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}</div>
@@ -87,11 +87,7 @@ export default function Feedback({ session }) {
           {!shot && <small className="muted">붙여넣기(Ctrl+V)도 돼요</small>}
         </div>
         {shot && <div className="fb-thumb"><button type="button" className="fb-thumb-img" onClick={() => setZoom(shot.url)} aria-label="캡처 크게 보기"><img src={shot.url} alt="첨부한 화면 캡처" /></button><button type="button" className="text-button" onClick={() => setShot(null)}>캡처 빼기</button></div>}
-        <label className={`fb-urgent${urgent ? ' on' : ''}`}>
-          <input type="checkbox" checked={urgent} onChange={event => setUrgent(event.target.checked)} />
-          <span className="fb-urgent-box" aria-hidden="true">{urgent ? '✓' : ''}</span>
-          <span><b>긴급(Urgent)</b><small>체크하면 Claude가 바로 살펴보고 고칠 방법을 만들어요. 관리자가 검토한 뒤 반영돼요.</small></span>
-        </label>
+        
         <div className="fb-foot">{note ? <span role="status" className={note.ok ? 'ok-text' : 'err-text'}>{note.text}</span> : <small>{text.length}/{MAX_MESSAGE}</small>}<button className={urgent ? 'primary danger-fill' : 'primary'} disabled={busy || !text.trim()}>{busy ? '보내는 중…' : urgent ? '긴급으로 보내기' : '보내기'}</button></div>
       </form> : <div className="fb-mine">
         {mineError && <p className="err-text" role="alert">{mineError}</p>}
