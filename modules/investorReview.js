@@ -178,6 +178,120 @@ export function fitTables(xml, slideHeight, bottom = 0.94, floor = 0.55) {
   }
 }
 
+// ---- 투자사가 많거나 의견이 길 때: 표 행 늘리기 · 글자 줄이기 · 슬라이드 나누기 ----
+const EMU_PER_PT = 12700;
+const ROW_TOKEN = /\{\{([A-Z]+(?:_[A-Z]+)*)_(\d+)\}\}/g;
+const SECTION_TOKEN = /\{\{(?:MARKET|PRODUCT|TEAM|OVERALL|COMMENT|OPINION)_(\d+)\}\}/;
+
+/** 글자 폭을 대략 잡아(한글·한자 1em, 그 밖 0.55em, 띄어쓰기 0.3em) 칸 너비에서 몇 줄이 되는지 센다. */
+export function estimateTextLines(text, widthPt, sizePt) {
+  const perLine = Math.max(1, widthPt / sizePt);
+  return String(text ?? '').split('\n').reduce((sum, line) => {
+    let em = 0;
+    for (const ch of line) em += /[ᄀ-ᇿ　-鿿가-힣＀-￯]/.test(ch) ? 1 : ch === ' ' ? 0.3 : 0.55;
+    return sum + Math.max(1, Math.ceil(em * 1.04 / perLine));
+  }, 0);
+}
+
+/** 행 높이 목록을 한 장에 들어가는 만큼씩 나눈다. 장 수는 최소로 하되 장마다 비슷한 양이 되게 고른다.
+ *  한 행이 한 장보다 커도 그 행 혼자 한 장을 쓴다. */
+export function planSectionPages(heights, available) {
+  const fill = limit => {
+    const pages = [];
+    let current = [], used = 0;
+    heights.forEach((h, i) => {
+      if (current.length && used + h > limit) { pages.push(current); current = []; used = 0; }
+      current.push(i); used += h;
+    });
+    if (current.length) pages.push(current);
+    return pages;
+  };
+  const greedy = fill(available);
+  if (greedy.length < 2) return greedy;
+  // 9행 + 1행처럼 한쪽만 꽉 차지 않게, 같은 장 수 안에서 한 장 한도를 가장 낮춰 본다.
+  const total = heights.reduce((a, b) => a + b, 0);
+  for (let limit = Math.max(total / greedy.length, ...heights); limit < available; limit += available / 40) {
+    const balanced = fill(limit);
+    if (balanced.length <= greedy.length) return balanced;
+  }
+  return greedy;
+}
+
+// 양식 표에 칸이 모자라면(기본 양식 10곳) 마지막 번호 행을 복사해 번호를 이어 붙인다.
+function extendTableRows(xml, count) {
+  let extended = false;
+  for (const table of elements(xml, NS.a, 'tbl')) {
+    const rows = elements(table, NS.a, 'tr');
+    const indexOf = row => { const m = [...row.textContent.matchAll(ROW_TOKEN)].map(x => Number(x[2])); return m.length && m.every(n => n === m[0]) ? m[0] : 0; };
+    const max = Math.max(0, ...rows.map(indexOf));
+    if (!max || max >= count) continue;
+    let last = rows.findLast(row => indexOf(row) === max);
+    for (let n = max + 1; n <= count; n++) {
+      const copy = last.cloneNode(true);
+      for (const t of elements(copy, NS.a, 't')) {
+        if (t.textContent.trim() === String(n - 1)) t.textContent = String(n);
+        else t.textContent = t.textContent.replace(ROW_TOKEN, (_, key) => `{{${key}_${n}}}`);
+      }
+      last.parentNode.insertBefore(copy, last.nextSibling);
+      last = copy;
+    }
+    extended = true;
+  }
+  return extended;
+}
+
+const cellWidths = table => elements(table, NS.a, 'gridCol').map(col => Number(col.getAttribute('w')) || 0);
+const runSize = node => { const sz = elements(node, NS.a, 'rPr').map(r => Number(r.getAttribute('sz'))).find(Boolean); return sz ? sz / 100 : 18; };
+
+/**
+ * 투자자별 의견 표(MARKET·PRODUCT·COMPANY·종합의견)가 슬라이드를 넘치면
+ * 먼저 글자를 14pt까지 줄여 보고, 그래도 넘치면 행을 나눠 같은 모양의 슬라이드를 더 만든다.
+ * @returns {Document[]} 첫 장(원본)과 이어지는 장들
+ */
+function paginateSections(xml, slideHeight, values) {
+  if (!slideHeight) return [xml];
+  const frame = elements(xml, NS.p, 'graphicFrame').find(f => elements(f, NS.a, 'tr').some(row => SECTION_TOKEN.test(row.textContent)));
+  if (!frame) return [xml];
+  const top = Number(elements(frame, NS.a, 'off')[0]?.getAttribute('y')) || 0;
+  const available = (slideHeight * 0.94 - top) / EMU_PER_PT;
+  const table = elements(frame, NS.a, 'tbl')[0];
+  const widths = cellWidths(table);
+  const rows = elements(table, NS.a, 'tr');
+  const fixed = rows.filter(row => !SECTION_TOKEN.test(row.textContent)).reduce((sum, row) => sum + (Number(row.getAttribute('h')) || 0) / EMU_PER_PT, 0);
+  const body = rows.filter(row => SECTION_TOKEN.test(row.textContent));
+  const baseSize = runSize(body[0]);
+  const heightAt = size => body.map(row => {
+    const minimum = (Number(row.getAttribute('h')) || 0) / EMU_PER_PT;
+    const cells = elements(row, NS.a, 'tc');
+    const lines = Math.max(1, ...cells.map((cell, i) => {
+      const text = cell.textContent.replace(TOKEN, (_, key, n) => values[n ? key + '_' + n : key] ?? '');
+      const margin = (Number(elements(cell, NS.a, 'tcPr')[0]?.getAttribute('marL') ?? 91440) + Number(elements(cell, NS.a, 'tcPr')[0]?.getAttribute('marR') ?? 91440)) / EMU_PER_PT;
+      return estimateTextLines(text, (widths[i] || 0) / EMU_PER_PT - margin, size);
+    }));
+    return Math.max(minimum, lines * size * 1.2 + 7.2);
+  });
+  const sizes = [baseSize, ...[16, 15, 14].filter(size => size < baseSize)];
+  let size = sizes.find(candidate => fixed + heightAt(candidate).reduce((a, b) => a + b, 0) <= available);
+  const resize = target => { if (target === baseSize) return; for (const row of body) for (const tag of ['rPr', 'endParaRPr']) for (const node of elements(row, NS.a, tag)) node.setAttribute('sz', String(Math.round(target * 100))); };
+  if (size) { resize(size); return [xml]; }
+  size = sizes.at(-1);
+  resize(size);
+  const groups = planSectionPages(heightAt(size), available - fixed);
+  if (groups.length < 2) return [xml];
+  const docs = groups.map((_, k) => (k ? xml.cloneNode(true) : xml));
+  docs.forEach((doc, k) => {
+    const keepRows = new Set(groups[k]);
+    const docFrame = elements(doc, NS.p, 'graphicFrame').find(f => elements(f, NS.a, 'tr').some(row => SECTION_TOKEN.test(row.textContent)));
+    elements(docFrame, NS.a, 'tr').filter(row => SECTION_TOKEN.test(row.textContent)).forEach((row, i) => { if (!keepRows.has(i)) row.parentNode.removeChild(row); });
+    // 이어지는 장은 제목 끝에 (계속)을 붙인다.
+    if (k) {
+      const title = elements(doc, NS.a, 't').find(t => /투자자별 검토 결과\)?\s*$/.test(t.textContent));
+      if (title) title.textContent = title.textContent.replace(/\s*$/, ' (계속)');
+    }
+  });
+  return docs;
+}
+
 /**
  * PPT 양식의 {{토큰}} 칸을 채운다.
  * - SLOT_n_* 이름의 도형과 {{..._n}} 표 행은 투자사 수(count)를 넘으면 지운다.
@@ -207,12 +321,15 @@ export async function fillReviewTemplate(template, values, count) {
   const raw = await Promise.all(order.map(({ path }) => zip.file(path)?.async('string') || ''));
   const capacity = Math.max(0, ...raw.flatMap(text => [...text.matchAll(/\{\{(?:INVESTOR|COMMENT|MARKET|OVERALL)_(\d+)\}\}/g)].map(m => Number(m[1]))));
   if (!capacity) throw new Error('PPT 양식에 투자사 칸({{INVESTOR_1}}, {{OVERALL_1}} 등)이 없습니다. 기본 양식을 쓰거나 칸을 지정해 주세요.');
-  if (count > capacity) throw new Error(`투자사 의견이 ${count}건인데 이 양식에는 ${capacity}곳까지만 들어갑니다. 양식에 칸을 늘려 주세요.`);
+  // 표 행으로 된 칸은 늘릴 수 있다. 도형(SLOT_n_)으로만 된 양식은 칸 수를 넘을 수 없다.
+  const growable = raw.some(text => /<a:tr[\s>][\s\S]*?\{\{(?:INVESTOR|COMMENT|MARKET|OVERALL)_\d+\}\}/.test(text));
+  if (count > capacity && !growable) throw new Error(`투자사 의견이 ${count}건인데 이 양식에는 ${capacity}곳까지만 들어갑니다. 양식에 칸을 늘려 주세요.`);
 
   const used = new Set();
   const keep = [];
   for (const slide of order) {
     const xml = await parse(slide.path);
+    if (count > capacity) extendTableRows(xml, count);
     let commentPage = false;
     for (const shape of [...elements(xml, NS.p, 'sp'), ...elements(xml, NS.p, 'graphicFrame'), ...elements(xml, NS.p, 'pic')]) {
       if (!shape.parentNode) continue;
@@ -227,11 +344,44 @@ export async function fillReviewTemplate(template, values, count) {
     }
     const hasSlot = [...elements(xml, NS.p, 'sp'), ...elements(xml, NS.p, 'graphicFrame')].some(shape => slotIndex(shapeName(shape)));
     if (commentPage && !hasSlot) { slide.drop = true; continue; }
-    for (const paragraph of elements(xml, NS.a, 'p')) replaceInParagraph(paragraph, values, count, used);
-    fitTables(xml, slideHeight);
-    keep.push({ ...slide, xml });
+    paginateSections(xml, slideHeight, values).forEach((doc, k) => {
+      for (const paragraph of elements(doc, NS.a, 'p')) replaceInParagraph(paragraph, values, count, used);
+      fitTables(doc, slideHeight);
+      keep.push(k ? { copyOf: slide, xml: doc } : { ...slide, xml: doc });
+    });
   }
   if (!['INVESTOR_1', 'COMMENT_1', 'MARKET_1', 'OVERALL_1'].some(key => used.has(key))) throw new Error('PPT 양식에서 투자사 칸을 채우지 못했습니다. 칸 이름을 확인해 주세요.');
+
+  // 나눠 만든 장(copyOf)을 파일·관계·목록에 등록한다. 발표자 노트 연결은 복사하지 않는다.
+  const copies = keep.filter(slide => slide.copyOf);
+  const types = copies.length || order.some(slide => slide.drop) ? await parse('[Content_Types].xml') : null;
+  if (copies.length) {
+    let nextFile = Math.max(0, ...Object.keys(zip.files).map(name => Number(name.match(/^ppt\/slides\/slide(\d+)\.xml$/)?.[1] || 0))) + 1;
+    let nextId = Math.max(255, ...elements(presentation, NS.p, 'sldId').map(node => Number(node.getAttribute('id')) || 0)) + 1;
+    let nextRel = Math.max(0, ...elements(presRels, NS.rel, 'Relationship').map(rel => Number(rel.getAttribute('Id').replace(/\D/g, '')) || 0)) + 1;
+    const lastNode = new Map();
+    for (const slide of copies) {
+      const source = slide.copyOf;
+      const path = `ppt/slides/slide${nextFile++}.xml`;
+      const relsXml = await parse(source.path.replace(/([^/]+)$/, '_rels/$1.rels'));
+      for (const rel of elements(relsXml, NS.rel, 'Relationship')) if (/notesSlide$/.test(rel.getAttribute('Type'))) rel.parentNode.removeChild(rel);
+      save(path.replace(/([^/]+)$/, '_rels/$1.rels'), relsXml);
+      const rel = presRels.createElementNS(NS.rel, 'Relationship');
+      const rid = 'rId' + nextRel++;
+      rel.setAttribute('Id', rid); rel.setAttribute('Type', source.rel.getAttribute('Type')); rel.setAttribute('Target', path.replace(/^ppt\//, ''));
+      presRels.documentElement.appendChild(rel);
+      const node = presentation.createElementNS(NS.p, 'p:sldId');
+      node.setAttribute('id', String(nextId++)); node.setAttributeNS(NS.r, 'r:id', rid);
+      const after = lastNode.get(source) || source.node;
+      after.parentNode.insertBefore(node, after.nextSibling);
+      lastNode.set(source, node);
+      const override = types.createElementNS(NS.ct, 'Override');
+      override.setAttribute('PartName', '/' + path);
+      override.setAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml');
+      types.documentElement.appendChild(override);
+      Object.assign(slide, { path, node, rel });
+    }
+  }
 
   keep.forEach((slide, index) => {
     for (const shape of elements(slide.xml, NS.p, 'sp')) if (shapeName(shape) === 'PAGE_NO') {
@@ -242,8 +392,7 @@ export async function fillReviewTemplate(template, values, count) {
   });
 
   const dropped = order.filter(slide => slide.drop);
-  if (dropped.length) {
-    const types = await parse('[Content_Types].xml');
+  if (dropped.length || copies.length) {
     for (const slide of dropped) {
       slide.node.parentNode.removeChild(slide.node);
       slide.rel.parentNode.removeChild(slide.rel);
