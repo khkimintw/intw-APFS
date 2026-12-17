@@ -1,5 +1,6 @@
 // Pseudo(가상 미리보기)의 사람·프로필·공개 범위·의견·활동 기록 API. 브라우저 localStorage에만 쓴다.
 import { consultantScope, canSeePerson } from './teamScope.js';
+import { feedbackPayload, screenshotPath, claudeQuota, claudeRunning, pseudoClaudeProgress, FEEDBACK_STATUS } from './feedback.js';
 import { applyPrivacy, canEditPerson, canManagePeople, profileFieldsPayload, PRIVACY_FIELDS, PROFILE_FIELDS, DEFAULT_PRIVACY } from './people.js';
 
 export const PSEUDO_SELF = { admin: 'p-admin', user: 'p-user', manager: 'p-planner' };
@@ -84,20 +85,55 @@ export function handlePseudoPeople(d, session, path, method, body, id) {
     logActivity(d, session, { table_name: 'privacy_settings', row_id: 'all', action: 'UPDATE', old_row: before, new_row: { ...d.privacy }, changed_keys: diffKeys(before, d.privacy) });
     return result({ ...d.privacy }, true);
   }
-  if (path === '/feedback' && method === 'POST') {
-    const message = String(body.message || '').trim();
-    if (!message || message.length > 2000) throw Error('의견은 1~2000자로 적어 주세요.');
-    if (!Array.isArray(d.feedback)) d.feedback = [];
-    const row = { id: 'p-fb-' + tx().toString(36), created_at: new Date().toISOString(), user_id: self.id, kind: body.kind || 'idea', message, page: body.page || null, status: 'new' };
-    d.feedback.unshift(row);
-    return result({ id: row.id, created_at: row.created_at }, true);
+  if (path === '/pseudo-feedback-shot' && method === 'POST') {
+    // 가상 화면 캡처: 실제 저장소 대신 브라우저 저장소에 둔다(작게 줄인 이미지만).
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(body.data || ''))) throw Error('이미지 파일만 붙일 수 있어요.');
+    if (String(body.data).length > 600 * 1024) throw Error('캡처가 너무 커요. 다시 캡처해 주세요.');
+    const shotPath = screenshotPath(self.id, 'image/jpeg');
+    if (!d.feedbackShots) d.feedbackShots = {};
+    const keys = Object.keys(d.feedbackShots);
+    if (keys.length >= 6) delete d.feedbackShots[keys[0]];
+    d.feedbackShots[shotPath] = body.data;
+    return result({ path: shotPath }, true);
   }
-  if (path === '/feedback' && method === 'GET') { if (!admin) throw Error('관리자만 볼 수 있습니다.'); return result(d.feedback || []); }
-  const fm = path.match(/^\/feedback\/([^/]+)$/);
-  if (fm && method === 'PATCH') {
+  if (path === '/feedback' && method === 'POST') {
+    const checked = feedbackPayload(body, self.id);
+    if (checked.error) throw Error(checked.error);
+    if (checked.payload.screenshot_path && !d.feedbackShots?.[checked.payload.screenshot_path]) throw Error('첨부한 화면 캡처를 찾지 못했어요. 다시 캡처해 주세요.');
+    if (!Array.isArray(d.feedback)) d.feedback = [];
+    const now = new Date().toISOString(), urgent = checked.payload.urgent;
+    // 가상 화면은 실제 Claude를 부르지 않는다. 하루 한도만 실제와 같게 본다.
+    const quota = claudeQuota(d.feedback, self.id);
+    const row = { id: 'p-fb-' + tx().toString(36), created_at: now, user_id: self.id, ...checked.payload, status: 'new',
+      claude_status: !urgent ? 'none' : quota.ok ? 'queued' : 'limited', claude_started_at: urgent && quota.ok ? now : null, claude_updated_at: urgent ? now : null,
+      claude_summary: null, claude_patch: null, pr_url: null, claude_error: null, claude_attempts: urgent && quota.ok ? 1 : 0 };
+    d.feedback.unshift(row);
+    d.feedback = d.feedback.slice(0, 200);
+    return result({ id: row.id, created_at: row.created_at, claude_status: row.claude_status }, true);
+  }
+  if ((path === '/feedback' || path === '/feedback?mine=1') && method === 'GET') {
+    const mine = path.endsWith('mine=1');
+    if (!mine && !admin) throw Error('관리자만 볼 수 있습니다.');
+    let changed = false;
+    for (const row of d.feedback || []) { const next = pseudoClaudeProgress(row); if (next) { Object.assign(row, next); changed = true; } }
+    const rows = (d.feedback || []).filter(row => !mine || row.user_id === self.id)
+      .map(row => ({ ...row, screenshot_url: row.screenshot_path ? d.feedbackShots?.[row.screenshot_path] || null : null, sender_name: d.profiles.find(p => p.id === row.user_id)?.display_name || null, ...(mine ? { claude_patch: undefined, claude_error: undefined } : {}) }));
+    return result(rows, changed);
+  }
+  const fm = path.match(/^\/feedback\/([^/]+)(\/claude)?$/);
+  if (fm && (method === 'PATCH' || (fm[2] && method === 'POST'))) {
     if (!admin) throw Error('관리자만 바꿀 수 있습니다.');
     const row = (d.feedback || []).find(x => x.id === fm[1]);
     if (!row) throw Error('의견을 찾을 수 없습니다.');
+    if (fm[2]) {
+      if (!row.urgent) throw Error('긴급 의견만 Claude에게 맡길 수 있어요.');
+      if (claudeRunning(row)) throw Error('이미 Claude가 살펴보고 있어요.');
+      const now = new Date().toISOString();
+      Object.assign(row, { claude_status: 'queued', claude_started_at: now, claude_updated_at: now, claude_error: null, claude_attempts: (row.claude_attempts || 0) + 1 });
+      return result({ id: row.id, claude_status: 'queued' }, true);
+    }
+    if (method === 'PATCH' && body.claude_status === 'applied') { Object.assign(row, { claude_status: 'applied', status: 'done', claude_updated_at: new Date().toISOString() }); return result(row, true); }
+    if (!Object.hasOwn(FEEDBACK_STATUS, body.status)) throw Error('상태 값을 확인해 주세요.');
     row.status = body.status; return result(row, true);
   }
   if (path.startsWith('/activity')) {

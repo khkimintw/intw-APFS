@@ -12,6 +12,7 @@ import usePeople from '../people/usePeople';
 import { apiRequest } from '../../modules/api';
 import { PRIVACY_FIELDS, PRIVACY_LEVELS, DEFAULT_PRIVACY, FIELD_LABELS, canEditRoles, canGrantPeopleManager, roleChip, isAdminRole } from '../../modules/people';
 import { formatDateTime } from '../../modules/format';
+import { FEEDBACK_KINDS, KIND_LABEL, FEEDBACK_STATUS, claudeLabel, claudeTone, claudeUserText, claudeBusy } from '../../modules/feedback';
 import AccessMatrix from './AccessMatrix';
 
 const when = value => formatDateTime(value, '—');
@@ -246,23 +247,59 @@ export function DataPage() {
 }
 
 /* ───────── 받은 의견 ───────── */
-const KIND = { bug: '불편·오류', idea: '아이디어', question: '질문', praise: '좋았어요' };
-const STATUS = { new: '새 의견', read: '확인함', done: '처리 완료' };
+const CLAUDE_FILTERS = [['all', 'Claude 전체'], ['busy', '대기·분석 중'], ['proposed', '수정안 준비'], ['pr_open', 'PR 열림'], ['applied', '반영됨'], ['failed', '실패'], ['no_key', '키 없음·한도']];
+const claudeMatch = (row, value) => value === 'all' || (value === 'busy' ? claudeBusy(row.claude_status) : value === 'no_key' ? ['no_key', 'limited'].includes(row.claude_status) : row.claude_status === value);
 export function FeedbackPage() {
   const { serviceSession } = useApp();
   const feedback = useLoad(() => apiRequest(serviceSession, '/feedback'), [serviceSession]);
   const { people } = usePeople(serviceSession);
   const names = useMemo(() => Object.fromEntries((people || []).map(p => [p.id, p.display_name])), [people]);
-  const [filter, setFilter] = useState('all');
-  async function mark(item, status) { try { await apiRequest(serviceSession, '/feedback/' + item.id, { method: 'PATCH', body: { status } }); await feedback.reload(); } catch { /* 다시 시도하면 돼요 */ } }
-  const rows = (feedback.data || []).filter(item => filter === 'all' || item.status === filter);
-  return <AdminShell title="받은 의견" subtitle="‘의견 보내기’로 들어온 의견이에요.">
+  const [filter, setFilter] = useState('all'), [urgentOnly, setUrgentOnly] = useState(false), [claude, setClaude] = useState('all'), [kind, setKind] = useState('all');
+  const [zoom, setZoom] = useState(''), [problem, setProblem] = useState(''), [working, setWorking] = useState('');
+  async function act(item, run) {
+    setWorking(item.id); setProblem('');
+    try { await run(); await feedback.reload(); } catch (error) { setProblem(error.message || '처리하지 못했어요. 다시 시도해 주세요.'); } finally { setWorking(''); }
+  }
+  const mark = (item, status) => act(item, () => apiRequest(serviceSession, '/feedback/' + item.id, { method: 'PATCH', body: { status } }));
+  const applied = item => act(item, () => apiRequest(serviceSession, '/feedback/' + item.id, { method: 'PATCH', body: { claude_status: 'applied' } }));
+  const retry = item => act(item, () => apiRequest(serviceSession, '/feedback/' + item.id + '/claude', { method: 'POST' }));
+  const all = feedback.data || [];
+  const rows = all.filter(item => (filter === 'all' || item.status === filter) && (!urgentOnly || item.urgent) && (kind === 'all' || item.kind === kind) && (!item.urgent ? claude === 'all' : claudeMatch(item, claude)));
+  const busyCount = all.filter(item => item.urgent && claudeBusy(item.claude_status)).length;
+  useEffect(() => { if (!busyCount) return undefined; const timer = setInterval(feedback.reload, 8000); return () => clearInterval(timer); }, [busyCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const urgentCount = all.filter(item => item.urgent && item.status !== 'done').length;
+  return <AdminShell title="받은 의견" subtitle="‘의견 보내기’로 들어온 의견이에요. 긴급 의견은 Claude가 수정안을 만들고, 관리자가 검토한 뒤 반영해요.">
     <section className="tile">
       <div className="tabs" role="tablist">{[['all', '전체'], ['new', '새 의견'], ['read', '확인함'], ['done', '처리 완료']].map(([value, label]) => <button type="button" role="tab" key={value} aria-selected={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+      <div className="fb-filters">
+        <label className={`fb-urgent-filter${urgentOnly ? ' on' : ''}`}><input type="checkbox" checked={urgentOnly} onChange={event => setUrgentOnly(event.target.checked)} /> 긴급만 {urgentCount > 0 && <span className="pill red">{urgentCount}</span>}</label>
+        <select value={claude} onChange={event => setClaude(event.target.value)} aria-label="Claude 처리 상태">{CLAUDE_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select value={kind} onChange={event => setKind(event.target.value)} aria-label="의견 종류"><option value="all">종류 전체</option>{FEEDBACK_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <span className="spacer" /><small className="muted">{rows.length}건</small>
+      </div>
       {feedback.error && <p className="alert error" role="alert">{feedback.error}</p>}
-      <ul className="feedback-list">{rows.map(item => <li key={item.id}><div className="fl-head"><span className={`role-chip chip-${item.kind}`}>{KIND[item.kind] || item.kind}</span><b>{names[item.user_id] || '구성원'}</b><time>{when(item.created_at)}</time><span className={`pill ${item.status === 'done' ? 'green' : item.status === 'new' ? 'amber' : ''}`}>{STATUS[item.status]}</span></div>
-        <p>{item.message}</p><div className="fl-foot">{item.page && <small>{item.page}</small>}<span className="spacer" />{item.status !== 'read' && item.status !== 'done' && <button type="button" className="text-button" onClick={() => mark(item, 'read')}>확인함으로</button>}{item.status !== 'done' && <button type="button" className="text-button" onClick={() => mark(item, 'done')}>처리 완료</button>}{item.status === 'done' && <button type="button" className="text-button" onClick={() => mark(item, 'new')}>다시 열기</button>}</div></li>)}</ul>
-      {feedback.data && !rows.length && <p className="empty">받은 의견이 없어요.</p>}
+      {problem && <p className="alert error" role="alert">{problem}</p>}
+      <ul className="feedback-list">{rows.map(item => <li key={item.id} className={item.urgent ? 'fb-urgent-row' : ''}>
+        <div className="fl-head">{item.urgent && <span className="pill red">긴급</span>}<span className={`role-chip chip-${item.kind}`}>{KIND_LABEL[item.kind] || item.kind}</span><b>{item.sender_name || names[item.user_id] || '구성원'}</b><time>{when(item.created_at)}</time><span className={`pill ${item.status === 'done' ? 'green' : item.status === 'new' ? 'amber' : ''}`}>{FEEDBACK_STATUS[item.status]}</span>{item.urgent && <span className={`pill ${claudeTone(item.claude_status)}`} title="Claude 처리 상태">Claude · {claudeLabel(item.claude_status)}</span>}</div>
+        <div className="fb-body">
+          <p>{item.message}</p>
+          {item.screenshot_url && <button type="button" className="fb-thumb-img" onClick={() => setZoom(item.screenshot_url)} aria-label="캡처 크게 보기"><img src={item.screenshot_url} alt="사용자가 보낸 화면 캡처" /></button>}
+        </div>
+        {item.urgent && <div className="fb-claude-box">
+          {item.claude_summary ? <p className="fb-summary">{item.claude_summary}</p> : <p className="muted">{claudeUserText(item)}</p>}
+          {item.claude_error && <p className="err-text">{item.claude_error}</p>}
+          {item.pr_url && <a className="text-button" href={item.pr_url} target="_blank" rel="noopener noreferrer"><Icon name="external" size={13} /> PR 열기(검토·병합)</a>}
+          {item.claude_patch && <details className="fb-patch"><summary>수정안(diff) 보기</summary><pre>{item.claude_patch}</pre></details>}
+          {item.claude_updated_at && <small className="muted">Claude 기록 {when(item.claude_updated_at)}{item.claude_attempts > 1 ? ` · ${item.claude_attempts}번째 시도` : ''}</small>}
+        </div>}
+        <div className="fl-foot">{item.page && <small>{item.page}</small>}<span className="spacer" />
+          {item.urgent && !claudeBusy(item.claude_status) && item.claude_status !== 'applied' && <button type="button" className="text-button" disabled={working === item.id} onClick={() => retry(item)}>Claude에게 다시 맡기기</button>}
+          {item.urgent && ['proposed', 'pr_open'].includes(item.claude_status) && <button type="button" className="text-button" disabled={working === item.id} onClick={() => applied(item)}>반영됨으로 표시</button>}
+          {item.status !== 'read' && item.status !== 'done' && <button type="button" className="text-button" disabled={working === item.id} onClick={() => mark(item, 'read')}>확인함으로</button>}
+          {item.status !== 'done' && <button type="button" className="text-button" disabled={working === item.id} onClick={() => mark(item, 'done')}>처리 완료</button>}
+          {item.status === 'done' && <button type="button" className="text-button" disabled={working === item.id} onClick={() => mark(item, 'new')}>다시 열기</button>}</div></li>)}</ul>
+      {feedback.data && !rows.length && <p className="empty">{all.length ? '조건에 맞는 의견이 없어요.' : '받은 의견이 없어요.'}</p>}
     </section>
+    {zoom && <div className="fb-zoom" role="dialog" aria-label="캡처 크게 보기" onClick={() => setZoom('')}><img src={zoom} alt="화면 캡처" /><button type="button" className="icon-plain" aria-label="닫기"><Icon name="close" size={18} /></button></div>}
   </AdminShell>;
 }
