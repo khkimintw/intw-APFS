@@ -29,3 +29,11 @@ test('인식한 열: 이름이 같으면 화살표를 쓰지 않는다', () => {
   assert.equal(mappingLabel({ label: '접수일자', field: 'intake_date' }), '접수일자');
   assert.equal(mappingLabel({ label: '기업명', field: 'business_name' }), '기업명 → 경영체명');
 });
+
+test('구분·컨설팅구분의 현장코칭은 컨설팅으로 읽는다', () => {
+  const out = buildImportPreview([['기업명', '컨설팅구분'], ['가농장', '현장코칭'], ['나농장', '현장 코칭'], ['다농장', '기업진단'], ['라농장', 'IR 직행'], ['마농장', '모름']], []);
+  assert.equal(out.mapped.find(item => item.label === '컨설팅구분')?.field, 'ir_direct');
+  assert.deepEqual(out.items.map(item => item.values.ir_direct), [false, false, false, true, undefined]);
+  assert.equal(out.items[4].status, 'error');
+  assert.equal(out.items.slice(0, 4).every(item => item.status === 'new'), true);
+});

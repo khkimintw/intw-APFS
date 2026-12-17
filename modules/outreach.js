@@ -12,25 +12,122 @@ export const MAX_ATTACH_BYTES = 25 * 1024 * 1024; // Resend 한도 40MB(base64 �
 export const MAX_ATTACH_COUNT = 10;
 export const MAX_BODY_CHARS = 12000;
 
-// 단계: offset이 있으면 행사일 기준 날짜(D-n), after가 있으면 앞 단계를 보낸 뒤 회신이 오는 대로.
+// 기본 단계: offset이 있으면 행사일 기준 날짜(D-n), after가 있으면 앞 단계를 보낸 뒤 회신이 오는 대로.
+// 모집 차수는 회차마다 고칠 수 있다(아래 campaignSteps). STEPS는 고치지 않은 회차의 기본 모양이다.
 export const STEPS = [
-  { id: 'acvc_r1', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 1차 모집', offset: -21, target: '1차 대상 (최근 참여 인력)' },
-  { id: 'acvc_r2', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 2차 모집', offset: -18, target: '2차 대상까지 (최근년도)' },
-  { id: 'acvc_r3', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 3차 모집', offset: -15, target: '3차 대상까지' },
-  { id: 'acvc_r4', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 4차 모집', offset: -7, target: 'AC/VC 리스트 전체 (미회신)' },
+  { id: 'acvc_r1', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 1차 모집', offset: -21, target: '1차 대상 (최근 참여 인력)', date: '', upTo: 1, resend: false },
+  { id: 'acvc_r2', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 2차 모집', offset: -18, target: '2차 대상까지 (최근년도)', date: '', upTo: 2, resend: false },
+  { id: 'acvc_r3', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 3차 모집', offset: -15, target: '3차 대상까지', date: '', upTo: 3, resend: false },
+  { id: 'acvc_r4', audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: 'AC/VC 4차 모집', offset: -7, target: 'AC/VC 리스트 전체 (미회신)', date: '', upTo: 0, resend: true },
   { id: 'acvc_c1', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 1차 확정 안내', after: ['acvc_r2'], until: ['acvc_r3', 'acvc_r4'], target: '2차 모집까지 확정한 분 먼저' },
   { id: 'acvc_c2', audience: 'investor', kind: 'confirm', template: 'acvc_confirm', label: 'AC/VC 2차 확정 안내', after: ['acvc_r3', 'acvc_r4'], target: '3·4차 모집 뒤 확정한 분 · 정원 차면 바로' },
   // 경영체는 'IR 발표에 선정된 경영체께 행사 안내 메일' 한 번만 보낸다. 보낼 날은 기본 D-10, '행사 정보·서명' 탭에서 바꿀 수 있다(notice_date).
   // templateVersion: 문안 구조를 바꾼 단계. 예전 회차에서 이어받은(버전 표시 없는) 문안은 쓰지 않고 새 기본 문안을 쓴다.
   { id: 'co_all', audience: 'company', kind: 'notice', template: 'co_notice', templateVersion: 2, label: '경영체 행사 안내 메일', offset: -10, dateSetting: 'notice_date', target: '이번 회차 IR 발표 선정 경영체' },
 ];
-export const stepById = id => STEPS.find(step => step.id === id) || null;
+// ───── 모집 차수(회차마다 고칠 수 있음) ─────
+// 회차(캠페인) 설정의 stages에 저장한다. 없으면 기본 네 차수. 새 회차는 직전 회차의 차수 구조(날짜 D-n·대상)를 이어받는다.
+// stage: { id: 'acvc_r5', label: 'AC/VC 5차 모집', offset: -10 (D-n), date: ''(직접 정한 날), upTo: n(1~n차 대상까지, 0 = 명단 전체), resend: 이미 받은 미회신 분께 다시, removed_at: 일정에서 뺀 시각(보낸 기록이 있는 차수만 남긴다) }
+export const MAX_STAGES = 12;
+export const MAX_TIER = 20;
+export const DEFAULT_STAGES = [
+  { id: 'acvc_r1', label: 'AC/VC 1차 모집', offset: -21, date: '', upTo: 1, resend: false },
+  { id: 'acvc_r2', label: 'AC/VC 2차 모집', offset: -18, date: '', upTo: 2, resend: false },
+  { id: 'acvc_r3', label: 'AC/VC 3차 모집', offset: -15, date: '', upTo: 3, resend: false },
+  { id: 'acvc_r4', label: 'AC/VC 4차 모집', offset: -7, date: '', upTo: 0, resend: true },
+];
+const STAGE_ID = /^acvc_r([1-9]\d?)$/;
+export const stageNumber = stage => Number(String(stage?.label || '').match(/(\d+)\s*차/)?.[1]) || Number(String(stage?.id || '').match(STAGE_ID)?.[1]) || 0;
+export function stageTarget(stage) {
+  if (!stage.upTo) return stage.resend ? 'AC/VC 리스트 전체 (미회신)' : 'AC/VC 리스트 전체 (아직 안 받은 분)';
+  const base = stage.upTo === 1 ? '1차 대상 (최근 참여 인력)' : stage.upTo === 2 ? '2차 대상까지 (최근년도)' : `${stage.upTo}차 대상까지`;
+  return stage.resend ? base + ' · 미회신 다시' : base;
+}
+const stageStep = stage => ({ id: stage.id, audience: 'investor', kind: 'recruit', template: 'acvc_recruit', label: stage.label, offset: stage.offset, date: stage.date || '', upTo: stage.upTo, resend: !!stage.resend, target: stageTarget(stage), ...(stage.removed_at ? { removed_at: stage.removed_at } : {}) });
+const isoDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+// 저장할 차수 목록 검사(틀리면 Error). 차수는 보낼 날 순서(D-n이 이른 것부터)로 정렬한다.
+export function cleanStages(list) {
+  if (!Array.isArray(list) || list.length > MAX_STAGES * 3) throw new Error('모집 차수 목록을 확인해 주세요.');
+  const seen = new Set(), out = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') throw new Error('모집 차수 목록을 확인해 주세요.');
+    const id = String(raw.id || '');
+    const match = id.match(STAGE_ID);
+    if (!match || seen.has(id)) throw new Error('모집 차수 id를 확인해 주세요.');
+    seen.add(id);
+    const offset = Number(raw.offset);
+    if (!Number.isInteger(offset) || offset < -180 || offset > 0) throw new Error('보낼 날은 행사 180일 전부터 행사 당일까지예요.');
+    const upTo = raw.upTo == null || raw.upTo === '' ? 0 : Number(raw.upTo);
+    if (!Number.isInteger(upTo) || upTo < 0 || upTo > MAX_TIER) throw new Error(`대상 차수는 1~${MAX_TIER}차 또는 전체예요.`);
+    const label = String(raw.label || `AC/VC ${match[1]}차 모집`).replace(/\s+/g, ' ').trim().slice(0, 40) || `AC/VC ${match[1]}차 모집`;
+    const removed = typeof raw.removed_at === 'string' && raw.removed_at ? raw.removed_at.slice(0, 40) : '';
+    out.push({ id, label, offset, date: isoDate(raw.date) ? raw.date : '', upTo, resend: raw.resend === true, ...(removed ? { removed_at: removed } : {}) });
+  }
+  const active = out.filter(stage => !stage.removed_at);
+  if (!active.length) throw new Error('모집 차수는 하나 이상 있어야 해요.');
+  if (active.length > MAX_STAGES) throw new Error(`모집 차수는 ${MAX_STAGES}개까지예요.`);
+  return out.map((stage, index) => ({ stage, index })).sort((a, b) => a.stage.offset - b.stage.offset || a.index - b.index).map(item => item.stage);
+}
+// 캠페인의 차수(일정에서 뺀 것 포함). 저장된 값이 깨져 있으면 기본 네 차수.
+export function campaignStages(campaign) {
+  const saved = campaign?.settings?.stages;
+  if (Array.isArray(saved) && saved.length) { try { return cleanStages(saved); } catch { /* 기본값 */ } }
+  return DEFAULT_STAGES.map(stage => ({ ...stage }));
+}
+export const activeStages = campaign => campaignStages(campaign).filter(stage => !stage.removed_at);
+// 새 회차로 이어받을 차수: 일정에서 뺀 차수와 직접 정한 날짜는 빼고 D-n·대상만.
+export function inheritStages(stages) {
+  if (!Array.isArray(stages) || !stages.length) return undefined;
+  try { return cleanStages(stages).filter(stage => !stage.removed_at).map(({ removed_at, ...stage }) => ({ ...stage, date: '' })); } catch { return undefined; }
+}
+// 차수를 지울 때: 이미 메일을 보낸 차수는 기록을 남기려고 '일정에서 뺌(removed_at)'으로 남긴다. 안 보낸 차수는 그냥 지운다.
+export function mergeRemovedStages(prev, next, sentStepIds, now = new Date().toISOString()) {
+  const ids = new Set((next || []).map(stage => stage.id)), sent = new Set(sentStepIds || []);
+  const kept = (prev || []).filter(stage => !ids.has(stage.id) && sent.has(stage.id)).map(stage => ({ ...stage, removed_at: stage.removed_at || now }));
+  return [...(next || []), ...kept];
+}
+// 안내 차수(명단의 tier)로 고를 수 있는 값: 1차 ~ (차수 번호·대상 차수 중 가장 큰 값)
+export function tierChoices(campaign) {
+  const stages = activeStages(campaign);
+  const top = Math.max(1, ...stages.map(stage => stage.upTo || 0), ...stages.map(stageNumber));
+  return Array.from({ length: Math.min(MAX_TIER, top) }, (_, index) => index + 1);
+}
+// 새 차수 기본값: 번호는 지금까지 쓴 것(보낸 기록 포함) 다음, 보낼 날은 마지막 차수 3일 뒤(행사 전날까지), 대상은 그 번호 차수까지.
+export function newStage(campaign, usedStepIds = []) {
+  const stages = campaignStages(campaign);
+  const used = [...stages.map(stage => stage.id), ...usedStepIds].map(id => Number(String(id).match(STAGE_ID)?.[1]) || 0);
+  const id = Math.max(0, ...used) + 1;
+  const active = stages.filter(stage => !stage.removed_at);
+  const number = Math.max(0, ...active.map(stageNumber)) + 1;
+  const last = active[active.length - 1];
+  return { id: 'acvc_r' + id, label: `AC/VC ${number}차 모집`, offset: Math.min(-1, (last ? last.offset : -24) + 3), date: '', upTo: Math.min(MAX_TIER, number), resend: false };
+}
+// 확정 안내는 차수 순서 기준: 1차 확정은 앞쪽(2차까지) 모집 뒤, 2차 확정은 나머지 모집 뒤. 차수를 더하거나 지워도 같은 규칙.
+function confirmSteps(recruit) {
+  const ids = recruit.map(step => step.id), count = ids.length;
+  const split = Math.min(2, Math.max(1, count - 1));
+  const rest = ids.slice(split), numbers = recruit.slice(split).map(step => stageNumber(step) || '');
+  const firstNo = stageNumber(recruit[split - 1]) || split;
+  return [
+    { ...STEPS.find(step => step.id === 'acvc_c1'), after: count ? [ids[split - 1]] : [], until: rest.length ? rest : undefined, target: `${firstNo}차 모집까지 확정한 분 먼저` },
+    { ...STEPS.find(step => step.id === 'acvc_c2'), after: rest.length ? rest : count ? [ids[count - 1]] : [], target: rest.length ? `${numbers.join('·')}차 모집 뒤 확정한 분 · 정원 차면 바로` : '이후 확정한 분 · 정원 차면 바로' },
+  ];
+}
+// 이 회차의 단계 목록. all: 일정에서 뺀 차수도(이름 표시·보낸 기록용).
+export function campaignSteps(campaign, { all = false } = {}) {
+  const stages = campaignStages(campaign);
+  const active = stages.filter(stage => !stage.removed_at).map(stageStep);
+  return [...(all ? stages.map(stageStep) : active), ...confirmSteps(active), ...STEPS.filter(step => step.audience === 'company')];
+}
+export const stepById = (id, campaign) => (campaign === undefined ? STEPS : campaignSteps(campaign, { all: true })).find(step => step.id === id) || null;
+// 지금 보낼 수 있는 단계(일정에서 뺀 차수는 아님)
+export const activeStepById = (id, campaign) => campaignSteps(campaign).find(step => step.id === id) || null;
 // 없앤 단계(예전에 보낸 메일 기록에만 남아 있음)의 이름. 보낸 메일 목록 등에서만 쓴다.
 const RETIRED_STEPS = { co_c1: '경영체 1차 확정 메일 (이전 단계)', co_each: '추가 경영체 확정 메일 (이전 단계)' };
-export const stepLabel = id => stepById(id)?.label || RETIRED_STEPS[id] || String(id || '');
-const RECRUIT = STEPS.filter(step => step.kind === 'recruit').map(step => step.id);
-// 자동 발송을 켤 수 있는 단계: AC/VC 1·2·3·4차 모집(확정 메일은 사람이 확인하고 보낸다).
-export const AUTO_STEPS = RECRUIT;
+export const stepLabel = (id, campaign) => { const step = stepById(id, campaign); return step ? step.label + (step.removed_at ? ' (일정에서 뺌)' : '') : RETIRED_STEPS[id] || (STAGE_ID.test(String(id)) ? `AC/VC 모집 (${String(id).replace('acvc_r', '')})` : String(id || '')); };
+const recruitIds = campaign => campaignStages(campaign).map(stage => stage.id);
+// 자동 발송을 켤 수 있는 단계: 모집 차수(확정 메일은 사람이 확인하고 보낸다). 기본 회차 기준 값.
+export const AUTO_STEPS = DEFAULT_STAGES.map(stage => stage.id);
 const INVESTOR_CONFIRM = ['acvc_c1', 'acvc_c2'];
 const COMPANY_RETIRED = Object.keys(RETIRED_STEPS);
 
@@ -202,10 +299,11 @@ PS. 검토의견서 경우 실제 AC/VC 분들께서 작성하는 양식으로 I
 };
 
 export const eventDate = event => (event?.starts_at ? koreaDate(new Date(event.starts_at)) : '');
-const isoDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 // 보낼 날: 단계에 따로 정한 날(설정의 dateSetting 칸, 예: 경영체 행사 안내 notice_date)이 있으면 그날, 없으면 행사일 + offset.
 export const stepDate = (step, event, settings = null) => {
-  if (step?.offset == null || !eventDate(event)) return '';
+  if (step?.offset == null) return '';
+  if (isoDate(step.date)) return step.date;
+  if (!eventDate(event)) return '';
   const own = step.dateSetting ? settings?.[step.dateSetting] : '';
   return isoDate(own) ? own : addDays(eventDate(event), step.offset);
 };
@@ -254,7 +352,9 @@ export const campaignSettings = (campaign, event) => ({ ...defaultSettings(event
 // 단계 문안: 캠페인에 저장한 것이 있으면 그것, 없으면 기본 문안.
 // 문안 구조를 바꾼 단계(templateVersion)는 같은 버전으로 저장한 문안만 쓴다: 예전 문안이 새 회차로 이어져 와도 새 기본 문안이 나온다.
 export function stepTemplate(campaign, step) {
-  const stored = campaign?.templates?.[step.id] || {};
+  // 새로 더한 모집 차수: 저장한 문안이 없으면 다른 모집 차수에 저장해 둔 문안(제목·본문)을 쓴다.
+  const sibling = step.kind === 'recruit' && !campaign?.templates?.[step.id] ? campaignStages(campaign).map(stage => campaign?.templates?.[stage.id]).filter(item => item?.subject && item?.body).pop() : null;
+  const stored = campaign?.templates?.[step.id] || (sibling ? { subject: sibling.subject, body: sibling.body } : {});
   const saved = step.templateVersion && stored.v !== step.templateVersion ? { attachments: stored.attachments } : stored;
   const base = DEFAULT_TEMPLATES[step.template];
   return {
@@ -511,21 +611,21 @@ export function recipientsFor(step, { event, campaign, contacts = [], participan
   const status = new Map((participants || []).map(item => [item.contact_id, item.status]));
   const answers = new Map((participants || []).map(item => [item.contact_id, item.response]));
   const year = Number(eventDate(event).slice(0, 4)) || new Date().getFullYear();
+  const recruit = recruitIds(campaign), names = new Map(campaignSteps(campaign, { all: true }).map(item => [item.id, item.label]));
   if (step.audience === 'investor') {
     // 운용사별 1인: 이미 확정(또는 참여 회신)된 분이 있는 운용사는 다음 차수 모집에서 뺀다. 정원이 차면 모집은 멈춘다.
     const { confirmedOrgs, repliedOrgs, full } = recruitState({ contacts, participants, quota });
     return (contacts || []).filter(contact => contact.active !== false).map(contact => {
       const key = 'contact:' + contact.id, got = sent.get(key) || new Set(), state = status.get(contact.id) || '';
-      const invited = RECRUIT.some(id => got.has(id)), confirmMailed = INVESTOR_CONFIRM.some(id => got.has(id));
+      const invited = recruit.some(id => got.has(id)), confirmMailed = INVESTOR_CONFIRM.some(id => got.has(id));
       let rule = false;
       const orgKey = normOrg(contact.org);
       const orgTaken = !state && orgKey && (confirmedOrgs.has(orgKey) || repliedOrgs.has(orgKey));
-      // 명단에 '몇 차 안내 대상'(tier)이 있으면 그대로 따른다. 없으면 최근 참여·참여 연도로 고른다.
+      // 명단에 '몇 차 안내 대상'(tier)이 있으면 그대로 따른다. 없으면 1차 대상까지는 최근 참여, 2차까지는 최근 1년 참여, 3차부터는 모두.
       const tier = Number(contact.tier) || 0;
-      if (step.id === 'acvc_r1') rule = (tier ? tier === 1 : !!contact.recent_participant) && !invited && !state;
-      else if (step.id === 'acvc_r2') rule = (tier ? tier <= 2 : Number(contact.last_year) >= year - 1) && !invited && !state;
-      else if (step.id === 'acvc_r3') rule = (tier ? tier <= 3 : true) && !invited && !state;
-      else if (step.id === 'acvc_r4') rule = !state;
+      const fits = upTo => (!upTo ? true : tier ? tier <= upTo : upTo === 1 ? !!contact.recent_participant : upTo === 2 ? Number(contact.last_year) >= year - 1 : true);
+      // 모집 차수: 대상 차수(upTo)까지인 분 중 아직 안 받은 분(resend면 받았어도 미회신이면 다시). upTo 0 = 명단 전체.
+      if (step.kind === 'recruit') rule = fits(step.upTo) && (step.resend || !invited) && !state;
       else if (step.kind === 'confirm') rule = state === 'confirmed' && !confirmMailed;
       if (step.kind === 'recruit' && (orgTaken || full)) rule = false;
       // 확정 메일은 응답 화면에 적은 주소로(대리 참석이면 대리인께)
@@ -535,7 +635,7 @@ export function recipientsFor(step, { event, campaign, contacts = [], participan
       const badges = [
         ...(tier ? [tier + '차 대상'] : []),
         ...(answer?.answer === 'proxy' ? ['대리 참석: ' + (answer.name || '')] : []),
-        ...RECRUIT.filter(id => got.has(id)).map(id => stepById(id).label.replace('AC/VC ', '') + ' 받음'),
+        ...recruit.filter(id => got.has(id)).map(id => String(names.get(id) || id).replace('AC/VC ', '') + ' 받음'),
         ...(state ? [PARTICIPANT_STATUS[state]] : []),
         ...(orgTaken ? [confirmedOrgs.has(orgKey) ? '같은 운용사 선정됨' : '같은 운용사 회신 있음'] : []),
         ...(confirmMailed ? ['확정 메일 보냄'] : []),
@@ -587,7 +687,7 @@ export function outreachReminders(items, today = koreaDate()) {
   for (const ctx of items || []) {
     const date = eventDate(ctx.event);
     if (!date || date < today) continue;
-    for (const step of STEPS) {
+    for (const step of campaignSteps(ctx.campaign)) {
       const state = stepState(step, ctx, today);
       if (!DUE.includes(state.status)) continue;
       const round = ctx.event.round_number ? ctx.event.round_number + '회차' : 'IR';
@@ -631,7 +731,7 @@ export function contactPayload(body, { create = false } = {}) {
   text('org', 200); text('name', 100); text('title', 100); text('phone', 40); text('note', 1000);
   if ('email' in body) { const email = String(body.email || '').trim().toLowerCase(); if (!emailOk(email) || email.length > 240) throw new Error('이메일 주소를 확인해 주세요.'); out.email = email; }
   if ('recent_participant' in body) out.recent_participant = body.recent_participant === true;
-  if ('tier' in body) { const tier = body.tier === '' || body.tier == null ? null : Number(body.tier); if (tier !== null && !(Number.isInteger(tier) && tier >= 1 && tier <= 4)) throw new Error('안내 차수는 1~4차예요.'); out.tier = tier; }
+  if ('tier' in body) { const tier = body.tier === '' || body.tier == null ? null : Number(body.tier); if (tier !== null && !(Number.isInteger(tier) && tier >= 1 && tier <= MAX_TIER)) throw new Error(`안내 차수는 1~${MAX_TIER}차예요.`); out.tier = tier; }
   if ('active' in body) out.active = body.active !== false;
   if ('last_year' in body) { const year = body.last_year === '' || body.last_year == null ? null : Number(body.last_year); if (year !== null && !(Number.isInteger(year) && year >= 2000 && year <= 2100)) throw new Error('참여 연도를 확인해 주세요.'); out.last_year = year; }
   if (create && (!out.name || !out.email)) throw new Error('이름과 이메일을 입력해 주세요.');
@@ -640,22 +740,27 @@ export function contactPayload(body, { create = false } = {}) {
 }
 
 // 저장할 캠페인 설정·문안 정리(받은 값 중 아는 칸만, 길이 제한).
-export function campaignPayload(body) {
+// campaign: 지금 저장된 캠페인(모집 차수 검사용). 차수(settings.stages)를 함께 보내면 그 차수 기준으로 검사한다. 틀린 차수는 Error.
+export function campaignPayload(body, campaign = null) {
   const out = {};
+  const stages = body.settings && typeof body.settings === 'object' && 'stages' in body.settings ? cleanStages(body.settings.stages) : null;
+  const scope = stages ? { settings: { stages } } : campaign;
+  const steps = campaignSteps(scope, { all: true }), active = campaignSteps(scope).filter(step => step.kind === 'recruit').map(step => step.id);
   if (body.settings && typeof body.settings === 'object') {
     const s = {};
+    if (stages) s.stages = stages;
     for (const key of ['title', 'official_title', 'time', 'place', 'venue', 'address', 'content', 'field', 'fee', 'fee_amount', 'sender', 'reply_to', 'talk_time', 'edu_time', 'company_count', 'zoom_link', 'zoom_id', 'zoom_pw']) if (key in body.settings) s[key] = String(body.settings[key] ?? '').slice(0, 300);
     if ('signature' in body.settings) s.signature = String(body.settings.signature ?? '').slice(0, 1000);
     if ('max_attendees' in body.settings) s.max_attendees = String(body.settings.max_attendees ?? '').replace(/\D/g, '').slice(0, 2);
     for (const key of ['reply_by', 'deck_due', 'edu_date', 'notice_date']) if (key in body.settings) s[key] = /^\d{4}-\d{2}-\d{2}$/.test(body.settings[key]) ? body.settings[key] : '';
     if ('quota' in body.settings) s.quota = Math.max(1, Math.min(100, Number(body.settings.quota) || 10));
-    if ('auto_steps' in body.settings) s.auto_steps = (Array.isArray(body.settings.auto_steps) ? body.settings.auto_steps : []).filter(id => AUTO_STEPS.includes(id));
+    if ('auto_steps' in body.settings) s.auto_steps = (Array.isArray(body.settings.auto_steps) ? body.settings.auto_steps : []).filter(id => active.includes(id));
     if ('auto_confirm' in body.settings) s.auto_confirm = body.settings.auto_confirm === 'on' || body.settings.auto_confirm === true ? 'on' : 'off';
     out.settings = s;
   }
   if (body.templates && typeof body.templates === 'object') {
     const t = {};
-    for (const step of STEPS) {
+    for (const step of steps) {
       const item = body.templates[step.id];
       if (!item || typeof item !== 'object') continue;
       t[step.id] = { subject: String(item.subject ?? '').slice(0, 300), body: String(item.body ?? '').slice(0, MAX_BODY_CHARS), attachments: cleanAttachments(item.attachments) };
@@ -666,7 +771,7 @@ export function campaignPayload(body) {
   }
   if (body.done && typeof body.done === 'object') {
     const d = {};
-    for (const step of STEPS) if (body.done[step.id]) d[step.id] = { at: String(body.done[step.id].at || new Date().toISOString()).slice(0, 40), note: String(body.done[step.id].note || '').slice(0, 100) };
+    for (const step of steps) if (body.done[step.id]) d[step.id] = { at: String(body.done[step.id].at || new Date().toISOString()).slice(0, 40), note: String(body.done[step.id].note || '').slice(0, 100) };
     out.done = d;
   }
   return out;
@@ -727,7 +832,8 @@ export function parseContactBook(sheets) {
   const byEmail = new Map();
   let skipped = 0;
   for (const { name, table } of sheets || []) {
-    const tier = Number(String(name || '').match(/([1-4])\s*차/)?.[1]) || null;
+    const found = Number(String(name || '').match(/(\d{1,2})\s*차/)?.[1]) || null;
+    const tier = found && found <= MAX_TIER ? found : null;
     const out = parseContactSheet(table);
     skipped += out.skipped;
     for (const row of out.rows) {
@@ -760,7 +866,7 @@ export function outreachAlarms(items, { now = new Date(), time = SITE_DEFAULTS.n
     const date = eventDate(ctx.event);
     if (!date || date < today) continue;
     const round = ctx.event.round_number ? ctx.event.round_number + '회차' : 'IR';
-    for (const step of STEPS) {
+    for (const step of campaignSteps(ctx.campaign)) {
       if (step.offset == null) continue;
       const state = stepState(step, ctx, today);
       if (['done', 'full', 'ended'].includes(state.status)) continue;
@@ -777,7 +883,7 @@ export function outreachAlarms(items, { now = new Date(), time = SITE_DEFAULTS.n
         out.push({ ...base, key: `outreach:${ctx.event.id}:${step.id}:${send}:late`, title: `${label} 보낼 날이 지났어요`, body: `${send.slice(5).replace('-', '/')}에 보낼 메일을 아직 안 보냈어요.${people}` });
     }
     const recruit = recruitState({ contacts: ctx.contacts, participants: ctx.participants, quota: ctx.campaign?.settings?.quota });
-    const confirm = ['acvc_c1', 'acvc_c2'].map(id => stepState(stepById(id), ctx, today)).find(state => state.status === 'action');
+    const confirm = ['acvc_c1', 'acvc_c2'].map(id => stepState(activeStepById(id, ctx.campaign), ctx, today)).find(state => state.status === 'action');
     if (recruit.full && confirm) out.push({ eventId: ctx.event.id, step: confirm.step.id, kind: 'outreach_full', key: `outreach:${ctx.event.id}:full:${recruit.confirmed}`, title: `${round} AC/VC 확정 ${recruit.confirmed}명, 정원이 찼어요`, body: `확정 메일을 보내 주세요 (${confirm.pending}명).` });
   }
   return out;
@@ -794,8 +900,8 @@ export function autoSendPlan(items, { now = new Date(), time = SITE_DEFAULTS.not
     if (!steps.length) continue;
     const settings = campaignSettings(ctx.campaign, ctx.event);
     for (const id of steps) {
-      const step = stepById(id);
-      if (!step || !AUTO_STEPS.includes(id)) continue;
+      const step = activeStepById(id, ctx.campaign);
+      if (!step || step.kind !== 'recruit') continue;
       const state = stepState(step, ctx, today);
       if (!['today', 'overdue'].includes(state.status)) continue;
       if (state.status === 'today' && hm < at) continue;

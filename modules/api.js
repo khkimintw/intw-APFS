@@ -39,6 +39,11 @@ export function sendPseudoOutreachEmail(session, body) {
   return liveRequest(session, '/pseudo-outreach-email', { method: 'POST', body: { ...body, mode: 'pseudo' } });
 }
 
+// 가상 테스트 메일을 받을 수 있는 주소 규칙(내 계정 주소 · 회사 도메인 · 등록된 테스트 주소)
+export function fetchPseudoMailRule(session) {
+  return liveRequest(session, '/pseudo-outreach-email', { method: 'GET' });
+}
+
 // 가상 테스트 메일로 받은 분이 누른 응답(보낸 관리자 본인 것만)
 export function fetchPseudoOutreachInbox(session) {
   return liveRequest(session, '/pseudo-outreach-inbox', { method: 'GET' });

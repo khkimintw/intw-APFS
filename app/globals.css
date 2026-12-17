@@ -1186,3 +1186,20 @@ main:not(.\_) .ops-roster-tools :is(select,input){min-height:var(--ctl-h-sm);fon
 .kpi-fields input,.kpi-fields select{border:1px solid #dbe3e8;border-radius:6px;padding:8px 10px;background:#fff;min-width:0}
 .kpi-history li{display:grid;gap:2px}.kpi-history small{color:var(--muted);font-size:11px}
 @media(max-width:720px){.kpi-fields,.kpi-numbers{grid-template-columns:1fr}}
+/* 안내 메일: 모집 차수 고치기·지우기, 보내기 결과 안내, 테스트 메일 안내 */
+.ob-add-stage{padding:5px 12px;font-size:12px}
+.ob-step.is-editing{display:block;background:#f7faf9}
+.ob-stage-form{display:grid;gap:8px;padding:6px 0}
+.ob-stage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:start}
+.ob-stage-grid label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.ob-stage-grid input,.ob-stage-grid select{border:1px solid #dbe3e8;border-radius:6px;padding:6px 8px;font-size:13px;background:#fff}
+.ob-stage-grid fieldset{border:1px solid #e3e8ec;border-radius:8px;padding:6px 10px;display:grid;gap:6px;margin:0}
+.ob-stage-grid legend{font-size:12px;font-weight:600;color:var(--muted);padding:0 4px}
+.ob-stage-grid .ob-check{font-weight:400;color:var(--ink)}
+.ob-days{width:64px}
+.ob-removed span{display:inline-flex;gap:6px;align-items:center;margin-right:12px}
+.ob-remove p{margin:6px 0}
+.ob-snack{position:sticky;top:8px;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:#123d31;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.ob-snack span{flex:1}.ob-snack .text-button{color:#bfeedd;font-weight:700}.ob-snack .icon-button{color:#fff;background:transparent}
+.ob-progress.has-failed{border-color:#e7b4b4;background:#fff7f7}
+.ob-why{margin:4px 0 0;font-size:12px}

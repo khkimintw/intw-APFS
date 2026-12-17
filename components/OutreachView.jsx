@@ -1,15 +1,17 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiRequest, sendPseudoOutreachEmail, fetchPseudoOutreachInbox } from '../modules/api';
+import { apiRequest, sendPseudoOutreachEmail, fetchPseudoOutreachInbox, fetchPseudoMailRule } from '../modules/api';
 import { formatDateTime } from '../modules/format';
 import { koreaDate } from '../modules/operationsDashboard';
 import { koreanDay } from '../modules/irCalendar';
 import {
-  STEPS, stepById, stepLabel, stepDday, stepDate, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
+  stepById, activeStepById, campaignSteps, campaignStages, newStage, stageTarget, tierChoices, MAX_STAGES, MAX_TIER, stepLabel, stepDday, stepDate, stepState, recipientsFor, stepTemplate, campaignSettings, templateVars, renderMail, missingTokens, mailText,
   eventDate, upcomingPresentations, splitTagged, tokenKind, TOKEN_FIELDS, tokenPanel, tokenSettingPatch, TOKEN_KIND_LABEL, parseContacts, parseContactBook, attachmentsTotal, MAX_ATTACH_BYTES, MAX_ATTACH_COUNT, TOKENS, PARTICIPANT_STATUS, DEFAULT_TEMPLATES, DEFAULT_SIGNATURE,
 } from '../modules/outreach';
 import { uploadOutreachFile } from '../modules/outreachFiles';
 import RecruitTab from './outreach/RecruitTab';
+import { testRecipientProblem, splitPseudoSend, MAX_REAL_PSEUDO_SENDS } from '../modules/pseudoTestMail';
+import { sendButtonState, sendSummary } from '../modules/outreachComposer';
 
 const STATUS = {
   upcoming: ['예정', ''], today: ['오늘 보낼 날', 'amber'], overdue: ['지남 · 안 보냄', 'red'], done: ['보냄', 'green'], waiting: ['앞 단계 전', ''],
@@ -23,6 +25,9 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
   const [events, setEvents] = useState(null), [eventId, setEventId] = useState(initialEvent);
   const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('');
   const [tab, setTab] = useState('steps'), [openStep, setOpenStep] = useState(initialStep);
+  // 보내기가 끝나면 창을 닫고 이 페이지에 띄우는 안내('보낸 메일 보기')
+  const [snack, setSnack] = useState(null);
+  useEffect(() => { if (!snack) return undefined; const timer = window.setTimeout(() => setSnack(null), 9000); return () => window.clearTimeout(timer); }, [snack]);
   const today = koreaDate();
   // 로그인 토큰이 새로 바뀌어도(약 1시간마다) 쓰던 메일 창이 닫히지 않게, 세션은 ref로 읽고 회차가 바뀔 때만 새로 연다.
   const sessionRef = useRef(session);
@@ -74,7 +79,6 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
   const pseudoOn = !!session?.pseudoMode;
   useEffect(() => {
     if (!pseudoOn || typeof window === 'undefined') return undefined;
-    const KEY = 'apfs-pseudo-inbox-applied';
     let stop = false, running = false;
     const names = answer => ({ yes: '참석 가능', proxy: '대리 참석', no: '참석 어려움' })[answer] || answer;
     async function pull() {
@@ -82,8 +86,9 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
       running = true;
       try {
         const rows = await fetchPseudoOutreachInbox(sessionRef.current);
-        let seen = {};
-        try { seen = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* storage blocked */ }
+        // 이미 넣은 응답 표시는 공유 가상 데이터에 둔다(다른 관리자 화면에서도 두 번 넣지 않게)
+        const seen = { ...((await apiRequest(sessionRef.current, '/outreach/inbox-seen').catch(() => null)) || {}) };
+        const fresh = {};
         let changed = false;
         for (const row of rows || []) {
           if (stop || seen[row.sig] === row.responded_at) continue;
@@ -93,9 +98,9 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
             onToast?.(`가상 테스트 메일 응답이 들어왔어요: ${row.answer === 'proxy' ? who + ' 대리 참석' : names(row.answer)}`);
             changed = true;
           } catch { /* 이 가상 화면에 없는 사람·회차는 건너뜀 */ }
-          seen[row.sig] = row.responded_at;
+          seen[row.sig] = row.responded_at; fresh[row.sig] = row.responded_at;
         }
-        try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch { /* storage blocked */ }
+        if (Object.keys(fresh).length) await apiRequest(sessionRef.current, '/outreach/inbox-seen', { method: 'POST', body: { seen: fresh } }).catch(() => null);
         if (changed && !stop) { setTab('recruit'); load(true); }
       } catch { /* 다음 차례에 다시 */ }
       finally { running = false; }
@@ -108,7 +113,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
 
   const ctx = data && data.event?.id === eventId ? data : null;
   const settings = ctx ? { ...campaignSettings(ctx.campaign, ctx.event), site_reply_to: ctx.site_reply_to || '' } : null;
-  const states = useMemo(() => (ctx ? STEPS.map(step => stepState(step, ctx, today)) : []), [ctx, today]);
+  const states = useMemo(() => (ctx ? campaignSteps(ctx.campaign).map(step => stepState(step, ctx, today)) : []), [ctx, today]);
   const due = states.filter(state => ['today', 'overdue', 'action'].includes(state.status));
 
   async function saveCampaign(body, message) {
@@ -117,7 +122,7 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
   }
 
   if (events && !events.length) return <section className="surface empty-state">IR 발표 일정이 아직 없어요. IR 캘린더에서 회차의 'IR 발표' 일정을 먼저 등록하면 안내 메일 일정이 자동으로 잡혀요.</section>;
-  const step = openStep ? stepById(openStep) : null;
+  const step = openStep && ctx ? activeStepById(openStep, ctx.campaign) : null;
   return <div className="ob">
     <section className="surface ob-head">
       <label className="ob-event">IR 회차
@@ -133,30 +138,48 @@ export default function OutreachView({ session, senderName = '', initialEvent = 
       <p className="ob-rule">'모집 현황'에서 자동 발송을 켠 모집 단계만 보낼 날 알림 시각에 자동으로 나가요. 나머지는 보낼 날 알림을 보고 받는 사람·첨부를 확인한 뒤 직접 보냅니다.</p>
     </section>
     {error && <div className="alert error" role="alert">{error}<button type="button" onClick={() => setError('')}>닫기</button></div>}
+    {snack && <div className="ob-snack" role="status"><span>✓ {snack.text}</span><button type="button" className="text-button" onClick={() => { setTab('history'); setSnack(null); }}>보낸 메일 보기</button><button type="button" className="icon-button" aria-label="안내 닫기" onClick={() => setSnack(null)}>×</button></div>}
     {ctx && due.length > 0 && <div className="ob-due" role="status"><b>지금 할 일 {due.length}건</b>{due.map(state => <button type="button" key={state.step.id} onClick={() => { setTab('steps'); setOpenStep(state.step.id); }}>{state.step.label} · {STATUS[state.status][0]}{state.status === 'action' ? ` ${state.pending}명` : ''}</button>)}</div>}
     <div className="tabs" role="tablist" aria-label="안내 메일">
       {[['steps', '발송 일정'], ['recruit', '모집 현황'], ['contacts', 'AC/VC 명단·회신'], ['companies', '경영체'], ['history', '보낸 메일'], ['settings', '행사 정보·서명']].map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </div>
     {!ctx ? <section className="surface empty-state" role="status">{loading || !events ? '불러오는 중…' : '회차를 골라 주세요.'}</section>
-      : tab === 'steps' ? <StepList ctx={ctx} states={states} onOpen={setOpenStep} onSettings={() => setTab('settings')} onMark={(id, on) => saveCampaign(on ? { done: { [id]: { at: new Date().toISOString(), note: '직접 완료 표시' } } } : { undone: [id] }, on ? '완료로 표시했어요.' : '완료 표시를 지웠어요.')} />
+      : tab === 'steps' ? <StepList ctx={ctx} states={states} onOpen={setOpenStep} onSettings={() => setTab('settings')} onSaveStages={(stages, message) => saveCampaign({ settings: { stages } }, message)} onMark={(id, on) => saveCampaign(on ? { done: { [id]: { at: new Date().toISOString(), note: '직접 완료 표시' } } } : { undone: [id] }, on ? '완료로 표시했어요.' : '완료 표시를 지웠어요.')} />
       : tab === 'recruit' ? <RecruitTab session={session} ctx={ctx} settings={settings} states={states} eventId={eventId} onChanged={() => load(true)} onError={setError} onOpenStep={setOpenStep} onSaveCampaign={saveCampaign} />
       : tab === 'contacts' ? <ContactsTab session={session} ctx={ctx} settings={settings} eventId={eventId} onChanged={() => load(true)} onError={setError} onToast={onToast} />
       : tab === 'companies' ? <CompaniesTab ctx={ctx} />
       : tab === 'history' ? <HistoryTab ctx={ctx} session={session} eventId={eventId} />
       : <SettingsTab key={(ctx.campaign?.id || '') + (ctx.campaign?.updated_at || '')} settings={settings} event={ctx.event} senderName={senderName} onSave={value => saveCampaign({ settings: value }, '행사 정보를 저장했어요.')} />}
     {ctx && step && <Composer key={eventId + step.id} session={session} ctx={ctx} step={step} settings={settings} senderName={senderName} eventId={eventId}
-      onClose={() => setOpenStep('')} onSent={() => load(true)} onSaveSettings={patch => saveCampaign({ settings: patch })} onSaveTemplate={template => saveCampaign({ templates: { [step.id]: template } }, '이 단계 문안을 저장했어요.')} onToast={onToast} />}
+      onClose={() => setOpenStep('')} onSent={() => load(true)} onDone={summary => { setOpenStep(''); setTab(current => (current === 'history' ? current : 'steps')); setSnack(summary); load(true); }} onSaveSettings={patch => saveCampaign({ settings: patch })} onSaveTemplate={template => saveCampaign({ templates: { [step.id]: template } }, '이 단계 문안을 저장했어요.')} onToast={onToast} />}
   </div>;
 }
 
-function StepList({ ctx, states, onOpen, onSettings, onMark }) {
+function StepList({ ctx, states, onOpen, onSettings, onMark, onSaveStages }) {
   const groups = [['investor', 'AC/VC 심사역 모집·확정'], ['company', '경영체 행사 안내']];
+  const stages = campaignStages(ctx.campaign);
+  const active = stages.filter(stage => !stage.removed_at), removed = stages.filter(stage => stage.removed_at);
+  const [editing, setEditing] = useState(null), [removing, setRemoving] = useState(null), [busy, setBusy] = useState(false);
+  const sentCount = id => ctx.messages.filter(message => message.step === id && message.status === 'sent').length;
+  async function save(list, message) { setBusy(true); const ok = await onSaveStages(list, message); setBusy(false); return ok; }
+  async function saveStage(stage) {
+    const exists = stages.some(item => item.id === stage.id);
+    const list = exists ? stages.map(item => (item.id === stage.id ? stage : item)) : [...stages, stage];
+    if (await save(list, exists ? `${stage.label} 일정을 고쳤어요.` : `${stage.label}을 더했어요.`)) setEditing(null);
+  }
+  async function removeStage(stage) {
+    const sent = sentCount(stage.id);
+    if (await save(stages.filter(item => item.id !== stage.id), sent ? `${stage.label}을 일정에서 뺐어요. 보낸 기록은 남아 있어요.` : `${stage.label}을 지웠어요.`)) setRemoving(null);
+  }
+  const addStage = () => setEditing({ stage: newStage(ctx.campaign, ctx.messages.map(message => message.step)), fresh: true });
   return <div className="ob-steps">{groups.map(([audience, title]) => <section className="surface" key={audience}>
-    <h2>{title}</h2>
+    <div className="ob-row ob-between"><h2>{title}</h2>{audience === 'investor' && <button type="button" className="ghost-button ob-add-stage" disabled={busy || active.length >= MAX_STAGES} onClick={addStage} title={active.length >= MAX_STAGES ? `모집 차수는 ${MAX_STAGES}개까지예요` : ''}>＋ 모집 차수 추가</button>}</div>
     <ol className="ob-timeline">{states.filter(state => state.step.audience === audience).map(state => {
       const [label, tone] = STATUS[state.status];
-      const own = state.step.dateSetting && ctx.campaign?.settings?.[state.step.dateSetting];
+      const own = (state.step.dateSetting && ctx.campaign?.settings?.[state.step.dateSetting]) || state.step.date;
       const when = state.step.offset != null ? `${state.date ? koreanDay(state.date).replace(/^\d+년 /, '') : ''} · ${stepDday(state.step, ctx.event, ctx.campaign?.settings) || 'D' + state.step.offset}${own ? ' (직접 지정)' : ''}` : '회신 오는 대로';
+      const recruit = state.step.kind === 'recruit';
+      if (recruit && editing?.stage.id === state.step.id) return <li key={state.step.id} className="ob-step is-editing"><StageEditor stage={editing.stage} event={ctx.event} campaign={ctx.campaign} busy={busy} onCancel={() => setEditing(null)} onSave={saveStage} /></li>;
       return <li key={state.step.id} className={'ob-step is-' + state.status}>
         <div className="ob-when">{when}</div>
         <div className="ob-what"><b>{state.step.label}</b><small>{state.step.target}</small></div>
@@ -165,14 +188,78 @@ function StepList({ ctx, states, onOpen, onSettings, onMark }) {
           <button type="button" className={['today', 'overdue', 'action'].includes(state.status) ? 'primary' : 'ghost-button'} onClick={() => onOpen(state.step.id)}>메일 쓰기{state.pending ? ` (${state.pending}명)` : ''}</button>
           {state.step.offset != null && !state.sentCount && state.status !== 'ended' && <button type="button" className="text-button" onClick={() => onMark(state.step.id, !state.marked)}>{state.marked ? '완료 표시 지우기' : '보내지 않고 완료'}</button>}
           {state.step.dateSetting && state.status !== 'ended' && <button type="button" className="text-button" onClick={onSettings}>보낼 날 바꾸기</button>}
+          {recruit && <button type="button" className="text-button" disabled={busy} onClick={() => setEditing({ stage: stages.find(item => item.id === state.step.id) })}>날짜·대상 고치기</button>}
+          {recruit && <button type="button" className="text-button danger" disabled={busy} onClick={() => setRemoving(stages.find(item => item.id === state.step.id))}>지우기</button>}
         </div>
       </li>;
-    })}</ol>
+    })}
+    {audience === 'investor' && editing?.fresh && <li className="ob-step is-editing"><StageEditor stage={editing.stage} event={ctx.event} campaign={ctx.campaign} busy={busy} fresh onCancel={() => setEditing(null)} onSave={saveStage} /></li>}
+    </ol>
+    {audience === 'investor' && removed.length > 0 && <p className="fine-print ob-removed">일정에서 뺀 차수(보낸 기록은 '보낸 메일'에 남아 있어요): {removed.map(stage => <span key={stage.id}>{stage.label} · {sentCount(stage.id)}명 보냄 <button type="button" className="text-button" disabled={busy || active.length >= MAX_STAGES} onClick={() => { const { removed_at, ...back } = stage; save(stages.map(item => (item.id === stage.id ? back : item)), `${stage.label}을 다시 일정에 넣었어요.`); }}>다시 넣기</button></span>)}</p>}
   </section>)}
-  <p className="fine-print">D-21·18·15·7은 행사일({koreanDay(eventDate(ctx.event))}) 기준이에요. 경영체 행사 안내 메일은 이번 회차 IR 발표에 선정된 경영체(포기 제외)께만 가고, 기본 D-10이며 '행사 정보·서명' 탭에서 보낼 날을 바꿀 수 있어요. 확정 안내는 '모집 현황'에서 확정으로 표시한 분께 보내요. 확정이 정원(기본 10명)에 차면 남은 모집은 멈추고 확정 메일 알림이 바로 떠요.</p></div>;
+  <p className="fine-print">모집 차수의 보낼 날(D-n)은 행사일({koreanDay(eventDate(ctx.event))}) 기준이고, 차수마다 날짜·대상을 고치거나 더하고 지울 수 있어요(새 회차는 이 차수 구조를 이어받아요). 확정 안내는 앞쪽(2차까지) 모집 뒤 1차, 나머지 모집 뒤 2차로 차수 순서를 따라가요. 경영체 행사 안내 메일은 이번 회차 IR 발표에 선정된 경영체(포기 제외)께만 가고, 기본 D-10이며 '행사 정보·서명' 탭에서 보낼 날을 바꿀 수 있어요. 확정이 정원(기본 10명)에 차면 남은 모집은 멈추고 확정 메일 알림이 바로 떠요.</p>
+  {removing && <StageRemoveDialog stage={removing} sent={sentCount(removing.id)} last={active.length <= 1} auto={(ctx.campaign?.settings?.auto_steps || []).includes(removing.id)} busy={busy} onCancel={() => setRemoving(null)} onConfirm={() => removeStage(removing)} />}
+  </div>;
 }
 
-function Composer({ session, ctx, step, settings: savedSettings, senderName, eventId, onClose, onSent, onSaveSettings, onSaveTemplate, onToast }) {
+// 모집 차수 하나 고치기/더하기: 이름, 보낼 날(D-n 또는 날짜), 대상(몇 차 대상까지 · 명단 전체), 미회신 다시 보내기
+function StageEditor({ stage, event, campaign, busy, fresh, onCancel, onSave }) {
+  const date = eventDate(event);
+  const [form, setForm] = useState({ label: stage.label, mode: stage.date ? 'date' : 'offset', days: String(-stage.offset), date: stage.date || (date ? stepDate({ offset: stage.offset }, event) : ''), upTo: String(stage.upTo || 0), resend: !!stage.resend });
+  const [problem, setProblem] = useState('');
+  const top = Math.max(tierChoices(campaign).length, stage.upTo || 0, Number(String(stage.label).match(/(\d+)\s*차/)?.[1]) || 0);
+  const tiers = Array.from({ length: Math.min(MAX_TIER, Math.max(1, top)) }, (_, index) => index + 1);
+  function submit(event) {
+    event.preventDefault(); setProblem('');
+    let offset, chosen = '';
+    if (form.mode === 'date') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) { setProblem('보낼 날짜를 골라 주세요.'); return; }
+      if (date && form.date > date) { setProblem('보낼 날은 행사일 이전이어야 해요.'); return; }
+      offset = date ? Math.round((Date.parse(form.date) - Date.parse(date)) / 86400000) : -Number(form.days || 0);
+      chosen = form.date;
+    } else offset = -Math.round(Number(form.days));
+    if (!Number.isInteger(offset) || offset > 0 || offset < -180) { setProblem('보낼 날은 행사 0~180일 전으로 정해 주세요.'); return; }
+    onSave({ ...stage, label: form.label.trim() || stage.label, offset, date: chosen, upTo: Number(form.upTo) || 0, resend: form.resend });
+  }
+  return <form className="ob-stage-form" onSubmit={submit} aria-label={(fresh ? '새 모집 차수 ' : '') + stage.label + ' 고치기'}>
+    <div className="ob-stage-grid">
+      <label>이름<input value={form.label} maxLength={40} onChange={event => setForm({ ...form, label: event.target.value })} /></label>
+      <fieldset><legend>보낼 날</legend>
+        <label className="ob-check"><input type="radio" name={'mode-' + stage.id} checked={form.mode === 'offset'} onChange={() => setForm({ ...form, mode: 'offset' })} />행사
+          <input type="number" min={0} max={180} className="ob-days" aria-label="행사 며칠 전" value={form.days} disabled={form.mode !== 'offset'} onChange={event => setForm({ ...form, days: event.target.value })} />일 전 (D-{form.days || 0})</label>
+        <label className="ob-check"><input type="radio" name={'mode-' + stage.id} checked={form.mode === 'date'} onChange={() => setForm({ ...form, mode: 'date' })} />날짜로
+          <input type="date" aria-label="보낼 날짜" value={form.date} max={date || undefined} disabled={form.mode !== 'date'} onChange={event => setForm({ ...form, date: event.target.value })} /></label>
+      </fieldset>
+      <label>받는 대상<select value={form.upTo} onChange={event => setForm({ ...form, upTo: event.target.value })}>
+        {tiers.map(n => <option key={n} value={n}>{stageTarget({ upTo: n })}</option>)}
+        <option value="0">AC/VC 명단 전체</option></select></label>
+      <label className="ob-check"><input type="checkbox" checked={form.resend} onChange={event => setForm({ ...form, resend: event.target.checked })} />앞 차수에서 받았지만 아직 회신 없는 분께도 다시 보내기</label>
+    </div>
+    <p className="fine-print">'n차 대상까지'는 명단의 안내 차수가 n차 이하인 분(차수가 비어 있으면 최근 참여·참여 연도로)이에요. 같은 운용사에서 회신·확정한 분이 있거나 정원이 차면 자동으로 빠져요.</p>
+    {problem && <p className="field-error" role="alert">{problem}</p>}
+    <div className="ob-row"><button type="submit" className="primary" disabled={busy}>{busy ? '저장 중…' : fresh ? '이 차수 더하기' : '저장'}</button><button type="button" onClick={onCancel} disabled={busy}>취소</button></div>
+  </form>;
+}
+
+// 모집 차수 지우기 확인: 보낸 메일이 있으면 기록은 남기고 일정에서만 뺀다.
+function StageRemoveDialog({ stage, sent, last, auto, busy, onCancel, onConfirm }) {
+  useEffect(() => { const esc = event => { if (event.key === 'Escape' && !busy) onCancel(); }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [busy, onCancel]);
+  return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
+    <div className="edit-modal ob-remove" role="alertdialog" aria-modal="true" aria-labelledby="ob-remove-title" aria-describedby="ob-remove-desc">
+      <h2 id="ob-remove-title">{stage.label}을 지울까요?</h2>
+      <div id="ob-remove-desc">
+        {last ? <p className="field-error">모집 차수는 하나 이상 있어야 해서 지울 수 없어요. 날짜·대상을 고쳐 주세요.</p>
+          : sent ? <p>이 차수로 이미 <b>{sent}명</b>에게 메일을 보냈어요. 보낸 기록은 '보낸 메일'과 모집 현황에 그대로 남고, <b>발송 일정·알림·자동 발송에서만 빠져요</b>. 나중에 '다시 넣기'로 되돌릴 수 있어요.</p>
+          : <p>아직 이 차수로 보낸 메일이 없어요. 발송 일정에서 바로 지워져요.</p>}
+        {!last && auto && <p className="field-error">이 차수에 켜 둔 자동 발송도 꺼져요.</p>}
+        {!last && <p className="fine-print">확정 안내(1차·2차)는 남은 차수 순서에 맞춰 다시 계산돼요.</p>}
+      </div>
+      <div className="modal-actions"><button type="button" onClick={onCancel} disabled={busy}>취소</button>{!last && <button type="button" className="danger-button" disabled={busy} onClick={onConfirm}>{busy ? '지우는 중…' : sent ? '일정에서 빼기' : '지우기'}</button>}</div>
+    </div>
+  </div>;
+}
+
+function Composer({ session, ctx, step, settings: savedSettings, senderName, eventId, onClose, onSent, onDone, onSaveSettings, onSaveTemplate, onToast }) {
   // 창에서 고치는 중인 행사 정보 값(저장 전에도 미리보기에 바로 반영)
   const [draft, setDraft] = useState({}), [saveState, setSaveState] = useState({});
   const settings = useMemo(() => ({ ...savedSettings, ...draft }), [savedSettings, draft]);
@@ -184,7 +271,17 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
   const [personal, setPersonal] = useState({});
   const [previewKey, setPreviewKey] = useState(() => candidates.find(item => item.selected)?.key || candidates[0]?.key || '');
   const [busy, setBusy] = useState(''), [problem, setProblem] = useState(''), [confirm, setConfirm] = useState(false), [progress, setProgress] = useState(null), [query, setQuery] = useState('');
-  const [testTo, setTestTo] = useState('khkim.intw@gmail.com'), [testNote, setTestNote] = useState('');
+  // 가상 화면 테스트 메일: 기본은 로그인한 내 계정 주소. 허용 규칙(내 주소·회사 도메인·등록 주소)은 서버에서 받아 온다.
+  const ownEmail = String(session?.user?.email || '').trim().toLowerCase();
+  const [testTo, setTestTo] = useState(ownEmail.endsWith('.local') ? '' : ownEmail), [testNote, setTestNote] = useState('');
+  const [mailRule, setMailRule] = useState(null);
+  useEffect(() => {
+    if (!session?.pseudoMode || !session?.access_token) return;
+    fetchPseudoMailRule(session).then(out => { setMailRule({ ownEmail: out?.own || ownEmail, domain: out?.domain, configured: out?.configured || [] }); if (!testTo && out?.own) setTestTo(out.own); }).catch(() => setMailRule({ ownEmail, configured: [] }));
+  }, [session?.pseudoMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rule = mailRule || { ownEmail, configured: [] };
+  // 지난 보내기에서 실패한 분(다시 보내기 버튼)
+  const [failedKeys, setFailedKeys] = useState([]);
   const bodyRef = useRef(null), panelRef = useRef(null), timers = useRef({});
   const dirty = subject !== base.subject || body !== base.body || JSON.stringify(common) !== JSON.stringify(base.attachments);
   const chosen = candidates.filter(item => picked.has(item.key));
@@ -255,42 +352,61 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
     try { const out = await apiRequest(session, `/outreach/${eventId}/file?path=${encodeURIComponent(file.path)}`); if (out?.url) window.open(out.url, '_blank', 'noopener'); }
     catch (error) { setProblem(error.message); }
   }
+  // 가상 화면 테스트 메일 한 통(모집 메일이면 받는 분 전용 응답 버튼 포함)을 허용된 주소로 실제 발송
+  function pseudoMailBody(item, to) {
+    const contact = ctx.contacts.find(row => row.id === item.id) || {};
+    const mail = mailFor(item);
+    return { recipient: to, subject: mail.subject, body: mail.body, recruit: step.kind === 'recruit' && item.kind === 'investor',
+      contact: { id: item.id, name: contact.name || item.name, org: contact.org || item.org, title: contact.title || '', email: item.email, phone: contact.phone || '' },
+      event: { id: ctx.event.id, round_number: ctx.event.round_number, starts_at: ctx.event.starts_at }, settings };
+  }
   async function send() {
     setConfirm(false); setProblem('');
-    const list = chosen.map(item => ({ item, state: 'wait', message: '' }));
+    const pseudo = !!session?.pseudoMode;
+    // 가상 화면: 허용된 테스트 주소(내 계정·회사 도메인·등록 주소)인 분은 실제로(한 번에 최대 MAX_REAL_PSEUDO_SENDS통), 나머지는 기록만
+    const split = pseudo ? splitPseudoSend(chosen, rule) : { real: chosen, simulated: [] };
+    const realKeys = new Set(split.real.map(item => item.key));
+    const list = chosen.map(item => ({ item, state: 'wait', message: '', real: pseudo && realKeys.has(item.key) }));
     setProgress({ running: true, list });
     for (const row of list) {
       row.state = 'sending'; setProgress({ running: true, list: [...list] });
       const mail = mailFor(row.item);
       try {
-        const out = await apiRequest(session, `/outreach/${eventId}/send`, { method: 'POST', includeMeta: true, body: { step: step.id, recipient_key: row.item.key, subject: mail.subject, body: mail.body, attachments: filesFor(row.item), again: row.item.sentThisStep } });
-        row.state = 'sent'; if (out?.warning) row.message = out.warning;
+        let delivered = null;
+        if (row.real) delivered = await sendPseudoOutreachEmail(session, pseudoMailBody(row.item, row.item.email));
+        const out = await apiRequest(session, `/outreach/${eventId}/send`, { method: 'POST', includeMeta: true, body: { step: step.id, recipient_key: row.item.key, subject: mail.subject, body: mail.body, attachments: filesFor(row.item), again: row.item.sentThisStep, ...(delivered ? { delivered: true, provider_email_id: delivered.provider_email_id, actor_name: senderName || undefined } : {}) } });
+        row.state = 'sent';
+        row.message = delivered ? '실제 테스트 메일 보냄' + (delivered.buttons ? ' (응답 버튼 포함)' : '') : pseudo ? '가상 기록만' : out?.warning || '';
       } catch (error) { row.state = 'failed'; row.message = error.message; }
       setProgress({ running: true, list: [...list] });
     }
-    const ok = list.filter(row => row.state === 'sent').length;
-    setProgress({ running: false, list });
     if (dirty) await onSaveTemplate({ subject, body, attachments: common });
-    onToast?.(`${ok}명에게 보냈어요${list.length - ok ? ` · 실패 ${list.length - ok}명` : ''}.`);
-    setPicked(new Set(list.filter(row => row.state === 'failed').map(row => row.item.key)));
+    const summary = sendSummary({ label: step.label, rows: list, pseudo });
+    if (pseudo && split.overCap) summary.text += ` · ${split.overCap}명은 한 번에 ${MAX_REAL_PSEUDO_SENDS}통 제한으로 가상 기록만`;
+    if (summary.close) { setProgress(null); onDone?.(summary); return; }
+    // 실패가 있으면 창을 그대로 두고 결과를 위에 보여 준다. 실패한 분만 골라 둔다.
+    const failed = list.filter(row => row.state === 'failed').map(row => row.item.key);
+    setProgress({ running: false, list, summary });
+    setFailedKeys(failed);
+    setPicked(new Set(failed));
     onSent();
   }
 
   const previewMail = preview ? previewFor(preview) : null;
   // 가상 화면: 미리보기 중인 분께 갈 메일을 테스트 주소로 실제로 받아 보기(모집 메일이면 응답 버튼까지)
+  const testProblem = !preview ? '미리볼 받는 분을 골라 주세요.' : missing.length ? `빈 칸 ${missing.length}개(${missing.join(', ')})를 채워야 보낼 수 있어요.` : testRecipientProblem(testTo, rule);
   async function sendTest() {
-    if (!preview || !previewMail) return;
+    if (!preview || !previewMail || testProblem) return;
     setBusy('test'); setProblem(''); setTestNote('');
     try {
-      const contact = ctx.contacts.find(item => item.id === preview.id) || {};
-      const testMail = mailFor(preview);
-      const out = await sendPseudoOutreachEmail(session, { recipient: testTo, subject: testMail.subject, body: testMail.body, recruit: step.kind === 'recruit' && preview.kind === 'investor',
-        contact: { id: preview.id, name: contact.name || preview.name, org: contact.org || preview.org, title: contact.title || '', email: preview.email, phone: contact.phone || '' },
-        event: { id: ctx.event.id, round_number: ctx.event.round_number, starts_at: ctx.event.starts_at }, settings });
+      const out = await sendPseudoOutreachEmail(session, pseudoMailBody(preview, testTo));
       setTestNote(`${out.recipient}로 보냈어요${out.buttons ? (out.inbox ? ' (응답 버튼 포함 · 누르면 이 가상 화면 모집 현황에 들어와요)' : ' (응답 버튼 포함 · 눌러도 실제 기록은 안 돼요)') : ''}. 첨부·본문 그림은 테스트 메일에서 빠져요.`);
     } catch (error) { setProblem(error.message); }
     finally { setBusy(''); }
   }
+  const pseudoSplit = session?.pseudoMode ? splitPseudoSend(chosen, rule) : null;
+  const button = sendButtonState({ selected: chosen.length, running: !!progress?.running, done: (progress?.list || []).filter(row => ['sent', 'failed'].includes(row.state)).length, total: (progress?.list || []).length,
+    retry: failedKeys.length && failedKeys.length === chosen.length && chosen.every(item => failedKeys.includes(item.key)) ? failedKeys.length : 0, missing: missing.length, oversize: oversize.length, busy: !!busy });
   return <div className="modal-backdrop ob-composer-back" role="presentation">
     <div className="ob-composer" role="dialog" aria-modal="true" aria-labelledby="ob-composer-title">
       <div className="ob-composer-head">
@@ -339,22 +455,25 @@ function Composer({ session, ctx, step, settings: savedSettings, senderName, eve
           </div> : <p className="empty-state">받는 사람을 고르면 실제로 갈 메일이 보여요.</p>}
           {missing.length > 0 && <p className="field-error" role="alert">비어 있는 칸: {missing.join(', ')} — 왼쪽 '이 메일에 들어가는 값'에서 바로 채울 수 있어요.</p>}
           {session?.pseudoMode && previewMail && <div className="ob-testmail"><b>테스트 메일로 받아 보기</b><p className="fine-print">미리보기 중인 {preview.name}님께 갈 메일을 아래 테스트 주소로 실제로 보내요(허용된 주소만).</p>
-            <div className="ob-row"><input type="email" aria-label="테스트 받는 주소" value={testTo} onChange={event => setTestTo(event.target.value)} /><button type="button" className="ghost-button" disabled={!!busy || missing.length > 0} onClick={sendTest}>{busy === 'test' ? '보내는 중…' : '테스트 발송'}</button></div>
+            <div className="ob-row"><input type="email" aria-label="테스트 받는 주소" placeholder="내 계정 주소 또는 @intw.co.kr 주소" value={testTo} onChange={event => setTestTo(event.target.value)} /><button type="button" className="ghost-button" disabled={!!busy || !!testProblem} aria-describedby="ob-test-why" onClick={sendTest}>{busy === 'test' ? '보내는 중…' : '테스트 발송'}</button></div>
+            {testProblem ? <p className="field-error ob-why" id="ob-test-why" role="status">{testProblem}</p> : <p className="fine-print" id="ob-test-why">보낼 수 있는 주소: 내 계정 주소{rule.ownEmail ? `(${rule.ownEmail})` : ''}, @{rule.domain || 'intw.co.kr'} 주소{rule.configured?.length ? `, 등록된 테스트 주소 ${rule.configured.length}개` : ''}</p>}
             {testNote && <p className="fine-print" role="status">{testNote}</p>}</div>}
         </section>
       </div>
       {problem && <p className="field-error ob-problem" role="alert">{problem}</p>}
-      {progress && <div className="ob-progress" role="status"><b>{progress.running ? '보내는 중…' : '보내기 끝'}</b>
-        <ul>{progress.list.map(row => <li key={row.item.key} className={row.state}>{row.item.name} <small>{row.item.email}</small> — {row.state === 'sent' ? '보냄' + (row.message ? ' · ' + row.message : '') : row.state === 'failed' ? '실패: ' + row.message : row.state === 'sending' ? '보내는 중' : '대기'}</li>)}</ul>
-        {!progress.running && <button type="button" className="text-button" onClick={() => setProgress(null)}>닫기</button>}</div>}
+      {progress && <div className={'ob-progress' + (progress.summary?.failed ? ' has-failed' : '')} role="status">
+        <b>{progress.running ? `보내는 중… ${progress.list.filter(row => ['sent', 'failed'].includes(row.state)).length}/${progress.list.length}` : `보내기 결과: 성공 ${progress.summary?.sent || 0} · 실패 ${progress.summary?.failed || 0}`}</b>
+        {!progress.running && progress.summary?.failed > 0 && <span className="fine-print"> 실패한 분만 골라 두었어요. 아래 '실패한 {progress.summary.failed}명 다시 보내기'를 누르거나 창을 닫으세요.</span>}
+        <ul>{progress.list.map(row => <li key={row.item.key} className={row.state}>{row.item.name} <small>{row.item.email}</small> — {row.state === 'sent' ? '보냄' + (row.message ? ' · ' + row.message : '') : row.state === 'failed' ? '실패: ' + row.message : row.state === 'sending' ? '보내는 중' : '대기'}</li>)}</ul></div>}
       <div className="ob-composer-foot">
-        <span className="fine-print">{session?.pseudoMode ? '가상 화면: 실제로 보내지 않고 기록만 남겨요.' : '한 분께 한 통씩 따로 보내요(받는 사람끼리 주소가 보이지 않아요). 회신은 행사 정보의 회신 주소로 와요.'}</span>
+        <span className="fine-print">{session?.pseudoMode ? (pseudoSplit?.real.length ? `가상 화면: 고른 분 중 테스트 주소(내 계정·@${rule.domain || 'intw.co.kr'}·등록 주소) ${pseudoSplit.real.length}명은 실제로 보내고(응답 버튼 포함), 나머지 ${pseudoSplit.simulated.length}명은 기록만 남겨요.` : '가상 화면: 실제로 보내지 않고 기록만 남겨요. 내 계정·회사(@intw.co.kr) 주소로 명단에 넣은 분께는 실제로 보내요.') : '한 분께 한 통씩 따로 보내요(받는 사람끼리 주소가 보이지 않아요). 회신은 행사 정보의 회신 주소로 와요.'}</span>
         <button type="button" onClick={onClose} disabled={progress?.running}>닫기</button>
-        <button type="button" className="primary" disabled={!chosen.length || !!busy || progress?.running || missing.length > 0 || oversize.length > 0} onClick={() => setConfirm(true)}>{oversize.length ? '첨부가 너무 커요 (25MB)' : `선택한 ${chosen.length}명에게 보내기`}</button>
+        <button type="button" className="primary" disabled={button.disabled} onClick={() => setConfirm(true)}>{button.label}</button>
       </div>
       {confirm && <div className="ob-confirm" role="alertdialog" aria-labelledby="ob-confirm-title">
         <h3 id="ob-confirm-title">{chosen.length}명에게 보낼까요?</h3>
         <p>{step.label} · 공통 첨부 {common.length}개{Object.values(personal).some(list => list.length) ? ' · 개별 첨부 있음' : ''}</p>
+        {pseudoSplit && <p className={pseudoSplit.real.length ? 'field-error' : 'fine-print'}>{pseudoSplit.real.length ? `실제 메일 ${pseudoSplit.real.length}통이 테스트 주소로 나가요: ${pseudoSplit.real.map(item => item.email).join(', ')}` : '실제로 나가는 메일은 없어요(가상 기록만).'}{pseudoSplit.overCap ? ` · ${pseudoSplit.overCap}명은 한 번에 ${MAX_REAL_PSEUDO_SENDS}통 제한으로 기록만` : ''}</p>}
         {chosen.some(item => item.sentThisStep) && <p className="field-error">이 단계 메일을 이미 받은 {chosen.filter(item => item.sentThisStep).length}명에게 다시 보내요.</p>}
         <div className="modal-actions"><button type="button" onClick={() => setConfirm(false)}>취소</button><button type="button" className="primary" onClick={send}>보내기</button></div>
       </div>}
@@ -413,6 +532,7 @@ function FileList({ files, onOpen, onRemove, onInline, small }) {
 function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onToast }) {
   const [query, setQuery] = useState(''), [paste, setPaste] = useState(false), [editing, setEditing] = useState(null), [filter, setFilter] = useState('all');
   const status = new Map(ctx.participants.map(item => [item.contact_id, item.status]));
+  const tiers = tierChoices(ctx.campaign);
   const counts = { applied: 0, confirmed: 0, declined: 0 };
   for (const item of ctx.participants) counts[item.status] = (counts[item.status] || 0) + 1;
   const rows = ctx.contacts.filter(item => (!query || [item.org, item.name, item.email, item.title].join(' ').toLowerCase().includes(query.toLowerCase()))
@@ -434,7 +554,7 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
     {ctx.contacts.length ? <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>안내 차수</th><th>최근 참여</th><th>참여 연도</th><th>이번 회차 회신</th><th aria-label="관리" /></tr></thead>
       <tbody>{rows.map(contact => <tr key={contact.id} className={contact.active === false ? 'off' : ''}>
         <td>{contact.org || '—'}</td><td><b>{contact.name}</b>{contact.title && <small>{contact.title}</small>}</td><td>{contact.email}</td>
-        <td><select aria-label={contact.name + ' 안내 차수'} value={contact.tier || ''} onChange={event => patch(contact, { tier: event.target.value ? Number(event.target.value) : null })}><option value="">—</option>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}차</option>)}</select></td>
+        <td><select aria-label={contact.name + ' 안내 차수'} value={contact.tier || ''} onChange={event => patch(contact, { tier: event.target.value ? Number(event.target.value) : null })}><option value="">—</option>{[...new Set([...tiers, ...(contact.tier ? [contact.tier] : [])])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n}차</option>)}</select></td>
         <td><input type="checkbox" aria-label={contact.name + ' 최근 참여'} checked={!!contact.recent_participant} onChange={event => patch(contact, { recent_participant: event.target.checked })} /></td>
         <td>{contact.last_year || '—'}</td>
         <td><select aria-label={contact.name + ' 회신 상태'} value={status.get(contact.id) || ''} onChange={event => setStatus(contact.id, event.target.value)}><option value="">회신 없음</option>{Object.entries(PARTICIPANT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></td>
@@ -442,7 +562,7 @@ function ContactsTab({ session, ctx, settings, eventId, onChanged, onError, onTo
       </tr>)}</tbody></table></div>
       : <p className="empty-state">아직 명단이 없어요. 쓰시던 AC/VC 리스트 엑셀에서 표를 복사해 '엑셀에서 붙여넣기'로 한 번에 올려 주세요.</p>}
     {paste && <ContactPaste onClose={() => setPaste(false)} onImport={async rows => { const out = await apiRequest(session, '/investor-contacts/import', { method: 'POST', body: { rows } }); onToast?.(`새로 ${out.inserted}명, 고침 ${out.updated}명`); onChanged(); }} />}
-    {editing && <ContactForm contact={editing} onClose={() => setEditing(null)} onSave={async body => {
+    {editing && <ContactForm contact={editing} tiers={tiers} onClose={() => setEditing(null)} onSave={async body => {
       if (editing.id) await apiRequest(session, '/investor-contacts/' + editing.id, { method: 'PATCH', body });
       else await apiRequest(session, '/investor-contacts', { method: 'POST', body });
       onChanged(); setEditing(null);
@@ -469,7 +589,7 @@ function ContactPaste({ onClose, onImport }) {
       <h2 id="ob-paste-title">AC/VC 명단 붙여넣기</h2>
       <p className="muted">엑셀에서 표를 복사해 붙여 넣으세요. 첫 줄이 머리글이면 머리글(기관·이름·직책·이메일·연락처·최근 참여·참여년도·메모)을 보고 읽고, 없으면 이 순서대로 읽어요. 이메일이 같은 분은 새로 만들지 않고 빈 칸이 아닌 값만 고쳐요.</p>
       <label className="ob-upload">📄 엑셀 파일 그대로 올리기 (심사역 모집 명단 등)<input type="file" accept=".xlsx,.xls" hidden onChange={event => { readFile(event.target.files?.[0]); event.target.value = ''; }} /></label>
-      {sheet && <p role="status" className="fine-print">{sheet.file}: {sheet.rows.some(row => row.tier) ? `시트 이름(1차·2차…)을 보고 몇 차 안내 대상인지 넣었어요(${[1, 2, 3, 4].map(n => `${n}차 ${sheet.rows.filter(row => row.tier === n).length}명`).join(' · ')}). 여러 시트에 나오는 분은 앞 차수로.` : "'□ 2024년 …' 구역을 보고 연도를 넣었어요."} 이메일이 같은 분은 한 번만{sheet.skipped ? ` · 이메일이 없어 건너뛴 분 ${sheet.skipped}명` : ''}. <button type="button" className="text-button" onClick={() => setSheet(null)}>파일 취소</button></p>}
+      {sheet && <p role="status" className="fine-print">{sheet.file}: {sheet.rows.some(row => row.tier) ? `시트 이름(1차·2차…)을 보고 몇 차 안내 대상인지 넣었어요(${[...new Set(sheet.rows.map(row => row.tier).filter(Boolean))].sort((a, b) => a - b).map(n => `${n}차 ${sheet.rows.filter(row => row.tier === n).length}명`).join(' · ')}). 여러 시트에 나오는 분은 앞 차수로.` : "'□ 2024년 …' 구역을 보고 연도를 넣었어요."} 이메일이 같은 분은 한 번만{sheet.skipped ? ` · 이메일이 없어 건너뛴 분 ${sheet.skipped}명` : ''}. <button type="button" className="text-button" onClick={() => setSheet(null)}>파일 취소</button></p>}
       <textarea rows={sheet ? 3 : 8} disabled={!!sheet} value={text} onChange={event => setText(event.target.value)} autoFocus aria-label="붙여 넣을 명단" placeholder={'기관\t이름\t직책\t이메일\t연락처\t최근 참여\t참여년도\n가온벤처스\t김가온\t심사역\tkim@example.com\t\tO\t2026'} />
       {text.trim() && <p role="status"><b>{parsed.rows.length}명 읽음</b>{parsed.skipped > 0 && <span className="danger"> · 이메일이 없어 건너뛴 줄 {parsed.skipped}개</span>}</p>}
       {parsed.rows.length > 0 && <div className="table-wrap"><table className="ob-table"><thead><tr><th>기관</th><th>이름</th><th>이메일</th><th>{parsed.rows.some(row => row.tier) ? '안내 차수' : '최근 참여'}</th><th>연도</th></tr></thead>
@@ -480,7 +600,7 @@ function ContactPaste({ onClose, onImport }) {
   </div>;
 }
 
-function ContactForm({ contact, onClose, onSave, onDelete }) {
+function ContactForm({ contact, tiers = [1, 2, 3, 4], onClose, onSave, onDelete }) {
   const [form, setForm] = useState({ org: contact.org || '', name: contact.name || '', title: contact.title || '', email: contact.email || '', phone: contact.phone || '', recent_participant: !!contact.recent_participant, tier: contact.tier || '', last_year: contact.last_year || '', note: contact.note || '', active: contact.active !== false });
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [sure, setSure] = useState(false);
   const field = (key, label, props = {}) => <label>{label}<input value={form[key]} onChange={event => setForm({ ...form, [key]: event.target.value })} {...props} /></label>;
@@ -490,7 +610,7 @@ function ContactForm({ contact, onClose, onSave, onDelete }) {
       <div className="form-grid">
         {field('org', '기관')}{field('name', '이름 *', { required: true, maxLength: 100 })}{field('title', '직책')}{field('email', '이메일 *', { required: true, type: 'email' })}{field('phone', '연락처')}{field('last_year', '최근 참여 연도', { inputMode: 'numeric', placeholder: '2026' })}
         <label className="span-two">메모<input value={form.note} onChange={event => setForm({ ...form, note: event.target.value })} /></label>
-        <label>안내 차수<select value={form.tier} onChange={event => setForm({ ...form, tier: event.target.value })}><option value="">— (최근 참여·연도로)</option>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}차부터</option>)}</select></label>
+        <label>안내 차수<select value={form.tier} onChange={event => setForm({ ...form, tier: event.target.value })}><option value="">— (최근 참여·연도로)</option>{[...new Set([...tiers, ...(contact.tier ? [contact.tier] : [])])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n}차부터</option>)}</select></label>
         <label className="ob-check"><input type="checkbox" checked={form.recent_participant} onChange={event => setForm({ ...form, recent_participant: event.target.checked })} />최근 참여 인력 (1차 모집 대상)</label>
         <label className="ob-check"><input type="checkbox" checked={!form.active} onChange={event => setForm({ ...form, active: !event.target.checked })} />보내지 않음 (명단에서 제외)</label>
       </div>
@@ -522,7 +642,7 @@ function HistoryTab({ ctx }) {
     <div className="section-head"><div><h2>보낸 메일</h2><p>이 회차에서 보낸 메일 {ctx.messages.filter(item => item.status === 'sent').length}통 · 실패 {ctx.messages.filter(item => item.status === 'failed').length}통</p></div></div>
     {ctx.messages.length ? <ul className="ob-history">{ctx.messages.map(message => <li key={message.id}><details>
       <summary><span className={'pill ' + (message.status === 'sent' ? 'green' : message.status === 'failed' ? 'red' : 'amber')}>{message.status === 'sent' ? '보냄' : message.status === 'failed' ? '실패' : '보내는 중'}</span>
-        <b>{stepLabel(message.step)}</b><span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
+        <b>{stepLabel(message.step, ctx.campaign)}</b>{message.pseudo_delivered && <span className="pill green">실제 테스트 메일</span>}<span>{names.get(message.contact_id ? 'contact:' + message.contact_id : 'company:' + message.company_id) || message.recipient}</span><time>{formatDateTime(message.sent_at || message.created_at)}</time><span className="ob-actor">{message.actor_name ? `보낸 사람 ${message.actor_name}` : ''}</span></summary>
       <div className="ob-mail"><p className="ob-mail-to">받는 사람: {message.recipient}{message.actor_name ? ` · 보낸 사람: ${message.actor_name}` : ''} · {message.status === 'sent' ? '보낸 시각' : '시도한 시각'}: {formatDateTime(message.sent_at || message.created_at)}</p><p className="ob-mail-subject">{message.subject}</p>{message.body && <pre>{mailText(message.body)}</pre>}
         {(message.attachments || []).length > 0 && <p className="ob-mail-files">첨부 {message.attachments.map(file => file.name + (file.inline ? '(본문)' : '')).join(', ')}</p>}
         {message.error_message && <p className="field-error">{message.error_message}</p>}</div>

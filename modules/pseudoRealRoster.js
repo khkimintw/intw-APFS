@@ -1,6 +1,8 @@
 // 관리자 전용: 실제 명단 구조(팀·팀장·컨설턴트 이름, 경영체 이름·배정·회차 일정/상태)를 가상 화면에 복사한다.
-// 브라우저 localStorage에만 쓰고 실제 DB에는 아무것도 쓰지 않는다. 연락처·이메일·주소·메모 같은 개인 칸은 가져오지 않는다.
+// 가상 데이터(관리자 공유 가상 저장소)에만 쓰고 실제 업무 표에는 아무것도 쓰지 않는다. 사람이 가상 화면에서 만든 기록은 남긴다. 연락처·이메일·주소·메모 같은 개인 칸은 가져오지 않는다.
 // 모든 id는 가상 id(p-…)로 바꿔 실제 서버 요청에 섞여 나가지 않게 한다(modules/idGuard).
+import { makePseudoSeed } from './pseudoSeed.js';
+import { seedIdSet } from './pseudoSync.js';
 export const PSEUDO_KEY = 'apfs-pseudo-v1';
 const KEEP_PROFILES = ['p-owner', 'p-admin', 'p-planner', 'p-hr'];
 
@@ -38,9 +40,15 @@ export function buildRealRosterData(base, team, now = new Date().toISOString()) 
     id: 'p-rs-' + row.id, company_id: coid(row.company_id), kind: row.kind, round_number: row.round_number, scheduled_on: row.scheduled_on || null, scheduled_time: row.scheduled_time || null,
     remote: !!row.remote, appointment_confirmed: !!row.appointment_confirmed, report_status: row.report_status || '미제출', report_note: '', created_at: now,
   }));
+  // 예시 기록은 실제 명단으로 바꾸지만, 사람이 가상 화면에서 직접 만든 기록(예시·실제 명단에서 온 id가 아닌 것)은 지우지 않고 남긴다.
+  const seedIds = seedIdSet(makePseudoSeed());
+  const userMade = (name, row) => row && row.id != null && !seedIds.has(name + ':' + row.id) && !/^p-r(c|p|co|ca|s)-/.test(String(row.id)) && !KEEP_PROFILES.includes(row.id);
+  const keep = (name, list) => [...list, ...(base[name] || []).filter(row => userMade(name, row) && !list.some(item => item.id === row.id))];
+  const keptCompanies = keep('companies', companies), companySet = new Set(keptCompanies.map(row => row.id));
+  const linked = name => (base[name] || []).filter(row => userMade(name, row) && (!row.company_id || companySet.has(row.company_id)));
   return {
-    ...base, consultants, profiles, companies, teamAssignments, sessions,
-    reportVersions: [], emails: [], aiRuns: [], consultantNotices: [], callLogs: [], contactReveals: [], batches: [], activity: [], notifications: [],
+    ...base, consultants: keep('consultants', consultants), profiles: keep('profiles', profiles), companies: keptCompanies, teamAssignments: keep('teamAssignments', teamAssignments).filter(row => companySet.has(row.company_id)), sessions: keep('sessions', sessions).filter(row => companySet.has(row.company_id)),
+    reportVersions: linked('reportVersions'), emails: linked('emails'), aiRuns: linked('aiRuns'), consultantNotices: linked('consultantNotices'), callLogs: linked('callLogs'), contactReveals: linked('contactReveals'), batches: linked('batches'), activity: linked('activity'), notifications: linked('notifications'),
     realRoster: { at: now, consultants: consultants.length, companies: companies.length, sessions: sessions.length },
   };
 }

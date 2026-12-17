@@ -17,7 +17,7 @@ const ALIASES = {
   business_registration_number:['사업자번호','사업자등록번호','사업자등록no','사업자reg','사업자등록'],
   founded_year:['설립연도','설립년도','창업연도','창업년도','설립'],theme:['테마','분야'],
   program_year:['사업연도','진행연도','지원연도','연도'],presentation_date:['발표일정','발표일','발표'],intake_date:['접수주차','접수일','접수일자','접수'],
-  status:['상태','진행상황','진행상태'],ir_direct:['구분','ir직행','ir'],reapplicant:['재도전','재신청'],
+  status:['상태','진행상황','진행상태'],ir_direct:['구분','컨설팅구분','지원구분','ir직행','ir'],reapplicant:['재도전','재신청'],
   representative_name:['대표이름','대표자명','대표명','대표이름'],representative_phone:['대표핸드폰','대표휴대전화','대표연락처','대표전화'],representative_email:['대표이메일','대표e메일','대표메일'],
   representative_birth_year:['생년','생년월일','대표생년','대표생년월일'],representative_gender:['성별','대표성별'],
   contact_name:['담당자이름','담당자명'],contact_phone:['담당자핸드폰','담당자휴대전화','담당자연락처'],contact_email:['담당자이메일','담당자e메일','담당자메일'],
@@ -71,6 +71,8 @@ export function parseFoundedYear(value, now = new Date()) {
 }
 const yearOf=value=>{const m=/^\s*(\d{4})/.exec(String(value ?? ''));return m?Number(m[1]):NaN;};
 const clean=(value,max)=>{const s=String(value ?? '').replace(/\u0000/g,'').trim();return s.length>max?null:s;};
+// 엑셀 '구분'·'컨설팅구분' 칸에서 컨설팅으로 읽는 값: 컨설팅, 현장코칭, 기업진단, 맞춤형, 코칭, X/N 등
+export const isConsultingCategory = value => /컨설팅|현장\s*코칭|코칭|기업\s*진단|맞춤형|^(x|n|false|0|아니오)$/.test(String(value ?? '').trim().toLowerCase());
 export function sanitizeImportRow(raw) {
   const errors=[],warnings=[],values={};
   const fields={business_name:300,business_registration_number:40,founded_year:10,theme:100,presentation_date:100,intake_date:100,status:100,reapplicant:100,
@@ -87,8 +89,9 @@ export function sanitizeImportRow(raw) {
   if(typeof raw?.ir_direct==='boolean')values.ir_direct=raw.ir_direct;
   else if(!category)values.ir_direct=false;
   else if(/ir|직행|^(o|y|true|1|예)$/.test(category))values.ir_direct=true;
-  else if(/컨설팅|^(x|n|false|0|아니오)$/.test(category))values.ir_direct=false;
-  else errors.push('구분은 컨설팅 또는 IR 직행이어야 합니다');
+  // 현장코칭(=기업진단)·맞춤형·코칭은 모두 '컨설팅'으로 본다
+  else if(isConsultingCategory(category))values.ir_direct=false;
+  else errors.push('구분은 컨설팅(현장코칭) 또는 IR 직행이어야 합니다');
   if(values.reapplicant&&!/재도전|예|yes|true|1|o|y/i.test(values.reapplicant))values.reapplicant='';
   return {values,errors,warnings};
 }
@@ -118,7 +121,7 @@ const ERROR_HINTS = [
   ['사업자번호는', '사업자번호는 000-00-00000 또는 숫자 10자리로 적어 주세요'],
   ['대표자 생년', '생년은 1980처럼 4자리로 적어 주세요'],
   ['사업연도', '진행연도는 2026처럼 4자리로 적어 주세요'],
-  ['구분은', '구분 칸은 컨설팅 또는 IR 직행으로 적어 주세요'],
+  ['구분은', '구분 칸은 컨설팅(현장코칭) 또는 IR 직행으로 적어 주세요'],
   ['값이 너무 깁니다', '내용을 줄여 주세요']
 ];
 export const errorHint = reason => ERROR_HINTS.find(([prefix]) => String(reason).includes(prefix))?.[1] || '';

@@ -27,7 +27,8 @@ function directory(session, d) {
 export function logActivity(d, session, entry) {
   if (!Array.isArray(d.activity)) d.activity = [];
   const actor = me(session, d);
-  d.activity.unshift({ id: (d.activity[0]?.id || 0) + 1, created_at: new Date().toISOString(), tx_id: tx(), actor_id: actor?.id || null, company_id: null, changed_keys: null, revert_of: null, reverted_at: null, reverted_by: null, ...entry });
+  // id: 여러 관리자가 같은 가상 데이터를 함께 쓰므로 겹치지 않는 숫자(시각 기반)
+  d.activity.unshift({ id: Math.max((d.activity[0]?.id || 0) + 1, Date.now() * 1000 + Math.floor(Math.random() * 1000)), created_at: new Date().toISOString(), tx_id: tx(), actor_id: actor?.id || null, company_id: null, changed_keys: null, revert_of: null, reverted_at: null, reverted_by: null, ...entry });
   d.activity = d.activity.slice(0, 300);
 }
 export function diffKeys(before, after) {

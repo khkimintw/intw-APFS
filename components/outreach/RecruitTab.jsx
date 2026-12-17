@@ -1,16 +1,17 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../modules/api';
-import { STEPS, stepById, recruitState, normOrg, PARTICIPANT_STATUS, eventDate, stepTemplate, templateVars, missingTokens, SITE_DEFAULTS } from '../../modules/outreach';
+import { campaignSteps, stepById, recruitState, normOrg, PARTICIPANT_STATUS, eventDate, stepTemplate, templateVars, missingTokens, SITE_DEFAULTS } from '../../modules/outreach';
 import { formatDateTime } from '../../modules/format';
 
-const RECRUIT_STEPS = STEPS.filter(step => step.kind === 'recruit');
 const CONFIRM_STEPS = ['acvc_c1', 'acvc_c2'];
 const short = label => label.replace('AC/VC ', '');
 
 // 모집 현황: 1·2·3·4차 모집을 차수별로 한눈에, 확정 인원(정원), 운용사별 1인 규칙.
 export default function RecruitTab({ session, ctx, settings, states, eventId, onChanged, onError, onOpenStep, onSaveCampaign }) {
   const [filter, setFilter] = useState('all'), [query, setQuery] = useState(''), [busy, setBusy] = useState(false);
+  // 이 회차의 모집 차수(일정에서 뺀 차수도 보낸 기록이 있으면 표에 남긴다)
+  const RECRUIT_STEPS = campaignSteps(ctx.campaign, { all: true }).filter(step => step.kind === 'recruit');
   const [notifyTime, setNotifyTime] = useState(SITE_DEFAULTS.notify_time);
   useEffect(() => { apiRequest(session, '/settings/site').then(out => out?.notify_time && setNotifyTime(out.notify_time)).catch(() => {}); }, [session]);
   const autoSteps = settings.auto_steps || [], autoConfirm = settings.auto_confirm === 'on';
@@ -83,12 +84,12 @@ export default function RecruitTab({ session, ctx, settings, states, eventId, on
     </div>
     <ol className="ob-rounds">{RECRUIT_STEPS.map(step => { const state = states.find(item => item.step.id === step.id); const r = byRound[step.id];
       return <li key={step.id} className={'is-' + (state?.status || '')}>
-        <div className="ob-round-head"><b>{short(step.label)}</b><small>{state?.date ? `${state.date.slice(5).replace('-', '/')} · D${step.offset}` : ''}</small></div>
+        <div className="ob-round-head"><b>{short(step.label)}</b><small>{step.removed_at ? '일정에서 뺌' : state?.date ? `${state.date.slice(5).replace('-', '/')} · D${step.offset}` : ''}</small></div>
         <small className="ob-round-target">{step.target}</small>
         <dl><div><dt>보냄</dt><dd>{r.sent}</dd></div><div><dt>회신</dt><dd>{r.replied}</dd></div><div><dt>확정</dt><dd>{r.confirmed}</dd></div><div><dt>불참</dt><dd>{r.declined}</dd></div></dl>
-        <label className="ob-switch small"><input type="checkbox" disabled={busy || !!state?.sentCount || state?.status === 'ended'} checked={autoSteps.includes(step.id)} onChange={event => toggleAutoStep(step, event.target.checked)} />
+        <label className="ob-switch small"><input type="checkbox" disabled={busy || !!step.removed_at || !!state?.sentCount || state?.status === 'ended'} checked={autoSteps.includes(step.id)} onChange={event => toggleAutoStep(step, event.target.checked)} />
           <span>{autoSteps.includes(step.id) ? <b>자동 발송</b> : '자동 발송'}<small>{state?.sentCount ? '이미 보냄' : autoSteps.includes(step.id) ? (state?.status === 'full' ? '정원 참 · 안 보내요' : `${state?.date ? state.date.slice(5).replace('-', '/') : ''} ${notifyTime}에 ${state?.pending || 0}명`) : '끄면 알림만 · 직접 보내기'}</small></span></label>
-        <div className="ob-round-foot">{state?.status === 'full' ? <span className="pill">정원 참 · 안 보내도 돼요</span> : state?.sentCount ? <span className="pill green">보냄</span>
+        <div className="ob-round-foot">{step.removed_at ? <span className="pill">보낸 기록만 남김</span> : state?.status === 'full' ? <span className="pill">정원 참 · 안 보내도 돼요</span> : state?.sentCount ? <span className="pill green">보냄</span>
           : <button type="button" className={['today', 'overdue'].includes(state?.status) ? 'primary' : 'ghost-button'} onClick={() => onOpenStep(step.id)}>메일 쓰기{state?.pending ? ` (${state.pending}명)` : ''}</button>}</div>
       </li>; })}</ol>
     <div className="ob-row ob-filters"><input className="ob-search" placeholder="운용사·이름·이메일 검색" value={query} onChange={event => setQuery(event.target.value)} />
@@ -106,6 +107,6 @@ export default function RecruitTab({ session, ctx, settings, states, eventId, on
           <td>{mailed ? <small>{formatDateTime(mailed)}</small> : state === 'confirmed' ? <span className="pill amber">보낼 차례</span> : ''}</td>
           {session?.pseudoMode && <td className="ob-sim"><button type="button" className="text-button" onClick={() => simulate(contact, 'yes')}>가능</button><button type="button" className="text-button" onClick={() => simulate(contact, 'proxy')}>대리</button><button type="button" className="text-button" onClick={() => simulate(contact, 'no')}>어려움</button></td>}
         </tr>; })}</tbody></table></div>
-      : <p className="empty-state">{ctx.messages.some(message => stepById(message.step)?.kind === 'recruit') ? '조건에 맞는 분이 없어요.' : `아직 보낸 모집 메일이 없어요.${eventDate(ctx.event) ? ' 1차 모집부터 보내 주세요.' : ''}`}</p>}
+      : <p className="empty-state">{ctx.messages.some(message => stepById(message.step, ctx.campaign)?.kind === 'recruit') ? '조건에 맞는 분이 없어요.' : `아직 보낸 모집 메일이 없어요.${eventDate(ctx.event) ? ' 1차 모집부터 보내 주세요.' : ''}`}</p>}
   </section>;
 }

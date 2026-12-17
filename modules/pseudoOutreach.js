@@ -1,5 +1,6 @@
-// 가상 미리보기용 안내 메일: 실제로 보내지 않고 이 브라우저(localStorage)에만 기록한다.
-import { stepById, contactPayload, campaignPayload, cleanAttachments, outreachReminders, outreachAlarms, autoSendPlan, decideResponse, renderMail, templateVars, upcomingPresentations, eventDate, companyEmail, addDays } from './outreach.js';
+// 가상 미리보기용 안내 메일: 실제로 보내지 않고 가상 데이터에만 기록한다(가상 데이터는 관리자끼리 공유 저장소로 함께 쓴다: modules/pseudoSync.js).
+// 허용된 테스트 주소로 실제로 보낸 메일은 화면이 서버(/pseudo-outreach-email)로 보낸 뒤 여기에 delivered로 기록한다.
+import { stepById, activeStepById, campaignStages, inheritStages, mergeRemovedStages, contactPayload, campaignPayload, cleanAttachments, outreachReminders, outreachAlarms, autoSendPlan, decideResponse, renderMail, templateVars, upcomingPresentations, eventDate, companyEmail, addDays } from './outreach.js';
 import { koreaDate, dayGap } from './operationsDashboard.js';
 
 const uid = key => 'p-' + key + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
@@ -39,7 +40,10 @@ function campaignFor(d, event, create) {
     const prev = d.outreachCampaigns[d.outreachCampaigns.length - 1];
     campaign = { id: uid('camp'), ir_event_id: event.id, settings: prev ? { ...prev.settings, title: undefined, reply_by: undefined } : {}, templates: Object.fromEntries(Object.entries(prev?.templates || {}).map(([key, value]) => [key, { subject: value?.subject || '', body: value?.body || '', attachments: [] }])), done: {}, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
     // 회차마다 다른 값(날짜·줌 정보)은 이어받지 않는다. 실제 서버(lib/server/api.js outreachCampaign)도 문안은 제목·본문만 이어받는다.
-    for (const key of ['title', 'official_title', 'reply_by', 'deck_due', 'edu_date', 'notice_date', 'zoom_link', 'zoom_id', 'zoom_pw', 'auto_steps', 'auto_files']) delete campaign.settings[key];
+    for (const key of ['title', 'official_title', 'reply_by', 'deck_due', 'edu_date', 'notice_date', 'zoom_link', 'zoom_id', 'zoom_pw', 'auto_steps', 'auto_files', 'stages']) delete campaign.settings[key];
+    // 모집 차수 구조(D-n·대상)는 이어받는다. 일정에서 뺀 차수·직접 정한 날짜는 빼고.
+    const stages = inheritStages(prev?.settings?.stages);
+    if (stages) campaign.settings.stages = stages;
     d.outreachCampaigns.push(campaign);
   }
   return campaign || null;
@@ -61,6 +65,15 @@ export function handlePseudoOutreach(d, session, path, method, body) {
   const done = out => ({ out, changed });
   const input = (value, create) => { try { return contactPayload(value || {}, { create }); } catch (error) { fail(error.message); } };
   if (path === '/investor-contacts' && method === 'GET') return done([...d.investorContacts]);
+  // 가상 테스트 메일 응답 중 이미 넣은 것(공유 가상 데이터에 둬서 다른 관리자 화면에서도 두 번 넣지 않게)
+  if (path === '/outreach/inbox-seen' && method === 'GET') return done({ ...(d.pseudoInboxSeen || {}) });
+  if (path === '/outreach/inbox-seen' && method === 'POST') {
+    d.pseudoInboxSeen = d.pseudoInboxSeen || {};
+    for (const [sig, at] of Object.entries(body?.seen || {}).slice(0, 500)) if (/^[A-Za-z0-9_-]{1,200}$/.test(sig)) d.pseudoInboxSeen[sig] = String(at || '').slice(0, 40);
+    const keys = Object.keys(d.pseudoInboxSeen);
+    for (const key of keys.slice(0, Math.max(0, keys.length - 500))) delete d.pseudoInboxSeen[key];
+    changed = true; return done({ ok: true });
+  }
   if (path === '/investor-contacts' && method === 'POST') {
     const row = input(body, true);
     if (d.investorContacts.some(item => item.email.toLowerCase() === row.email)) fail('같은 이메일이 이미 명단에 있습니다.');
@@ -126,7 +139,14 @@ export function handlePseudoOutreach(d, session, path, method, body) {
   if (!match[2] && method === 'GET') { const out = context(d, event, true); return { out, changed: true }; }
   const campaign = campaignFor(d, event, true); changed = true;
   if (!match[2] && method === 'PUT') {
-    const payload = campaignPayload(body || {});
+    const payload = campaignPayload(body || {}, campaign);
+    if (payload.settings?.stages) {
+      // 메일을 보낸 차수를 지우면 기록을 남기려고 '일정에서 뺌'으로 남긴다(실제 서버와 같은 규칙).
+      const sent = [...new Set(d.outreachMessages.filter(item => item.campaign_id === campaign.id && item.status === 'sent').map(item => item.step))];
+      payload.settings.stages = mergeRemovedStages(campaignStages(campaign), payload.settings.stages, sent);
+      const active = payload.settings.stages.filter(stage => !stage.removed_at).map(stage => stage.id);
+      payload.settings.auto_steps = (payload.settings.auto_steps || campaign.settings?.auto_steps || []).filter(id => active.includes(id));
+    }
     if (payload.settings) campaign.settings = { ...campaign.settings, ...payload.settings };
     if (payload.templates) campaign.templates = { ...campaign.templates, ...payload.templates };
     if (payload.done || Array.isArray(body?.undone)) { campaign.done = { ...campaign.done, ...(payload.done || {}) }; for (const key of body.undone || []) delete campaign.done[key]; }
@@ -167,7 +187,7 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     return done(out);
   }
   if (match[2] === 'send' && method === 'POST') {
-    const step = stepById(body.step);
+    const step = activeStepById(body.step, campaign);
     if (!step) fail('보낼 단계를 확인해 주세요.');
     const [kind, id] = String(body.recipient_key || '').split(':');
     let recipient = '', contactId = null, companyId = null;
@@ -179,7 +199,7 @@ export function handlePseudoOutreach(d, session, path, method, body) {
     if (/\{\{[^}]+\}\}/.test(String(body.subject) + String(body.body).replace(/\{\{\s*(이미지|응답버튼)\s*\}\}/g, ''))) fail('채워지지 않은 {{ }} 칸이 있습니다. 행사 정보를 확인해 주세요.');
     if (body.again !== true && d.outreachMessages.some(item => item.campaign_id === campaign.id && item.step === step.id && item.status === 'sent' && (contactId ? item.contact_id === contactId : item.company_id === companyId))) fail('이 단계 메일을 이미 보냈습니다. 다시 보내려면 다시 보내기를 선택해 주세요.');
     const at = new Date().toISOString();
-    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', actor_name: '가상 관리자', status: 'sent', sent_at: at, created_at: at, pseudo_test: true };
+    const out = { id: uid('om'), campaign_id: campaign.id, step: step.id, contact_id: contactId, company_id: companyId, recipient, subject: String(body.subject).trim(), body: String(body.body).trim(), attachments: cleanAttachments(body.attachments), actor_id: 'p-admin', actor_name: body.actor_name ? String(body.actor_name).slice(0, 60) : '가상 관리자', status: 'sent', sent_at: at, created_at: at, pseudo_test: true, ...(body.delivered ? { pseudo_delivered: true, provider_email_id: String(body.provider_email_id || '').slice(0, 100) || null } : {}) };
     d.outreachMessages.unshift(out);
     if (contactId && step.kind === 'confirm') {
       d.outreachParticipants = d.outreachParticipants.filter(item => !(item.campaign_id === campaign.id && item.contact_id === contactId));
