@@ -24,7 +24,10 @@ function calendarDate(value, defaultYear) {
   return Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10) === date ? date : '';
 }
 export const intakeDate = (company, today) => calendarDate(company.intake_date, company.program_year || today.slice(0,4));
-export function companyIRDate(company, today) {
+export function companyIRDate(company, today, rounds = null) {
+  // IR 캘린더의 실제 회차 일정이 있으면 그 날짜(회차를 옮기면 배정된 경영체도 따라간다)
+  const event = company?.ir_round && Array.isArray(rounds) ? rounds.find(item => item?.kind === 'presentation' && Number(item.round_number) === Number(company.ir_round) && item.starts_at) : null;
+  if (event) { const at = new Date(event.starts_at); if (Number.isFinite(at.getTime())) return koreaDate(at); }
   if (company.ir_scheduled_at) {
     const scheduled = new Date(company.ir_scheduled_at);
     if (Number.isFinite(scheduled.getTime())) return koreaDate(scheduled);

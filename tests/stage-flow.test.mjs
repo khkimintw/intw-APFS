@@ -68,3 +68,14 @@ test('월간 보고서: 보고서 검수는 자동 포함, 완료는 최근 보�
   const pinned = buildMonthlyLists({ month: '2026-12', companies, versions, pins: { diagnosis: [], consulting: ['d'] } });
   assert.ok(pinned.consulting.some(r => r.company_id === 'd' && r.reason === 'pinned'));
 });
+
+import { isReviewEligible } from '../modules/investorReview.js';
+test('검토 의견서: IR 캘린더 회차 날짜가 지났으면 IR 마친 기업(회사에 저장된 예전 날짜보다 우선)', () => {
+  const now = new Date('2026-12-17T03:00:00Z');
+  const company = { id: 'a', status: '컨설팅 중', ir_round: 1, ir_scheduled_at: '2027-01-20T05:00:00Z', ir_confirmed: false };
+  const rounds = [{ kind: 'presentation', round_number: 1, starts_at: '2026-12-15T05:00:00Z' }];
+  assert.equal(isReviewEligible(company, now, rounds), true);
+  assert.equal(isReviewEligible(company, now, []), false);
+  assert.equal(isReviewEligible({ ...company, status: '포기' }, now, rounds), false);
+  assert.equal(isReviewEligible(company, now, [{ kind: 'presentation', round_number: 1, starts_at: '2026-12-20T05:00:00Z' }]), false);
+});

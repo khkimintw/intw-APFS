@@ -54,9 +54,9 @@ function SlideThumbs({ values, rows }) {
   return <ol className="review-thumbs">{slides.map((slide, i) => <li key={i}><div className="review-thumb">{slide}</div><small>{i + 1}장</small></li>)}</ol>;
 }
 
-export default function InvestorReview({ companies, session, account, peopleById = {} }) {
+export default function InvestorReview({ companies, rounds = [], session, account, peopleById = {} }) {
   const pseudo = Boolean(session?.pseudoMode);
-  const eligible = useMemo(() => companies.filter(company => isReviewEligible(company)), [companies]);
+  const eligible = useMemo(() => companies.filter(company => isReviewEligible(company, new Date(), rounds)), [companies, rounds]);
   const [companyId, setCompanyId] = useState('');
   const [pdf, setPdf] = useState(null);
   const [template, setTemplate] = useState(null);

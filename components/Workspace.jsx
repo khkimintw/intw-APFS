@@ -624,7 +624,7 @@ export default function Workspace() {
     try{setIrRounds(await apiRequest(serviceSession,'/ir-events')||[]);setRoundsError('');}
     catch{setIrRounds([]);setRoundsError('IR 회차 일정을 불러오지 못했습니다. 기업별 일정만 표시합니다.');}
   },[serviceSession]);
-  useEffect(()=>{if(section==='ir'||(admin&&['settlement','overview'].includes(section))||(!admin&&['overview','schedule','companies'].includes(section)))loadRounds();},[section,admin,loadRounds]);
+  useEffect(()=>{if(section==='ir'||(admin&&['settlement','overview','review','companies','detail'].includes(section))||(!admin&&['overview','schedule','companies'].includes(section)))loadRounds();},[section,admin,loadRounds]);
   // 대시보드 KPI 목표·수기 보정(관리자 > KPI 목표·보정에서 바꾼다). 못 읽으면 기본값(90·330·15)으로 보인다.
   const [kpiSettings,setKpiSettings]=useState(null);
   useEffect(()=>{if(!admin||section!=='overview')return;let alive=true;apiRequest(serviceSession,'/kpi-settings').then(data=>{if(alive)setKpiSettings(data?.settings||null);}).catch(()=>{if(alive)setKpiSettings(null);});return()=>{alive=false;};},[admin,section,serviceSession]);
@@ -841,7 +841,7 @@ export default function Workspace() {
       {section === 'reports' && <ReportsView admin={admin} sessions={allSessions} companies={companies} peopleById={peopleById} versions={reportVersions} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}
         canUpload={canEditSessions(profile)} session={serviceSession} rawSession={session} onUploaded={loadReportVersions} onToast={setToast}/>}
       {section==='outreach'&&admin&&<OutreachView key={profile.id+':'+outreachTarget.n} session={serviceSession} senderName={profile.display_name||''} initialEvent={outreachTarget.eventId} initialStep={outreachTarget.step} initialResponse={outreachTarget.n?'':urlParams?.get('pr')||''} onToast={setToast}/>}
-      {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} session={serviceSession} peopleById={peopleById}/>}
+      {section === 'review' && admin && <InvestorReview key={profile.id} account={profile.id} companies={companies} rounds={irRounds} session={serviceSession} peopleById={peopleById}/>}
       {section === 'monthly' && admin && <MonthlyReportMail key={profile.id} session={serviceSession} senderName={profile.display_name||''} onToast={setToast} onOpenCompany={id=>{const company=companies.find(item=>item.id===id);if(company)pick(company,'sessions');}}/>}
       {section === 'settlement' && admin && <SettlementView sessions={allSessions} companies={companies} peopleById={peopleById} rounds={irRounds} session={serviceSession} admin={admin} loading={sessionsBusy || busy} error={sessionsError} onPick={pick}/>}
       {editing && editing !== 'new' && admin && (()=>{const company=companies.find(item=>item.id===editing);return <CompanyEditPanel key={editing} form={form} setForm={setForm} onContactsRevealed={fillRevealedContacts} company={company||{id:editing,business_name:form.business_name}} companies={companies} consultants={consultantPeople} session={serviceSession} busy={mutationBusy} statusOptions={statusOptions}

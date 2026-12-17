@@ -164,6 +164,6 @@ export function computeKpis({ companies = [], sessions = [], irEvents = [], sett
   const eligible = new Map(companies.filter(c => c.status !== '포기' && (!c.program_year || String(c.program_year) === year)).map(c => [c.id, c]));
   // KPI: 제출 완료 회차 수. 경영체에서 컨설턴트를 구한 곳(자체 컨설턴트)은 회차 대신 1곳 = 맞춤형 컨설팅 1건.
   const counts = kpiCounts(eligible, sessions);
-  const companyIRDates = [...eligible.values()].map(c => companyIRDate(c, today)).filter(Boolean);
+  const companyIRDates = [...eligible.values()].map(c => companyIRDate(c, today, irEvents)).filter(Boolean);
   return kpiCards({ settings, diagnosis: counts.diagnosis, consulting: counts.consulting, self: counts.self, irEvents, companyIRDates, today });
 }

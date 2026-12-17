@@ -11,10 +11,13 @@ const NS = {
   ct: 'http://schemas.openxmlformats.org/package/2006/content-types',
 };
 
-export function isReviewEligible(company, now = new Date()) {
+export function isReviewEligible(company, now = new Date(), rounds = []) {
   if (!company || company.status === '포기') return false;
+  // IR 캘린더의 실제 회차 일정이 먼저: 배정된 회차의 발표일이 지났으면 IR을 마친 것으로 본다(회차를 옮기면 그대로 따라간다).
+  const event = company.ir_round && (rounds || []).find(item => item.kind === 'presentation' && Number(item.round_number) === Number(company.ir_round) && item.starts_at);
+  if (event) return Date.parse(event.starts_at) <= now.getTime();
   if (company.ir_scheduled_at) return company.ir_confirmed && Date.parse(company.ir_scheduled_at) <= now.getTime();
-  const day = companyIRDate(company, koreaDate(now));
+  const day = companyIRDate(company, koreaDate(now), rounds);
   return Boolean(day && day < koreaDate(now));
 }
 
