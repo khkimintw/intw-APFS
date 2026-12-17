@@ -1,6 +1,8 @@
 // 월간 보고서 발송 화면의 서버 호출(브라우저). 가상 화면은 pseudoMonthlyReports로 처리한다(실제 메일 없음).
 import { SUPABASE_URL, SUPABASE_KEY } from '../lib/public-config';
-import { BUCKETS, planZip, KINDS } from './monthlyReports.js';
+import { BUCKETS, planZip, KINDS, pinsToQuery } from './monthlyReports.js';
+import { addReportVersion } from './reportVersionFiles.js';
+import { apiRequest } from './api.js';
 import { buildZip } from './zipBundle.js';
 import { pseudoLoad, pseudoSaveSettings, pseudoSend, fakePdf } from './pseudoMonthlyReports.js';
 
@@ -17,9 +19,14 @@ async function live(session, path, { method = 'GET', body } = {}) {
   return result;
 }
 
-export async function loadMonthlyReports(session, month) {
-  if (session?.pseudoMode) return pseudoLoad(month);
-  return (await live(session, month ? `?month=${encodeURIComponent(month)}` : '')).data;
+export async function loadMonthlyReports(session, month, pins = null) {
+  if (session?.pseudoMode) return pseudoLoad(month, pins);
+  const query = new URLSearchParams();
+  if (month) query.set('month', month);
+  const pin = pinsToQuery(pins);
+  if (pin) query.set('pin', pin);
+  const text = query.toString();
+  return (await live(session, text ? `?${text}` : '')).data;
 }
 export async function saveMonthlySettings(session, value) {
   if (session?.pseudoMode) return pseudoSaveSettings(value);
@@ -32,6 +39,17 @@ export async function sendMonthlyReports(session, payload, senderName) {
 
 const objectUrl = (bucket, path) => `${SUPABASE_URL}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
 const pseudoFiles = new Map(); // 가상 화면에서 직접 올린 파일(이 창에서만)
+
+/**
+ * 폴더에서 끌어온 PDF를 그 경영체의 보고서 버전으로 저장한다(컨설턴트 업로드와 같은 저장소·기록).
+ * 파일은 저장소에 브라우저가 바로 올리고(서버 요청 크기 한도와 무관), 서버에는 기록만 보낸다.
+ * 다음 달·경영체 상세 보고서 이력에서도 그대로 쓴다.
+ */
+export async function saveReportToCompany(session, { companyId, kind, round, file }) {
+  const row = await addReportVersion({ request: apiRequest, session, rawSession: session, companyId, kind, round: kind === 'consulting' ? (Number(round) || 1) : null, file });
+  if (session?.pseudoMode && row?.id) pseudoFiles.set(`pseudo/${row.id}`, new Uint8Array(await file.arrayBuffer()));
+  return row;
+}
 
 /** 빠진 보고서를 직접 올림(PDF, 30MB 이하). 돌려준 값을 extras에 넣는다. */
 export async function uploadExtraFile(session, month, kind, file) {

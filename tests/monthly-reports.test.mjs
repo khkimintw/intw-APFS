@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import {
   buildMonthlyLists, planZip, defaultMonth, duplicateWarning, reminderDue, monthRange, shiftMonth, kstDay, shortCompanyName, reportFileName, zipFileName,
   sizeProblem, settingsInput, recipientsProblem, renderTemplate, templateVars, cleanSelection, cleanExtras, parseEmails, MAX_TOTAL_BYTES, DEFAULT_TEMPLATE,
+  invalidEmails, isEmail, templateSegments, insertToken, unknownTokens, fileCompanyKey, companyKey, matchCompany, kindFromFileName, cleanPins, pinsFromQuery, pinsToQuery,
+  mergeOrder, fileNumber,
 } from '../modules/monthlyReports.js';
 import { buildZip, readZip } from '../modules/zipBundle.js';
 
@@ -81,27 +83,40 @@ test('duplicate warning and reminder only count sent mails', () => {
   assert.deepEqual(reminderDue('2026-12-02', [], 1), { month: '2026-11', late: false });
 });
 
-test('file names: numbered, corporate words and unsafe characters removed', () => {
+test('file names: 01_ prefix, no spaces, dots → _, corporate words removed', () => {
   assert.equal(shortCompanyName('농업회사법인 주식회사 가람'), '가람');
+  assert.equal(shortCompanyName('농업회사법인 주식회사 해유 '), '해유');
   assert.equal(shortCompanyName('(주)나래푸드'), '나래푸드');
-  assert.equal(shortCompanyName('다솜/농장:*?'), '다솜농장');
+  assert.equal(shortCompanyName('㈜ 나래 푸드'), '나래푸드');
+  assert.equal(shortCompanyName('( 주 )나래'), '나래');
+  assert.equal(shortCompanyName('A.B 컴퍼니'), 'A_B컴퍼니');
+  assert.equal(shortCompanyName('다솜/농장:*?'), '다솜_농장');
+  assert.equal(shortCompanyName('가..나__다.'), '가_나_다');
   assert.equal(shortCompanyName('  ..  '), '이름없음');
-  assert.equal(reportFileName(1, '에디션', 'diagnosis', 'a.PDF'), '1. 에디션_기업진단보고서.pdf');
-  assert.equal(reportFileName(2, '아워 바이오', 'consulting', 'b.hwp'), '2. 아워바이오_컨설팅보고서.hwp');
-  assert.equal(zipFileName('diagnosis', '2026-11'), '1. 기업진단보고서_2026-11.zip');
-  assert.equal(zipFileName('consulting', '2026-11'), '2. 컨설팅보고서_2026-11.zip');
+  assert.equal(reportFileName(1, '에디션', 'diagnosis', 'a.PDF'), '01_에디션_기업진단보고서.pdf');
+  assert.equal(reportFileName(2, '아워 바이오', 'consulting', 'b.hwp'), '02_아워바이오_컨설팅보고서.hwp');
+  assert.equal(reportFileName(12, '주식회사 지니엘 컴퍼니', 'consulting'), '12_지니엘컴퍼니_컨설팅보고서.pdf');
+  assert.equal(fileNumber(7, 120), '007');
+  assert.equal(reportFileName(100, '가람', 'diagnosis', 'x.pdf', 100), '100_가람_기업진단보고서.pdf');
+  assert.equal(zipFileName('diagnosis', '2026-11'), '01_기업진단보고서_2026_11.zip');
+  assert.equal(zipFileName('consulting', '2026-11'), '02_컨설팅보고서_2026_11.zip');
+  for (const name of [reportFileName(3, 'A.B 컴퍼니', 'diagnosis'), zipFileName('consulting', '2026-01')]) {
+    assert.doesNotMatch(name, /\s/);
+    assert.equal(name.split('.').length, 2, `확장자 앞 말고 점이 없어야 한다: ${name}`);
+    assert.match(name, /^\d{2,}_/);
+  }
 });
 
 test('planZip: order, include, label override, extras, skipped rows', () => {
   const extras = [{ id: 'e1', kind: 'consulting', label: '마루', path: '2026-11/e1__m.pdf', originalName: 'm.pdf', size: 50 }];
   const plan = planZip({ kind: 'consulting', month: '2026-11', rows: lists.consulting, extras,
     entries: [{ key: 'extra:e1', include: true }, { key: 'consulting:c3', include: true, label: '다솜' }, { key: 'consulting:c2', include: false }, { key: 'consulting:c1', include: true }] });
-  assert.deepEqual(plan.files.map(file => file.name), ['1. 마루_컨설팅보고서.pdf', '2. 다솜_컨설팅보고서.pdf']);
+  assert.deepEqual(plan.files.map(file => file.name), ['01_마루_컨설팅보고서.pdf', '02_다솜_컨설팅보고서.pdf']);
   assert.equal(plan.files[0].bucket, 'monthly-report-files');
   assert.deepEqual(plan.skipped.map(row => row.company_id), ['c1']);
   assert.equal(plan.bytes, 4050);
   const defaults = planZip({ kind: 'diagnosis', month: '2026-11', rows: lists.diagnosis });
-  assert.deepEqual(defaults.files.map(file => file.name), ['1. 가람_기업진단보고서.pdf', '2. 다솜농장_기업진단보고서.pdf']);
+  assert.deepEqual(defaults.files.map(file => file.name), ['01_가람_기업진단보고서.pdf', '02_다솜_농장_기업진단보고서.pdf']);
 });
 
 test('size limit check', () => {
@@ -112,7 +127,7 @@ test('size limit check', () => {
 test('recipients and template validation', () => {
   assert.deepEqual(parseEmails('A@x.org, b@y.org;a@x.org\nc@z.org'), ['a@x.org', 'b@y.org', 'c@z.org']);
   assert.match(settingsInput({ to: 'bad-address' }).problem, /이메일 주소/);
-  assert.match(settingsInput({ to: Array.from({ length: 11 }, (_, i) => `p${i}@x.org`) }).problem, /10명/);
+  assert.match(settingsInput({ to: Array.from({ length: 21 }, (_, i) => `p${i}@x.org`) }).problem, /20명/);
   assert.match(settingsInput({ to: 'a@x.org', body: '안녕 {{이름}}' }).problem, /모르는 칸.*\{\{이름\}\}/);
   assert.match(settingsInput({ to: 'a@x.org', due_day: 31 }).problem, /1~28일/);
   const ok = settingsInput({ to: 'a@x.org', cc: 'b@y.org' });
@@ -123,8 +138,74 @@ test('recipients and template validation', () => {
   const vars = templateVars({ month: '2026-11', diagnosisCount: 2, consultingCount: 3, sender: '담당' });
   assert.equal(renderTemplate(DEFAULT_TEMPLATE.subject, vars), '[인트윈] 2026 투자 전 지원사업 2026년 11월 기업진단·컨설팅 보고서 송부의 건');
   const body = renderTemplate(DEFAULT_TEMPLATE.body, vars);
-  assert.match(body, /기업진단 보고서: 2건 \(1\. 기업진단보고서_2026-11\.zip\)/);
+  assert.match(body, /기업진단 보고서: 2건 \(01_기업진단보고서_2026_11\.zip\)/);
+  assert.match(body, /컨설팅 보고서: 3건 \(02_컨설팅보고서_2026_11\.zip\)/);
   assert.doesNotMatch(body, /\{\{/);
+});
+
+test('several recipients: ; , newline separated, trimmed, deduped, each validated', () => {
+  assert.deepEqual(parseEmails(' a@x.org ; B@y.org,\n\nc@z.org;; a@x.org '), ['a@x.org', 'b@y.org', 'c@z.org']);
+  assert.deepEqual(parseEmails('홍길동 <Hong@x.org>; d@x.org'), ['hong@x.org', 'd@x.org']);
+  assert.deepEqual(parseEmails(['a@x.org; b@x.org', 'A@x.org']), ['a@x.org', 'b@x.org']);
+  assert.deepEqual(invalidEmails('a@x.org; nope; b@@x.org'), ['nope', 'b@@x.org']);
+  assert.equal(isEmail('ok@x.org'), true); assert.equal(isEmail('ok@x'), false);
+  const bad = settingsInput({ to: 'a@x.org', cc: 'nope; b@x.org; worse@' });
+  assert.match(bad.problem, /nope, worse@/);
+  const ok = settingsInput({ to: 'a@x.org;b@x.org', cc: 'c@x.org, d@x.org\ne@x.org' });
+  assert.deepEqual(ok.value.to_emails, ['a@x.org', 'b@x.org']);
+  assert.deepEqual(ok.value.cc_emails, ['c@x.org', 'd@x.org', 'e@x.org']);
+});
+
+test('template helpers: insert at cursor, segments mark known and unknown variables', () => {
+  assert.deepEqual(insertToken('안녕 님', '보내는사람', 3, 3), { value: '안녕 {{보내는사람}}님', cursor: 12 });
+  assert.deepEqual(insertToken('abc', '월'), { value: 'abc{{월}}', cursor: 8 });
+  assert.equal(insertToken('abXYc', '월', 2, 4).value, 'ab{{월}}c');
+  const vars = templateVars({ month: '2026-11', diagnosisCount: 1, consultingCount: 0, sender: '담당' });
+  const parts = templateSegments('{{월}} 보고서 {{이름}} {{기업진단파일}}', vars);
+  assert.deepEqual(parts.map(part => part.type), ['var', 'text', 'unknown', 'text', 'var']);
+  assert.equal(parts[0].text, '2026년 11월');
+  assert.equal(parts[4].text, '01_기업진단보고서_2026_11.zip');
+  assert.deepEqual(unknownTokens('{{월}} {{이름}} {{이름}} {{ 기타 }}'), ['이름', '기타']);
+});
+
+test('matching report PDFs to companies by file name', () => {
+  const people = [
+    { id: 'h1', business_name: '농업회사법인 주식회사 해유' },
+    { id: 'e1', business_name: '(주)에디션' },
+    { id: 'g1', business_name: '지니엘컴퍼니' },
+    { id: 'g0', business_name: '지니엘컴퍼니', program_year: 2025 },
+    { id: 'm1', business_name: '마루 농장' },
+    { id: 'm2', business_name: '마루' },
+  ];
+  assert.equal(fileCompanyKey('6. 해유_컨설팅 보고서.pdf'), '해유');
+  assert.equal(fileCompanyKey('1. 에디션_기업진단보고서.pdf'), '에디션');
+  assert.equal(fileCompanyKey('03_지니엘 컴퍼니_컨설팅보고서(최종).pdf'), '지니엘컴퍼니');
+  assert.equal(companyKey('농업회사법인 주식회사 해유'), '해유');
+  assert.deepEqual(matchCompany('6. 해유_컨설팅 보고서.pdf', people), { companyId: 'h1', how: 'exact', score: 1, key: '해유' });
+  assert.equal(matchCompany('1. 에디션_기업진단보고서.pdf', people).companyId, 'e1');
+  assert.equal(matchCompany('12. 지니엘컴퍼니_컨설팅보고서.pdf', people).companyId, 'g0', '같은 이름이면 최근 사업연도');
+  assert.equal(matchCompany('12. 지니엘컴퍼니_컨설팅보고서.pdf', people.map(item => item.id === 'g1' ? { ...item, preferred: true } : item)).companyId, 'g1', '그 달 목록에 있는 경영체 먼저');
+  assert.equal(matchCompany('2. 마루_진단보고서.pdf', people).companyId, 'm2', '정확히 같은 이름이 먼저');
+  assert.equal(matchCompany('4. 마루농장 기업진단.pdf', people).companyId, 'm1');
+  const fuzzy = matchCompany('5. 지니앨컴퍼니_컨설팅보고서.pdf', people);
+  assert.equal(fuzzy.how, 'similar'); assert.ok(['g1', 'g0'].includes(fuzzy.companyId));
+  assert.equal(matchCompany('9. 전혀다른곳_컨설팅보고서.pdf', people).how, 'none');
+  assert.equal(kindFromFileName('6. 해유_컨설팅 보고서.pdf'), 'consulting');
+  assert.equal(kindFromFileName('1. 에디션_기업진단보고서.pdf'), 'diagnosis');
+  assert.equal(kindFromFileName('x.pdf'), '');
+});
+
+test('pinned companies (just uploaded) join the month list and stay checked after refresh', () => {
+  const pinned = buildMonthlyLists({ month: '2026-11', companies, sessions, versions: [...versions,
+    { id: 'v9', company_id: 'c4', kind: 'diagnosis', storage_path: 'c4/diagnosis/z.pdf', file_name: '라온.pdf', file_size: 99, created_at: '2026-12-17T01:00:00Z' }],
+  pins: { diagnosis: ['c4'] } });
+  const row = pinned.diagnosis.find(item => item.company_id === 'c4');
+  assert.equal(row.reason, 'pinned'); assert.equal(row.include, true); assert.equal(row.sourceId, 'v9');
+  assert.deepEqual(cleanPins({ diagnosis: ['c4', 'c4', '../x', ''], consulting: 'x' }), { diagnosis: ['c4'], consulting: [] });
+  assert.deepEqual(pinsFromQuery(pinsToQuery({ diagnosis: ['a1'], consulting: ['b2', 'b3'] })), { diagnosis: ['a1'], consulting: ['b2', 'b3'] });
+  const previous = { diagnosis: [{ key: 'diagnosis:c3', include: false, label: '다솜' }, { key: 'extra:e1', include: true }, { key: 'diagnosis:c1', include: true }], consulting: [] };
+  const merged = mergeOrder(previous, pinned, ['diagnosis:c4']);
+  assert.deepEqual(merged.diagnosis, [{ key: 'diagnosis:c3', include: false, label: '다솜' }, { key: 'extra:e1', include: true }, { key: 'diagnosis:c1', include: true }, { key: 'diagnosis:c4', include: true }]);
 });
 
 test('server input cleaning: selection and extras confined to the month folder', () => {

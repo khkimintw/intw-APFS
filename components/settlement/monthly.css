@@ -16,3 +16,31 @@
 .monthly-report .monthly-preview pre{white-space:pre-wrap;font-family:inherit;font-size:12px;margin:8px 0}
 .monthly-confirm{padding-left:18px;font-size:13px;line-height:1.8}
 .monthly-again{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#9d4540;margin-top:10px}
+.monthly-report .monthly-drop{display:grid;gap:4px;padding:14px 16px;margin:0 0 10px;border:2px dashed #c9d6de;border-radius:9px;background:#f9fbfc;font-size:12px;color:#5d6f7e;transition:background .15s,border-color .15s}
+.monthly-report .monthly-drop.over{border-color:#358a78;background:#eef7f4}
+.monthly-report .monthly-drop b{color:#223343;font-size:13px}
+.monthly-report .monthly-drop-actions{display:flex;gap:8px;margin-top:4px}
+.monthly-report .monthly-drop-actions label{cursor:pointer}
+.monthly-report .monthly-batch{border:1px solid #dbe3e8;border-radius:9px;padding:12px;margin:0 0 12px;background:#fff}
+.monthly-report .monthly-batch-head{display:grid;gap:4px;margin-bottom:8px}
+.monthly-report .monthly-batch-head progress{width:100%;height:8px}
+.monthly-report .monthly-batch select{max-width:260px}
+.monthly-report .monthly-file{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.monthly-report .monthly-row-upload{display:inline-block;cursor:pointer;margin-top:4px}
+.monthly-report .monthly-field{display:grid;gap:6px;font-size:10px;font-weight:600;color:#71818f;align-content:start}
+.monthly-report .monthly-field small{font-weight:400}
+.monthly-report .monthly-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-height:40px;padding:5px 7px;border:1px solid #dbe3e8;border-radius:6px;background:#fff;cursor:text}
+.monthly-report .monthly-chips.has-bad{border-color:#d88a84}
+.monthly-report .monthly-chips input{flex:1;min-width:160px;border:0;padding:5px 3px;outline:none;font-size:11px}
+.monthly-report .monthly-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 9px;border-radius:14px;background:#eaf2f8;color:#28628a;font-size:11px;font-weight:600}
+.monthly-report .monthly-chip.bad{background:#fff0ef;color:#b83c35;outline:1px solid #e3a49f}
+.monthly-report .monthly-chip button{border:0;background:transparent;color:inherit;font-size:13px;line-height:1;padding:0 4px;border-radius:50%}
+.monthly-report .monthly-admins{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:7px}
+.monthly-report .monthly-legend{font-size:11px}
+.monthly-report .monthly-legend summary{cursor:pointer;color:#327f74;font-weight:700}
+.monthly-report .monthly-legend table{min-width:0;margin-top:6px}
+.monthly-report .monthly-legend td{padding:5px 8px}
+.monthly-report .monthly-preview small{display:block;color:#7b8a96}
+.monthly-report .monthly-preview b{display:block;margin-top:6px}
+.monthly-report mark.monthly-var{background:#e6f0f8;color:#1f5f8b;border-radius:3px;padding:0 2px}
+.monthly-report mark.monthly-unknown{background:#fde3e1;color:#b83c35;border-radius:3px;padding:0 2px;text-decoration:underline wavy #b83c35}

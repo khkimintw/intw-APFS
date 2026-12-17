@@ -2,7 +2,8 @@
 // 메일은 실제로 보내지 않고 기록만 남긴다. 상태(받는 사람·문안·보낸 기록)는 공용 가상 기록(readPseudoData)에 둔다.
 import { readPseudoData, writePseudoData } from './pseudoApi.js';
 import { buildMonthlyLists, defaultMonth, isMonth, kstDay, settingsInput, recipientsProblem, renderTemplate, templateVars, planZip, sizeProblem,
-  DEFAULT_TEMPLATE, DEFAULT_DUE_DAY, KINDS, duplicateWarning } from './monthlyReports.js';
+  DEFAULT_TEMPLATE, DEFAULT_DUE_DAY, KINDS, duplicateWarning, cleanPins, monthRange } from './monthlyReports.js';
+import { ccAdminList } from './outreachCc.js';
 
 const asPdf = name => String(name || 'report').replace(/\.[a-z0-9]{1,6}$/i, '') + '.pdf';
 
@@ -34,19 +35,29 @@ function store(d) {
 const settingsOf = saved => ({ to_emails: saved?.to_emails || [], cc_emails: saved?.cc_emails || [], subject: saved?.subject || DEFAULT_TEMPLATE.subject,
   body: saved?.body || DEFAULT_TEMPLATE.body, due_day: saved?.due_day || DEFAULT_DUE_DAY, updated_at: saved?.updated_at || null });
 
-function pseudoLists(d, month) {
+function pseudoLists(d, month, pins = null) {
   const consultants = new Map((d.consultants || []).map(item => [item.id, item.name || item.display_name]));
   const people = new Map((d.profiles || d.people || []).map(item => [item.id, item.display_name]));
   const versions = (d.reportVersions || []).map(item => ({ ...item, storage_path: `pseudo/${item.id}`, file_name: asPdf(item.file_name) }));
   const sessions = (d.sessions || []).map(item => ({ ...item, report_file_path: item.report_file_name ? `pseudo/${item.id}` : null, report_file_name: item.report_file_name ? asPdf(item.report_file_name) : null }));
-  return buildMonthlyLists({ month, companies: d.companies || [], sessions, versions,
+  return buildMonthlyLists({ month, companies: d.companies || [], sessions, versions, pins: cleanPins(pins),
     consultantName: company => consultants.get(company.consultant_id) || people.get(company.assigned_consultant_id) || (company.assigned_consultant_id ? '가상 컨설턴트' : '') });
 }
 
-export function pseudoLoad(month) {
+function pseudoCandidates(d, month, lists) {
+  const { end } = monthRange(month), listed = new Set(KINDS.flatMap(kind => (lists[kind.id] || []).map(row => row.company_id)));
+  const lastRound = new Map();
+  for (const item of d.sessions || []) if (item.kind === 'consulting' && String(item.scheduled_on || '') <= end) lastRound.set(item.company_id, Math.max(lastRound.get(item.company_id) || 0, Number(item.round_number) || 0));
+  return (d.companies || []).filter(item => !item.archived_at && item.business_name).map(item => ({ id: item.id, name: item.business_name, status: item.status || '',
+    program_year: item.program_year || null, preferred: listed.has(item.id), round: Math.min(9, lastRound.get(item.id) || 0) || null }));
+}
+
+export function pseudoLoad(month, pins = null) {
   const d = readPseudoData(), { settings, history } = store(d), today = kstDay();
   const chosen = isMonth(month) ? month : defaultMonth(today, history);
-  return { ready: true, pseudo: true, today, month: chosen, defaultMonth: defaultMonth(today, history), lists: pseudoLists(d, chosen), settings: settingsOf(settings),
+  const lists = pseudoLists(d, chosen, pins);
+  return { ready: true, pseudo: true, today, month: chosen, defaultMonth: defaultMonth(today, history), lists, settings: settingsOf(settings),
+    companies: pseudoCandidates(d, chosen, lists), admins: ccAdminList(d.profiles || []),
     history: [...history].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), replyTo: d.mailReplyTo || null, sendReady: false };
 }
 export function pseudoSaveSettings(input) {
@@ -67,7 +78,7 @@ export function pseudoSend(input, senderName) {
   const d = readPseudoData(), current = store(d), month = input.month;
   if (!isMonth(month)) throw new Error('보낼 달을 골라 주세요.');
   if (input.again !== true && current.history.some(row => row.month === month && row.status === 'sent')) throw new Error(duplicateWarning(current.history, month) + ' 다시 보내려면 다시 보내기를 선택해 주세요.');
-  const lists = pseudoLists(d, month);
+  const lists = pseudoLists(d, month, input.pins);
   const plans = KINDS.map(kind => planZip({ kind: kind.id, month, rows: lists[kind.id], entries: input.selection?.[kind.id] || null, extras: input.extras || [] }));
   const count = plans.reduce((sum, plan) => sum + plan.files.length, 0);
   if (!count) throw new Error('보낼 보고서가 없습니다. 목록에서 체크하거나 파일을 올려 주세요.');
