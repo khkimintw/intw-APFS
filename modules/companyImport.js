@@ -15,14 +15,14 @@ const norm = value => String(value ?? '').normalize('NFKC').toLowerCase().replac
 const ALIASES = {
   business_name:['기업명','회사명','경영체명','업체명','상호','상호명','사업체명','법인명','기업'],
   business_registration_number:['사업자번호','사업자등록번호','사업자등록no','사업자reg','사업자등록'],
-  founded_year:['설립연도','설립년도','창업연도','창업년도','설립'],theme:['테마','분야'],
+  founded_year:['설립연도','설립년도','창업연도','창업년도','설립','설립일','설립일자'],theme:['테마','분야'],
   program_year:['사업연도','진행연도','지원연도','연도'],presentation_date:['발표일정','발표일','발표'],intake_date:['접수주차','접수일','접수일자','접수'],
-  status:['상태','진행상황','진행상태'],ir_direct:['구분','컨설팅구분','지원구분','ir직행','ir'],reapplicant:['재도전','재신청'],
-  representative_name:['대표이름','대표자명','대표명','대표이름'],representative_phone:['대표핸드폰','대표휴대전화','대표연락처','대표전화'],representative_email:['대표이메일','대표e메일','대표메일'],
-  representative_birth_year:['생년','생년월일','대표생년','대표생년월일'],representative_gender:['성별','대표성별'],
-  contact_name:['담당자이름','담당자명'],contact_phone:['담당자핸드폰','담당자휴대전화','담당자연락처'],contact_email:['담당자이메일','담당자e메일','담당자메일'],
-  address:['주소','사업장주소','경영체주소'],business_summary:['개념','사업개요','경영체개요'],revenue_2024:['24년매출액','2024년매출액','매출액'],
-  notes:['특이사항','특이사항메모'],intween_notes:['인트윈확인사항','인트윈메모','내부확인사항']
+  status:['상태','진행상황','진행상태'],ir_direct:['컨설팅구분','지원구분','ir직행','구분','ir'],reapplicant:['재도전','재신청'],
+  representative_name:['대표이름','대표자명','대표명','대표자이름'],representative_phone:['대표핸드폰','대표휴대전화','대표연락처','대표전화','대표자연락처','대표자핸드폰','대표자휴대전화','대표자전화'],representative_email:['대표이메일','대표e메일','대표메일','대표자메일','대표자이메일','대표자e메일'],
+  representative_birth_year:['생년','생년월일','대표생년','대표생년월일','대표자생년','대표자생년월일'],representative_gender:['성별','대표성별','대표자성별'],
+  contact_name:['담당자이름','담당자명','담당자명직책','담당자직책'],contact_phone:['담당자핸드폰','담당자휴대전화','담당자연락처'],contact_email:['담당자이메일','담당자e메일','담당자메일'],
+  address:['주소','사업장주소','경영체주소','상세주소'],business_summary:['개념','사업개요','경영체개요','사업내용','사업내용주요제품등','주요제품'],revenue_2024:['24년매출액','2024년매출액','매출액'],
+  notes:['특이사항','특이사항메모','비고'],intween_notes:['인트윈확인사항','인트윈메모','내부확인사항']
 };
 const ALIAS_LOOKUP = new Map(Object.entries(ALIASES).flatMap(([field,names])=>names.map(name=>[norm(name),field])));
 const SENSITIVE = /주민등록번호|주민번호|계좌|카드번호|전체생년월일|비밀번호|password|accountnumber|ssn/i;
@@ -30,14 +30,22 @@ export function normalizeName(value) { return String(value ?? '').normalize('NFK
 export function normalizeBizNo(value) { const digits=String(value ?? '').replace(/\D/g,''); return digits.length===10?digits:''; }
 export const formatBizNo = digits => `${digits.slice(0,3)}-${digits.slice(3,5)}-${digits.slice(5)}`;
 export function maskBizNo(value) { return String(value ?? '').trim(); }
+// 같은 항목에 맞는 열이 여럿이면 별칭 목록에서 앞선(더 분명한) 이름을 고른다.
+// 예: 실제 경영체목록의 '구분'은 순번이고 '컨설팅구분'이 컨설팅/IR 직행이다 → '컨설팅구분'을 쓴다.
+const aliasRank=(field,label)=>ALIASES[field].map(norm).indexOf(norm(label));
 export function mapHeaders(headers) {
-  const fieldByColumn={},mapped=[],ignored=[],seen=new Set();
+  const fieldByColumn={},mapped=[],ignored=[],best={};
   headers.forEach((raw,index)=>{const label=String(raw ?? '').trim(); if(!label)return;
     if(SENSITIVE.test(label.normalize('NFKC'))){ignored.push({index,label,reason:'민감 식별 정보는 가져오지 않습니다'});return;}
     const field=ALIAS_LOOKUP.get(norm(label)); if(!field){ignored.push({index,label,reason:'사용하지 않는 열'});return;}
-    if(seen.has(field)){ignored.push({index,label,reason:'같은 항목이 이미 매핑됨'});return;}
-    seen.add(field);fieldByColumn[index]=field;mapped.push({index,label,field});
-  });return {fieldByColumn,mapped,ignored};
+    const rank=aliasRank(field,label);
+    if(best[field]&&best[field].rank<=rank){ignored.push({index,label,reason:'같은 항목이 이미 매핑됨'});return;}
+    if(best[field])ignored.push({index:best[field].index,label:best[field].label,reason:'같은 항목이 이미 매핑됨'});
+    best[field]={index,label,rank};
+  });
+  for(const [field,{index,label}] of Object.entries(best)){fieldByColumn[index]=field;mapped.push({index,label,field});}
+  mapped.sort((a,b)=>a.index-b.index);ignored.sort((a,b)=>a.index-b.index);
+  return {fieldByColumn,mapped,ignored};
 }
 // 설립연도는 엑셀마다 모양이 달라 느슨하게 읽는다. 읽지 못하면 null(행은 버리지 않고 빈칸 + 경고).
 // 4자리 연도 · YYYY.MM.DD · YYYY-MM-DD · M/D/YY · M/D/YYYY · 엑셀 일련번호 · "18년" 을 연도로 바꾼다.
@@ -69,6 +77,13 @@ export function parseFoundedYear(value, now = new Date()) {
   }
   return null;
 }
+// 대표자 생년월일 → 연도만 남긴다(생년월일 전체는 저장하지 않음). 1/5/54 · 1954-01-05 · 540105 · 1954 · 엑셀 날짜.
+export function parseBirthYear(value, now = new Date()) {
+  const text = String(value ?? '').normalize('NFKC').trim();
+  const m = /^(\d{2})(\d{2})(\d{2})$/.exec(text);
+  if (m && +m[2] >= 1 && +m[2] <= 12) { const yy = +m[1]; return yy <= now.getFullYear() % 100 ? 2000 + yy : 1900 + yy; }
+  return parseFoundedYear(value, now);
+}
 const yearOf=value=>{const m=/^\s*(\d{4})/.exec(String(value ?? ''));return m?Number(m[1]):NaN;};
 const clean=(value,max)=>{const s=String(value ?? '').replace(/\u0000/g,'').trim();return s.length>max?null:s;};
 // 엑셀 '구분'·'컨설팅구분' 칸에서 컨설팅으로 읽는 값: 컨설팅, 현장코칭, 기업진단, 맞춤형, 코칭, X/N 등
@@ -83,7 +98,7 @@ export function sanitizeImportRow(raw) {
   if(values.business_registration_number){const d=normalizeBizNo(values.business_registration_number);if(d)values.business_registration_number=formatBizNo(d);else errors.push('사업자번호는 숫자 10자리여야 합니다');}
   if(values.intake_date)values.intake_date=normalizeIntakeDate(values.intake_date,yearOf(values.program_year)||undefined);
   if(values.founded_year){const y=parseFoundedYear(values.founded_year);if(y)values.founded_year=String(y);else{delete values.founded_year;warnings.push('설립연도를 읽지 못해 비워 두었어요 (2018처럼 4자리로 적어 주세요)');}}
-  if(values.representative_birth_year){const y=yearOf(values.representative_birth_year);if(y>=1900&&y<=new Date().getFullYear())values.representative_birth_year=String(y);else errors.push('대표자 생년은 연도 4자리로 입력해 주세요');}
+  if(values.representative_birth_year){const y=parseBirthYear(values.representative_birth_year);if(y)values.representative_birth_year=String(y);else errors.push('대표자 생년은 연도 4자리로 입력해 주세요');}
   if(values.program_year){const y=yearOf(values.program_year);if(y>=2000&&y<=2200)values.program_year=y;else errors.push('사업연도 형식 오류');}
   const category=String(raw?.ir_direct ?? '').trim().toLowerCase();
   if(typeof raw?.ir_direct==='boolean')values.ir_direct=raw.ir_direct;
