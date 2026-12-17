@@ -15,6 +15,7 @@ import { SHARE_GUIDE, addLink, deleteLink, groupVersions, listLinks } from '../.
 import { formatDateTime } from '../../modules/format';
 import '../companyDocuments.css';
 import './fileManager.css';
+import { ShrinkSetting } from '../UploadShrink';
 
 const KIND = { doc: '받은 자료', ai: 'AI 보고서', review: '검토의견서', link: 'Drive 링크' };
 const PERIODS = [['today', '오늘'], ['7', '7일'], ['30', '30일'], ['all', '전체']];
@@ -160,6 +161,7 @@ export default function FileManager({ session, profile }) {
   const allPicked = rows.length > 0 && rows.every(item => picked.has(item.key));
 
   return <div className="fm">
+    <ShrinkSetting session={session}/>
     <section className="fm-top">
       <dl className="cd-stats fm-stats">
         <div><dt>{PERIODS.find(([id]) => id === period)[1]} 올라온 것</dt><dd>{data?.items.length ?? '…'}</dd></div>

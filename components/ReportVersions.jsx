@@ -4,6 +4,7 @@ import { PersonName } from './people/PersonName';
 import { apiRequest } from '../modules/api';
 import { addReportVersion } from '../modules/reportVersionFiles';
 import { ROUND_CHOICES, REPORT_KINDS, roundLabel } from '../modules/reportVersions';
+import { ShrinkCheck, prepareUploads, savedText, useShrinkOption } from './UploadShrink';
 import { formatDateTime } from '../modules/format';
 
 const when = value => formatDateTime(value);
@@ -26,14 +27,16 @@ export default function ReportVersions({ company, session, rawSession, editor, a
     const last = of('consulting')[0];
     setFile(null); setError(''); setRound(kind === 'consulting' ? Math.min(5, (last?.round_completed || 0) + 1) : 1); setDialog(kind);
   }
+  const shrink = useShrinkOption(session);
   async function submit(event) {
     event.preventDefault();
     if (!file || busy) return;
     setBusy(true); setError('');
     try {
-      await addReportVersion({ request: apiRequest, session, rawSession, companyId: company.id, kind: dialog, round, file });
+      const { files: [ready], saved } = await prepareUploads([file], shrink.enabled);
+      await addReportVersion({ request: apiRequest, session, rawSession, companyId: company.id, kind: dialog, round, file: ready });
       setDialog(null); await load();
-      onToast?.(dialog === 'consulting' ? `컨설팅 보고서(${round}차까지)를 새 버전으로 올렸어요.` : '기업진단 보고서를 새 버전으로 올렸어요.');
+      onToast?.((dialog === 'consulting' ? `컨설팅 보고서(${round}차까지)를 새 버전으로 올렸어요.` : '기업진단 보고서를 새 버전으로 올렸어요.') + savedText(saved));
     } catch (problem) { setError(problem.message); }
     finally { setBusy(false); }
   }
@@ -76,8 +79,9 @@ export default function ReportVersions({ company, session, rawSession, editor, a
         {dialog === 'consulting' && <fieldset className="round-choice"><legend>어디까지 진행했나요?</legend>
           {ROUND_CHOICES.slice(0, 5).map(([value, label]) => <label key={value} className={round === value ? 'on' : ''}><input type="radio" name="round" value={value} checked={round === value} onChange={() => setRound(value)} /> {label} 완료</label>)}</fieldset>}
         <label>파일 (PDF, HWP, HWPX, DOC, DOCX, XLS, XLSX · 30MB 이하)<input type="file" accept=".pdf,.hwp,.hwpx,.doc,.docx,.xls,.xlsx" onChange={event => setFile(event.target.files?.[0] || null)} autoFocus /></label>
+        <ShrinkCheck option={shrink} disabled={busy}/>
         {error && <p className="alert error" role="alert">{error}</p>}
-        <div className="modal-actions"><button type="button" onClick={() => setDialog(null)} disabled={busy}>취소</button><button className="primary" disabled={!file || busy}>{busy ? '올리는 중…' : '올리기'}</button></div>
+        <div className="modal-actions"><button type="button" onClick={() => setDialog(null)} disabled={busy}>취소</button><button className="primary" disabled={!file || busy}>{busy ? (shrink.enabled ? '줄이고 올리는 중…' : '올리는 중…') : '올리기'}</button></div>
       </form>
     </div>}
   </section>;

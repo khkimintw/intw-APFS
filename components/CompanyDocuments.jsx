@@ -5,6 +5,7 @@ import { COMPANY_DOCUMENT_CATEGORIES, companyDocumentCategoryLabel, deleteCompan
 import { addPseudoSampleFiles, changePseudoFileCategory, listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
 import { OUTPUT_CATEGORIES, SHARE_GUIDE, addLink, deleteLink, groupVersions, listLinks, updateLink } from '../modules/fileLinks';
 import { DragItem, DropZone, Grip } from './dnd';
+import { ShrinkCheck, prepareUploads, savedText, useShrinkOption } from './UploadShrink';
 import { readPseudoData, writePseudoData } from '../modules/pseudoApi';
 import { pseudoNotifyUpload } from '../modules/pseudoAvailability';
 import { isAdmin } from '../modules/workflow';
@@ -54,6 +55,7 @@ export default function CompanyDocuments({ company, session, profile }) {
   const [replacing, setReplacing] = useState(null); // {key, doc, url, shared}
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef(null);
+  const shrink = useShrinkOption(session);
   const admin = isAdmin(profile);
   const canEditLinks = pseudo || admin || profile?.user_kind === 'consultant';
   const canDeleteLink = link => pseudo || admin || (!!link.created_by && link.created_by === profile?.id);
@@ -99,10 +101,14 @@ export default function CompanyDocuments({ company, session, profile }) {
     const chosen = Array.from(list || []);
     if (!chosen.length || busy) return;
     setBusy(true); setMessage('');
-    const big = chosen.filter(file => file.size > BIG_FILE);
+    let saved = [], big = [];
     try {
-      for (let index = 0; index < chosen.length; index++) {
-        const file = chosen[index];
+      const prepared = await prepareUploads(chosen, shrink.enabled, (index, file) => setProgress({ done: index, total: chosen.length, name: file.name, shrinking: true }));
+      saved = prepared.saved;
+      const ready = prepared.files;
+      big = ready.filter(file => file.size > BIG_FILE);
+      for (let index = 0; index < ready.length; index++) {
+        const file = ready[index];
         validateCompanyDocument(file);
         setProgress({ done: index, total: chosen.length, name: file.name });
         if (pseudo) await savePseudoFile(session, company.id, category, file);
@@ -111,7 +117,7 @@ export default function CompanyDocuments({ company, session, profile }) {
       setProgress({ done: chosen.length, total: chosen.length, name: '' });
       if (pseudo) { const data = readPseudoData(); pseudoNotifyUpload(data, { companyId: company.id, actorId: profile?.id, category, fileName: chosen.length > 1 ? `${chosen[0].name} 외 ${chosen.length - 1}개` : chosen[0].name, count: chosen.length }); writePseudoData(data); }
       await refresh();
-      setMessage(`${companyDocumentCategoryLabel(category)}에 자료 ${chosen.length}개를 올렸어요.` + (big.length ? ` 큰 파일(${big.map(file => file.name).join(', ')})은 Drive에 올리고 'Drive 링크로'를 누르면 저장소가 가벼워져요.` : ''));
+      setMessage(`${companyDocumentCategoryLabel(category)}에 자료 ${chosen.length}개를 올렸어요.` + savedText(saved) + (big.length ? ` 큰 파일(${big.map(file => file.name).join(', ')})은 Drive에 올리고 'Drive 링크로'를 누르면 저장소가 가벼워져요.` : ''));
     } catch (error) {
       await refresh();
       setMessage(error.message);
@@ -206,7 +212,8 @@ export default function CompanyDocuments({ company, session, profile }) {
         <strong>{busy ? '올리는 중…' : '파일을 여기에 놓거나 눌러서 고르세요'}</strong>
         <span className="cd-drop-target">‘{companyDocumentCategoryLabel(category)}’(으)로 들어가요</span>
         <small>PDF · 한글(HWP/HWPX) · Word · PowerPoint · Excel · CSV · TXT · 파일당 50MB · 여러 개 한 번에</small>
-        {progress && <span className="cd-progress" aria-live="polite"><i style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}/><em>{progress.done}/{progress.total}{progress.name ? ' · ' + progress.name : ''}</em></span>}
+        <ShrinkCheck option={shrink} disabled={busy}/>
+        {progress && <span className="cd-progress" aria-live="polite"><i style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}/><em>{progress.shrinking ? '용량 줄이는 중 · ' : ''}{progress.done}/{progress.total}{progress.name ? ' · ' + progress.name : ''}</em></span>}
       </div> : <form className="cd-link" onSubmit={saveLink}>
         <div className="cd-share-guide" role="note"><b>꼭 확인해 주세요 · 전체공유</b><span>{SHARE_GUIDE}</span>
           <ol><li>Drive에서 파일 오른쪽 클릭 › <b>공유</b></li><li>일반 액세스를 <b>링크가 있는 모든 사용자</b>(뷰어)로</li><li><b>링크 복사</b> 후 아래에 붙여 넣기</li></ol></div>

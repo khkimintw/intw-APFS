@@ -1,0 +1,16 @@
+.shrink-note{display:block;margin-top:6px;color:var(--muted,#667);font-size:12px}
+.shrink-check{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border:1px solid var(--line,#dfe5e2);border-radius:999px;background:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.shrink-check input{accent-color:var(--brand,#2c6856);width:16px;height:16px}
+.shrink-check small{font-weight:400;color:var(--muted,#667)}
+.shrink-setting{display:grid;gap:14px;margin:0 0 20px;padding:20px 22px;border-radius:18px;background:#111;color:#fff}
+.shrink-setting>div:first-child{display:grid;gap:4px}
+.shrink-setting>div:first-child b{font-size:16px;letter-spacing:-.01em}
+.shrink-setting>div:first-child span{font-size:13px;color:#c8cfcc}
+.shrink-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.shrink-modes button{display:grid;gap:4px;text-align:left;padding:14px 16px;border-radius:14px;border:1px solid #333;background:#1b1b1b;color:#fff;cursor:pointer}
+.shrink-modes button small{color:#aab3af;font-size:12px;line-height:1.45}
+.shrink-modes button.on{background:var(--brand,#2c6856);border-color:var(--brand,#2c6856)}
+.shrink-modes button.on small{color:#e3efe9}
+.shrink-modes button:disabled{opacity:.6;cursor:default}
+.shrink-setting .form-message{margin:0;color:#e3efe9}
+@media (max-width:720px){.shrink-modes{grid-template-columns:1fr}}
