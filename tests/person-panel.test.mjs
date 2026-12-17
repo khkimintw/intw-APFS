@@ -1,3 +1,4 @@
+import { loadPseudoDemo } from './fixtures/pseudoDemo.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { panelPermissions, panelPatchPayload, canViewPanel, HEAD_CONSULTANT_FIELDS, ADMIN_CONSULTANT_FIELDS, HEAD_MEMBER_PROFILE_FIELDS } from '../modules/personPanel.js';
@@ -12,7 +13,8 @@ const store = new Map();
 globalThis.window = {};
 globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 const { pseudoRequest } = await import('../modules/pseudoApi.js');
-beforeEach(() => store.clear());
+// 가상 화면은 빈 상태로 시작한다. 이 테스트들은 예전 예시 데이터(팀·배정·회차)를 테스트 자료로 넣고 쓴다.
+beforeEach(() => { store.clear(); loadPseudoDemo(store); });
 
 const host = { id: 'h', role: 'host' }, admin = { id: 'a', role: 'admin' }, manager = { id: 'm', role: 'user', user_kind: 'client', can_manage_people: true };
 const headA = { id: 'ha', role: 'user', user_kind: 'consultant' }, memberA = { id: 'ma', role: 'user', user_kind: 'consultant' }, headB = { id: 'hb', role: 'user', user_kind: 'consultant' };

@@ -3,6 +3,7 @@
 // 모든 id는 가상 id(p-…)로 바꿔 실제 서버 요청에 섞여 나가지 않게 한다(modules/idGuard).
 import { makePseudoSeed } from './pseudoSeed.js';
 import { seedIdSet } from './pseudoSync.js';
+import { LEGACY_DEMO_IDS } from './pseudoLegacyDemo.js';
 export const PSEUDO_KEY = 'apfs-pseudo-v1';
 const KEEP_PROFILES = ['p-owner', 'p-admin', 'p-planner', 'p-hr'];
 
@@ -42,6 +43,7 @@ export function buildRealRosterData(base, team, now = new Date().toISOString()) 
   }));
   // 예시 기록은 실제 명단으로 바꾸지만, 사람이 가상 화면에서 직접 만든 기록(예시·실제 명단에서 온 id가 아닌 것)은 지우지 않고 남긴다.
   const seedIds = seedIdSet(makePseudoSeed());
+  for (const [name, list] of Object.entries(LEGACY_DEMO_IDS)) for (const id of list) seedIds.add(name + ':' + id); // 예전 예시 기록도 사람이 만든 것이 아님
   const userMade = (name, row) => row && row.id != null && !seedIds.has(name + ':' + row.id) && !/^p-r(c|p|co|ca|s)-/.test(String(row.id)) && !KEEP_PROFILES.includes(row.id);
   const keep = (name, list) => [...list, ...(base[name] || []).filter(row => userMade(name, row) && !list.some(item => item.id === row.id))];
   const keptCompanies = keep('companies', companies), companySet = new Set(keptCompanies.map(row => row.id));

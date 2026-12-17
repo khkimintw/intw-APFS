@@ -425,7 +425,8 @@ test('메일 쓰기 값 패널: 쓰인 칸 뽑기·종류·저장 검사·빈 �
 test('가상 화면: 메일 쓰기 창에서 고친 값이 회차 설정에 합쳐져 저장된다', async () => {
   const { handlePseudoOutreach } = await import('../modules/pseudoOutreach.js');
   const { tokenSettingPatch } = await import('../modules/outreach.js');
-  const d = { irEvents: [{ ...event, id: 'p-ir-17' }], companies: [] };
+  const { addDemoOutreach } = await import('./fixtures/pseudoDemo.js');
+  const d = addDemoOutreach({ irEvents: [{ ...event, id: 'p-ir-17' }], companies: [] }); // 예전 예시 17회차 캠페인(보내는 사람 '가상 매니저')
   const session = { pseudoMode: 'admin' };
   handlePseudoOutreach(d, session, '/outreach/p-ir-17', 'GET');
   const out = handlePseudoOutreach(d, session, '/outreach/p-ir-17', 'PUT', { settings: tokenSettingPatch('quota', '7') }).out;

@@ -5,15 +5,9 @@ import { pseudoViewer } from './pseudoPeople.js';
 import { isStaffAdmin } from './teamScope.js';
 
 const now = () => new Date().toISOString();
-// 처음 보이는 가상 상태: Anthropic·저장소는 설정됨, GitHub 토큰은 오류 예시, OpenAI는 없음.
+// 처음 보이는 가상 상태: 아무 키도 설정되지 않음(예시 상태를 넣지 않는다. 테스트용 예전 예시: tests/fixtures/pseudoDemo.js demoApiKeys).
 function seed() {
-  const t = Date.now();
-  const ago = min => new Date(t - min * 60000).toISOString();
-  return {
-    anthropic_api_key: { is_set: true, last4: 'XXXX', set_by_name: '가상 관리자', set_at: ago(60 * 26), last_used_at: ago(40), last_check_at: ago(60 * 26), last_check_ok: true },
-    github_token: { is_set: true, last4: 'XXXX', set_by_name: '가상 관리자', set_at: ago(60 * 26), last_error: '(가상) GitHub PUT 실패(403): 토큰 권한 부족', last_error_at: ago(90) },
-    github_repo: { is_set: true, display: 'example-org/apfs-ir-calendar', set_by_name: '가상 관리자', set_at: ago(60 * 26) },
-  };
+  return {};
 }
 
 export function handlePseudoApiKeys(d, session, path, method, body) {

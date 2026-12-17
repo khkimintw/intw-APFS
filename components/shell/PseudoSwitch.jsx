@@ -66,15 +66,15 @@ export default function PseudoSwitch({ pseudoMode, setPseudoMode, canExit = true
   }
   async function resetSample() {
     if (!shared) {
-      if (!window.confirm('가상 화면 데이터를 처음 예시로 되돌릴까요? (이 브라우저에만 저장된 연습 데이터)')) return;
-      resetPseudoData(); setTick(n => n + 1); refreshPseudoProfile?.(); setNote('예시 데이터로 되돌렸어요.'); return;
+      if (!window.confirm('가상 화면 데이터를 처음(빈) 상태로 되돌릴까요? 가상 계정만 남고 연습 기록은 모두 지워져요. (이 브라우저에만 저장된 연습 데이터)')) return;
+      resetPseudoData(); setTick(n => n + 1); refreshPseudoProfile?.(); setNote('처음(빈) 상태로 되돌렸어요.'); return;
     }
     // 공유 가상 데이터: 실제 관리자만, 서버에 먼저 백업하고 되돌린다(24시간 안에 '되돌리기 취소').
-    if (!realAdmin) { setNote('공유 가상 데이터는 관리자만 예시로 되돌릴 수 있어요.'); return; }
+    if (!realAdmin) { setNote('공유 가상 데이터는 관리자만 처음 상태로 되돌릴 수 있어요.'); return; }
     const mine = pseudoUserRecordCount();
-    if (!window.confirm(`공유 가상 데이터를 처음 예시로 되돌릴까요?\n모든 관리자의 가상 화면이 함께 바뀌어요. 사람이 추가·수정한 기록 ${mine}건이 화면에서 사라져요.\n되돌리기 전에 서버에 백업하고, 24시간 안에는 '되돌리기 취소'로 되살릴 수 있어요.`)) return;
+    if (!window.confirm(`공유 가상 데이터를 처음(빈) 상태로 되돌릴까요? 가상 계정만 남아요.\n모든 관리자의 가상 화면이 함께 바뀌어요. 사람이 추가·수정한 기록 ${mine}건이 화면에서 사라져요.\n되돌리기 전에 서버에 백업하고, 24시간 안에는 '되돌리기 취소'로 되살릴 수 있어요.`)) return;
     setBusy(true); setNote('');
-    try { await resetSharedPseudo(pseudoSeedData()); setTick(n => n + 1); refreshPseudoProfile?.(); setBackups(null); setNote('예시 데이터로 되돌렸어요. 백업해 뒀어요.'); }
+    try { await resetSharedPseudo(pseudoSeedData()); setTick(n => n + 1); refreshPseudoProfile?.(); setBackups(null); setNote('처음(빈) 상태로 되돌렸어요. 백업해 뒀어요.'); }
     catch (problem) { setNote(problem.message); } finally { setBusy(false); }
   }
   const current = pseudoMode ? (pseudoAs ? profile?.display_name : LABEL[pseudoMode]) : null;
@@ -91,7 +91,7 @@ export default function PseudoSwitch({ pseudoMode, setPseudoMode, canExit = true
       {!choices.length && ['admin', 'user'].map(mode => <button type="button" key={mode} aria-pressed={pseudoMode === mode} onClick={() => pick(mode)}>{LABEL[mode]} 화면으로 보기</button>)}
       <div className="pseudo-mini-tools">
         {realAdmin && <button type="button" className="text-button" disabled={busy} onClick={copyReal}>{busy ? '복사 중…' : '실제 명단으로 채우기'}</button>}
-        {(!shared || realAdmin) && <button type="button" className="text-button" disabled={busy} onClick={resetSample}>예시로 되돌리기</button>}
+        {(!shared || realAdmin) && <button type="button" className="text-button" disabled={busy} onClick={resetSample}>처음 상태로 비우기</button>}
         {shared && realAdmin && undoable && <button type="button" className="text-button" disabled={busy} onClick={() => restore(undoable)}>되돌리기 취소</button>}
       </div>
       {shared && realAdmin && recent.length > 0 && <details className="pseudo-backups"><summary>공유 가상 데이터 백업 {recent.length}개</summary>

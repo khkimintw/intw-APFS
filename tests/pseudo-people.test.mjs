@@ -1,3 +1,4 @@
+import { loadPseudoDemo } from './fixtures/pseudoDemo.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -7,7 +8,8 @@ globalThis.window = {};
 globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 const { pseudoRequest } = await import('../modules/pseudoApi.js');
 const as = mode => ({ pseudoMode: mode });
-beforeEach(() => store.clear());
+// 가상 화면은 빈 상태로 시작한다. 이 테스트들은 예전 예시 데이터(팀·배정·회차)를 테스트 자료로 넣고 쓴다.
+beforeEach(() => { store.clear(); loadPseudoDemo(store); });
 
 test('me returns the seeded profile for each pseudo mode', () => {
   assert.equal(pseudoRequest(as('admin'), '/me').role, 'admin');

@@ -18,12 +18,13 @@ import { handlePseudoAccount } from './pseudoAccount.js';
 import { upgradeSeed, withSeedHashes, notifyPseudoWrite, seedIdSet, countUserRecords } from './pseudoSync.js';
 import { handlePseudoPersonPanel } from './pseudoPersonPanel.js'; // 사람 상세·IR 회차 고치기·미배정에서 빼기
 import { handlePseudoApiKeys } from './pseudoApiKeys.js'; // 관리자 > 연동 키(가상: 값은 저장하지 않음)
+import { purgeLegacyDemo } from './pseudoLegacyDemo.js'; // 버전 15: 예전 예시 기록 지우기(사람이 만든 기록은 남김)
 const makeSeed=makePseudoSeed;
-// 가상 데이터 읽기. 처음이면 예시 데이터. 예시 버전이 바뀌면 통째로 바꾸지 않고, 새 예시 기록만 더하고 손대지 않은 예시만 새 것으로(사람이 만든 기록은 남김).
+// 가상 데이터 읽기. 처음이면 빈 시작 데이터(가상 계정만). 예전(14 이하) 데이터면 예시 기록을 먼저 지운다. 예시 버전이 바뀌면 통째로 바꾸지 않고, 새 예시 기록만 더하고 손대지 않은 예시만 새 것으로(사람이 만든 기록은 남김).
 function read(){let d;try{d=JSON.parse(localStorage.getItem(KEY)||'null')}catch{d=null}
  let grown=false;
  if(!d||!Array.isArray(d.companies)){d=freshSeed();grown=true}
- else if(d.seedVersion!==PSEUDO_SEED_VERSION){d=upgradeSeed(d,makeSeed(),PSEUDO_SEED_VERSION);grown=true}
+ else if(d.seedVersion!==PSEUDO_SEED_VERSION){const seed=makeSeed();if((Number(d.seedVersion)||0)<15)d=purgeLegacyDemo(d,seed).data;d=upgradeSeed(d,seed,PSEUDO_SEED_VERSION);grown=true}
  if(!Array.isArray(d.emails))d.emails=[];if(!Array.isArray(d.consultants))d.consultants=[];if(!Array.isArray(d.reportVersions))d.reportVersions=[];if(!Array.isArray(d.consultantNotices))d.consultantNotices=[];if(!d.privacy)d.privacy={phone:'managers',email:'managers',region:'members',bio:'members',expertise:'members'};if(!Array.isArray(d.activity))d.activity=[];
  try{localStorage.setItem(KEY,JSON.stringify(d))}catch{/* 저장소 가득 */}if(grown)notifyPseudoWrite();return d}
 const freshSeed=()=>withSeedHashes(makeSeed());

@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makePseudoSeed, PSEUDO_SEED_VERSION } from '../modules/pseudoSeed.js';
+import { PSEUDO_SEED_VERSION } from '../modules/pseudoSeed.js';
+import { makeDemoSeed } from './fixtures/pseudoDemo.js'; // 예전 예시 데이터(채워진 시작 데이터로 합치기 규칙을 본다)
 import { upgradeSeed, withSeedHashes, toRecords, fromRecords, diffRecords, applyRemote, mergeFirstSync, validatePseudoRows, chunkRows, hashValue, recordKey, seedIdSet, countUserRecords, ARRAY_COLLECTIONS, MAP_COLLECTIONS, META_KEYS } from '../modules/pseudoSync.js';
 import { buildRealRosterData } from '../modules/pseudoRealRoster.js';
 import { readFile, readdir } from 'node:fs/promises';
 
 test('예시 버전이 바뀌어도 사람이 추가한 AC/VC·경영체와 고친 예시는 남는다', () => {
-  const old = withSeedHashes(makePseudoSeed());
+  const old = withSeedHashes(makeDemoSeed());
   old.seedVersion = PSEUDO_SEED_VERSION - 1;
   old.investorContacts = [{ id: 'p-inv-1', name: '예시', email: 'x@example.invalid' }, { id: 'p-inv-mine', name: '나인트', email: 'me@intw.co.kr', created_at: '2026-12-17T01:00:00Z' }];
   old.companies.push({ id: 'p-company-mine', business_name: '내가 만든 경영체', status: '배정 대기' });
   old.companies[0] = { ...old.companies[0], business_name: '이름 고친 예시' }; // 사람이 고친 예시
   const removedSeed = old.companies[1].id;
   old.companies.splice(1, 1); // 사람이 지운 예시
-  const seed = makePseudoSeed();
+  const seed = makeDemoSeed();
   seed.companies.push({ id: 'p-company-new-seed', business_name: '새 예시' });
   const out = upgradeSeed(old, seed, PSEUDO_SEED_VERSION);
   assert.equal(out.seedVersion, PSEUDO_SEED_VERSION);
@@ -25,11 +26,11 @@ test('예시 버전이 바뀌어도 사람이 추가한 AC/VC·경영체와 고�
   // 다시 읽어도 그대로
   const again = upgradeSeed(out, seed, PSEUDO_SEED_VERSION);
   assert.deepEqual(again.companies.map(item => item.id), out.companies.map(item => item.id));
-  assert.ok(countUserRecords(out, makePseudoSeed()) >= 3);
+  assert.ok(countUserRecords(out, makeDemoSeed()) >= 3);
 });
 
 test('실제 명단으로 채우기: 사람이 가상 화면에서 만든 기록은 남긴다', () => {
-  const base = makePseudoSeed();
+  const base = makeDemoSeed();
   base.profiles.push({ id: 'p-person-mine', display_name: '나인트', role: 'user', approved: true, active: true });
   base.companies.push({ id: 'p-company-mine', business_name: '내 경영체' });
   base.notifications = [{ id: 'p-note-mine', title: '내 알림' }];
@@ -38,12 +39,12 @@ test('실제 명단으로 채우기: 사람이 가상 화면에서 만든 기록
   assert.ok(out.profiles.some(item => item.id === 'p-person-mine'));
   assert.ok(out.companies.some(item => item.id === 'p-company-mine'));
   assert.ok(out.companies.some(item => item.id === 'p-rco-k1'));
-  assert.ok(!out.companies.some(item => item.id === makePseudoSeed().companies[0].id), '예시 경영체는 실제 명단으로 바뀜');
+  assert.ok(!out.companies.some(item => item.id === makeDemoSeed().companies[0].id), '예시 경영체는 실제 명단으로 바뀜');
   assert.ok(out.notifications.some(item => item.id === 'p-note-mine'));
 });
 
 test('공유 저장소 기록: 나누고 다시 합치면 같은 데이터(모든 묶음)', () => {
-  const data = makePseudoSeed();
+  const data = makeDemoSeed();
   data.investorContacts = [{ id: 'a', name: 'A' }]; data.outreachParticipants = [{ campaign_id: 'c', contact_id: 'a', status: 'applied' }];
   data.weeklySkips = [{ week_start: '2026-12-14', reason: 'x' }]; data.feedbackShots = { 'p/1.jpg': 'data:image/jpeg;base64,AA' }; data.mailReplyTo = 'r@intw.co.kr';
   const back = fromRecords(toRecords(data));
@@ -97,7 +98,7 @@ test('가상 데이터의 모든 칸이 공유 저장소 묶음 목록에 있다
   const files = (await readdir(dir)).filter(name => /^pseudo.*\.js$|^consultantNotice\.js$/.test(name) && name !== 'pseudoSync.js');
   const keys = new Set();
   for (const name of files) for (const [, key] of (await readFile(new URL(name, dir), 'utf8')).matchAll(/\bd\.([a-zA-Z_]+)\b/g)) keys.add(key);
-  for (const key of Object.keys(makePseudoSeed())) keys.add(key);
+  for (const key of Object.keys(makeDemoSeed())) keys.add(key);
   const known = new Set([...ARRAY_COLLECTIONS, ...MAP_COLLECTIONS, ...META_KEYS]);
   const ignore = new Set(['people', 'length']); // 읽기만 하는 옛 이름 등
   const unknown = [...keys].filter(key => !known.has(key) && !ignore.has(key));

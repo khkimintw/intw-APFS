@@ -9,32 +9,12 @@ const uid = key => 'p-' + key + '-' + Date.now().toString(36) + '-' + Math.rando
 const fail = message => { throw Error(message); };
 const keepAnswer = prev => (prev ? Object.fromEntries(['response', 'reported_info', 'reported_at', 'actual_attendee', 'actual_differs'].filter(key => key in prev).map(key => [key, prev[key]])) : {});
 
-const SAMPLE_CONTACTS = [
-  ['가온벤처스', '김가온', '수석심사역', true, 2026], ['누리인베스트', '이누리', '이사', true, 2026], ['다솜파트너스', '박다솜', '심사역', true, 2025],
-  ['라온캐피탈', '최라온', '팀장', false, 2025], ['마루액셀러레이터', '정마루', '책임', false, 2026], ['바람투자', '한바람', '심사역', false, 2023],
-  ['새벽벤처파트너스', '윤새벽', '상무', false, 2021], ['아라인베스트먼트', '오아라', '심사역', false, 2025], ['자람에이씨', '서자람', '매니저', true, 2026],
-  ['하랑벤처스', '임하랑', '부장', false, 2022],
-];
-
-// 처음 열 때 예시 명단과 17회차 진행 상황(1·2차 모집 보냄, 회신 일부)을 만든다.
+// 처음 열 때 빈 명단·빈 회차 기록을 만든다(예시 AC/VC 명단은 넣지 않는다: 전사원 테스트에서 직접 추가해 본다).
+// 테스트용 예전 예시 명단·17회차 진행 상황: tests/fixtures/pseudoDemo.js addDemoOutreach
 function ensure(d) {
-  if (Array.isArray(d.investorContacts)) return false;
-  const now = new Date().toISOString();
-  d.investorContacts = SAMPLE_CONTACTS.map(([org, name, title, recent, year], index) => ({ id: 'p-inv-' + (index + 1), org, name, title, email: `investor${index + 1}@example.invalid`, phone: '', recent_participant: recent, last_year: year, note: '', active: true, created_at: now, updated_at: now }));
-  d.outreachCampaigns = []; d.outreachParticipants = []; d.outreachMessages = [];
-  const event = (d.irEvents || []).find(item => item.id === 'p-ir-17');
-  if (event) {
-    const campaign = { id: 'p-camp-17', ir_event_id: event.id, settings: { sender: '가상 매니저' }, templates: {}, done: {}, created_at: now, updated_at: now };
-    d.outreachCampaigns.push(campaign);
-    const date = eventDate(event);
-    const at = offset => addDays(date, offset) + 'T01:00:00.000Z';
-    const log = (step, contact, offset) => d.outreachMessages.push({ id: uid('om'), campaign_id: campaign.id, step, contact_id: contact.id, company_id: null, recipient: contact.email, subject: '(예시 기록) ' + stepById(step).label, body: '예시 기록 · 실제 발송 아님', attachments: [], actor_id: 'p-admin', actor_name: '가상 관리자', status: 'sent', sent_at: at(offset), created_at: at(offset), pseudo_seed: true });
-    const today = koreaDate();
-    if (addDays(date, -21) <= today) d.investorContacts.filter(item => item.recent_participant).forEach(item => log('acvc_r1', item, -21));
-    if (addDays(date, -18) <= today) d.investorContacts.filter(item => !item.recent_participant && item.last_year >= Number(date.slice(0, 4)) - 1).forEach(item => log('acvc_r2', item, -18));
-    d.outreachParticipants.push({ campaign_id: campaign.id, contact_id: 'p-inv-1', status: 'applied', note: '', updated_at: now }, { campaign_id: campaign.id, contact_id: 'p-inv-4', status: 'applied', note: '', updated_at: now }, { campaign_id: campaign.id, contact_id: 'p-inv-3', status: 'declined', note: '일정 겹침', updated_at: now });
-  }
-  return true;
+  let changed = false;
+  for (const key of ['investorContacts', 'outreachCampaigns', 'outreachParticipants', 'outreachMessages']) if (!Array.isArray(d[key])) { d[key] = []; changed = true; }
+  return changed;
 }
 
 function campaignFor(d, event, create) {

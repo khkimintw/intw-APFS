@@ -1,3 +1,4 @@
+import { loadPseudoDemo } from './fixtures/pseudoDemo.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { consultantScope, canSeePerson, teamSummary, teamsForViewer, personaList, scrubCompanyAssignments, canEditFit, headRowOf } from '../modules/teamScope.js';
@@ -135,7 +136,8 @@ globalThis.window = globalThis.window || {};
 globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 const { pseudoRequest } = await import('../modules/pseudoApi.js');
 const as = id => ({ pseudoMode: 'user', pseudoAs: id });
-beforeEach(() => store.clear());
+// 가상 화면은 빈 상태로 시작한다. 이 테스트들은 예전 예시 데이터(팀·배정·회차)를 테스트 자료로 넣고 쓴다.
+beforeEach(() => { store.clear(); loadPseudoDemo(store); });
 
 test('가상: 팀장 한빛은 마루 팀을 모르고, 마루 팀장도 한빛 팀을 모른다', () => {
   const A = as('p-head1'), B = as('p-head2');
