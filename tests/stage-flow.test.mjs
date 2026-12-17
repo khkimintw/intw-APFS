@@ -36,3 +36,17 @@ test('가상 데이터에서 실제 명단을 걷어내고 가상 예시·사람
   assert.equal(out.teamAssignments.length, 0);
   assert.equal(out.sessions.length, 0);
 });
+
+test('가상: 보고서 버전 삭제는 관리자만, 지우면 목록에서 빠짐', async () => {
+  const store = new Map(); globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  globalThis.window = { setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true };
+  globalThis.document = { visibilityState: 'visible' };
+  const { pseudoRequest } = await import('../modules/pseudoApi.js');
+  const admin = { pseudoMode: 'admin' };
+  const company = await pseudoRequest(admin, '/companies', { method: 'POST', body: { business_name: '삭제시험농장', status: '배정 대기' } });
+  const row = await pseudoRequest(admin, `/companies/${company.id}/report-versions`, { method: 'POST', body: { kind: 'diagnosis', file_name: 'a.pdf', file_size: 10, storage_path: `${company.id}/diagnosis/x__a.pdf` } });
+  await assert.rejects(async () => pseudoRequest({ pseudoMode: 'user' }, `/report-versions/${row.id}`, { method: 'DELETE' }), /관리자만/);
+  await pseudoRequest(admin, `/report-versions/${row.id}`, { method: 'DELETE' });
+  const left = await pseudoRequest(admin, `/companies/${company.id}/report-versions`);
+  assert.equal(left.some(item => item.id === row.id), false);
+});

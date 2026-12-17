@@ -10,7 +10,7 @@ const when = value => formatDateTime(value);
 const size = bytes => (bytes ? `${Math.round((bytes / 1024 / 1024) * 10) / 10}MB` : '');
 
 // 기업진단 보고서 1개 + 컨설팅 보고서 1개. 올릴 때마다 새 버전이 쌓이고, 예전 버전도 내려받을 수 있다.
-export default function ReportVersions({ company, session, rawSession, editor, legacySessions = [], onDownloadLegacy, onToast }) {
+export default function ReportVersions({ company, session, rawSession, editor, admin = false, legacySessions = [], onDownloadLegacy, onToast }) {
   const [versions, setVersions] = useState(null), [error, setError] = useState(''), [dialog, setDialog] = useState(null), [file, setFile] = useState(null), [round, setRound] = useState(1), [busy, setBusy] = useState(false), [openKind, setOpenKind] = useState('');
   const pseudo = !!session?.pseudoMode;
   const load = useCallback(async () => {
@@ -37,6 +37,11 @@ export default function ReportVersions({ company, session, rawSession, editor, l
     } catch (problem) { setError(problem.message); }
     finally { setBusy(false); }
   }
+  async function removeVersion(version, label) {
+    if (!window.confirm(`${label} '${version.file_name}'을(를) 지울까요? 되돌릴 수 없어요. (진행 단계는 그대로 둬요)`)) return;
+    try { await apiRequest(session, `/report-versions/${version.id}`, { method: 'DELETE' }); onToast?.(`${label}를 지웠어요.`); await load(); }
+    catch (problem) { setError(problem.message); }
+  }
   async function download(version) {
     if (pseudo) { onToast?.('가상 미리보기는 파일 이름과 크기만 기록하고 파일 내용은 저장하지 않아요.'); return; }
     try {
@@ -52,10 +57,10 @@ export default function ReportVersions({ company, session, rawSession, editor, l
       <div className="rd-head"><div><h4>{title}</h4>
         <p className="muted">{latest ? <>{kind === 'consulting' && <b>{roundLabel(latest.round_completed)} · </b>}최근 {when(latest.created_at)}{latest.uploaded_by_name ? <> · <PersonName type="profile" id={latest.uploaded_by} name={latest.uploaded_by_name} /></> : ''}</> : '아직 올린 파일이 없어요.'}</p></div>
         {editor && !locked && <button type="button" className="primary" onClick={() => openDialog(kind)} disabled={versions === null}>{latest ? '새 버전 올리기' : '올리기'}</button>}</div>
-      {latest && <div className="report-file-row"><span>{latest.file_name}{latest.file_size ? ` · ${size(latest.file_size)}` : ''}</span><button type="button" className="text-button" onClick={() => download(latest)}>다운로드</button></div>}
+      {latest && <div className="report-file-row"><span>{latest.file_name}{latest.file_size ? ` · ${size(latest.file_size)}` : ''}</span><button type="button" className="text-button" onClick={() => download(latest)}>다운로드</button>{admin && <button type="button" className="text-button danger-text" onClick={() => removeVersion(latest, title)}>삭제</button>}</div>}
       {(older.length > 0 || legacyKind.length > 0) && <button type="button" className="text-button" aria-expanded={openKind === kind} onClick={() => setOpenKind(openKind === kind ? '' : kind)}>이전 버전·이력 {older.length + legacyKind.length}건 {openKind === kind ? '접기' : '보기'}</button>}
       {openKind === kind && <ul className="version-list">
-        {older.map(item => <li key={item.id}><span><b>{kind === 'consulting' ? roundLabel(item.round_completed) : '이전 버전'}</b> · {item.file_name}<small>{when(item.created_at)}{item.uploaded_by_name ? <> · <PersonName type="profile" id={item.uploaded_by} name={item.uploaded_by_name} /></> : ''}</small></span><button type="button" className="text-button" onClick={() => download(item)}>다운로드</button></li>)}
+        {older.map(item => <li key={item.id}><span><b>{kind === 'consulting' ? roundLabel(item.round_completed) : '이전 버전'}</b> · {item.file_name}<small>{when(item.created_at)}{item.uploaded_by_name ? <> · <PersonName type="profile" id={item.uploaded_by} name={item.uploaded_by_name} /></> : ''}</small></span><button type="button" className="text-button" onClick={() => download(item)}>다운로드</button>{admin && <button type="button" className="text-button danger-text" onClick={() => removeVersion(item, '이전 버전')}>삭제</button>}</li>)}
         {legacyKind.map(item => <li key={item.id} className="legacy"><span><b>예전 회차 파일 · {item.kind === 'diagnosis' ? '진단' : `컨설팅 ${item.round_number}회`}</b> · {item.report_file_name}<small>{when(item.report_file_uploaded_at)}</small></span>{onDownloadLegacy && <button type="button" className="text-button" onClick={() => onDownloadLegacy(item)}>다운로드</button>}</li>)}
       </ul>}
     </article>;

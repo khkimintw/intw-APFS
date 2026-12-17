@@ -101,6 +101,7 @@ export function pseudoRequest(session,path,options={}){
   const cid=path.split('/')[2];out=(d.contactReveals||[]).filter(item=>item.company_id===cid).slice(0,20);
  }
  else if(/^\/report-versions\/[^/]+\/download$/.test(path))out=null;
+ else if(/^\/report-versions\/[^/]+$/.test(path)&&method==='DELETE'){if(!admin)throw Error('관리자만 보고서를 지울 수 있습니다.');const vid=path.split('/')[2];if(!d.reportVersions.some(v=>v.id===vid))throw Error('보고서를 찾을 수 없습니다.');d.reportVersions=d.reportVersions.filter(v=>v.id!==vid);save(d);out={id:vid,deleted:true};}
  else if(path==='/consultant-notices'&&method==='GET')out=admin?[...d.consultantNotices]:[];
  // 컨설턴트 안내 메일: Pseudo에서는 실제로 보내지 않고 발송 기록만 남긴다.
  else if(path==='/consultant-notices'&&method==='POST'){if(!admin)throw Error('가상 관리자만 안내 메일을 보낼 수 있습니다.');out=simulateConsultantNotice(d,body.consultant_id,{id:uid('cn')});save(d)}
