@@ -9,6 +9,8 @@ import {
   mergeOrder, FILE_RULE_TEXT, MAX_RECIPIENTS, kindOf,
 } from '../../modules/monthlyReports';
 import { downloadBlob } from '../../modules/exportXlsx';
+import { apiRequest } from '../../modules/api';
+import { stageAfterMonthly } from '../../modules/stageFlow';
 import './monthly.css';
 
 const Pill = ({ tone, children, title }) => <span className={`pill ${tone || ''}`} title={title}>{children}</span>;
@@ -198,6 +200,26 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
     } catch (problem) { setMessage(problem.message || '올리지 못했습니다.'); }
     finally { setBusy(''); }
   }
+  // 목록에 없는 경영체도 넣기(중간 점검처럼 컨설팅 중·보고서 검수여도 된다). 그 경영체의 가장 최근 보고서를 쓴다.
+  async function addCompany(kind, companyId) {
+    if (!companyId || busy) return;
+    setBusy('row'); setMessage('');
+    try {
+      const nextPins = { ...pins, [kind]: [...new Set([...pins[kind], companyId])] };
+      setPins(nextPins);
+      await refresh(nextPins, [`${kind}:${companyId}`]);
+      setMessage(`${companyById.get(companyId)?.name || '경영체'}를 ${kindOf(kind).label} 목록에 넣었어요. 보고서 파일이 없으면 그 줄에서 바로 올릴 수 있어요.`);
+    } catch (problem) { setMessage(problem.message || '넣지 못했습니다.'); }
+    finally { setBusy(''); }
+  }
+  // ZIP에 들어간 경영체 중 '보고서 검수'였던 곳은 '완료'로. 컨설팅 중(중간 점검)은 그대로 둔다.
+  async function finishIncluded() {
+    const ids = [...new Set(plans.flatMap(plan => plan.files.map(file => rowsByKey.get(file.key)?.company_id)).filter(Boolean))];
+    const targets = ids.map(id => companyById.get(id)).filter(item => item && stageAfterMonthly(item.status) !== item.status);
+    let done = 0;
+    for (const item of targets) { try { await apiRequest(session, '/companies/' + item.id, { method: 'PATCH', body: { status: stageAfterMonthly(item.status) } }); done += 1; } catch { /* 단계 바꾸기는 다음에 다시 */ } }
+    return done;
+  }
   async function removeExtra(kind, key) {
     const item = extrasRef.current.find(extra => `extra:${extra.id}` === key);
     if (!item || !window.confirm(`직접 올린 파일 '${item.originalName}'을 목록에서 지울까요? 저장소에서도 지웁니다.`)) return;
@@ -230,7 +252,8 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
       const zips = await buildMonthlyZips(session, { month: data.month, lists: data.lists, selection: order, extras }, (done, total) => setMessage(`파일 받는 중… ${done}/${total}`));
       if (!zips.length) { setMessage('ZIP에 넣을 보고서가 없습니다.'); return; }
       for (const zip of zips) { downloadBlob(zip.blob, zip.name); await new Promise(resolve => setTimeout(resolve, 400)); }
-      setMessage(`${zips.map(zip => `${zip.name}(${zip.count}건, ${formatBytes(zip.bytes.length)})`).join(' · ')} 내려받았습니다.`);
+      const finished = await finishIncluded();
+      setMessage(`${zips.map(zip => `${zip.name}(${zip.count}건, ${formatBytes(zip.bytes.length)})`).join(' · ')} 내려받았습니다.${finished ? ` 보고서 검수였던 ${finished}곳을 '완료'로 바꿨어요.` : ''}`);
     } catch (problem) { setMessage(problem.message || 'ZIP을 만들지 못했습니다.'); }
     finally { setBusy(''); }
   }
@@ -246,8 +269,10 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
     try {
       const result = await sendMonthlyReports(session, { month: data.month, selection: order, extras, pins, to: confirm.to, cc: confirm.cc, subject: mail.subject, body: mail.body, due_day: mail.due_day, confirmed: true, again }, senderName);
       setConfirm(null);
-      onToast?.(result.message || '보냈습니다.');
-      setMessage(result.message || '보냈습니다.');
+      const finished = await finishIncluded();
+      const note = finished ? ` 보고서 검수였던 ${finished}곳을 '완료'로 바꿨어요.` : '';
+      onToast?.((result.message || '보냈습니다.') + note);
+      setMessage((result.message || '보냈습니다.') + note);
       const next = await loadMonthlyReports(session, data.month, pins); setData(next);
     } catch (problem) { setMessage(problem.message || '보내지 못했습니다.'); setConfirm(null); }
     finally { setBusy(''); }
@@ -276,6 +301,10 @@ export default function MonthlyReportMail({ session, senderName = '', onToast })
         return <div key={kind.id} className="monthly-kind">
           <div className="monthly-kind-head">
             <h3>{kind.zipNo}. {kind.label} <Pill tone="blue">{plan?.files.length || 0}건</Pill> <small className="mono">{plan?.zipName}</small>{missing > 0 && <Pill tone="red">방문했지만 파일 없음 {missing}</Pill>}</h3>
+            <select className="monthly-add" value="" disabled={!!busy} aria-label={`${kind.label}에 경영체 추가`} onChange={event => addCompany(kind.id, event.target.value)}>
+              <option value="">+ 경영체 추가 (중간 점검 등)</option>
+              {sortedCompanies.filter(option => option.status !== '포기' && !(data.lists[kind.id] || []).some(row => row.company_id === option.id)).map(option => <option key={option.id} value={option.id}>{option.name}{option.status ? ` · ${option.status}` : ''}{option.round ? ` · ${option.round}회차까지` : ''}</option>)}
+            </select>
           </div>
           <div className={`monthly-drop ${dragKind === kind.id ? 'over' : ''}`} onDragOver={event => { event.preventDefault(); setDragKind(kind.id); }} onDragLeave={() => setDragKind('')}
             onDrop={async event => {

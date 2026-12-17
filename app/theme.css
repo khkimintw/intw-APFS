@@ -549,3 +549,10 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .phone-count b{color:var(--brand-ink);margin-right:4px}
 .phone-count-chip{padding:4px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand-ink);font-size:12px}
 .phone-check-more{border:1px dashed var(--brand)!important;color:var(--brand-ink)!important;background:#fff!important}
+.detail-stepper li.pickable .stage-pick{all:unset;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;border-radius:12px;padding:4px 8px}
+.detail-stepper li.pickable .stage-pick:hover span,.detail-stepper li.pickable .stage-pick:focus-visible span{border-color:var(--brand);background:var(--brand-soft)}
+.detail-stepper li.pickable .stage-pick:hover b{color:var(--brand)}
+.detail-stepper li.pickable .stage-pick:focus-visible{outline:2px solid var(--brand)}
+.stage-pick-hint{color:var(--brand-ink)!important;font-weight:600}
+.chip-delete{all:unset;margin-left:6px;cursor:pointer;font-weight:700;color:var(--muted);padding:0 4px;border-radius:50%}
+.chip-delete:hover,.chip-delete:focus-visible{color:var(--bad);background:var(--bad-soft)}

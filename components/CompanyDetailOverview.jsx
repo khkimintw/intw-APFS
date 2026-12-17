@@ -63,7 +63,8 @@ function Field({label,value,wide}){
   return <div className={wide?'overview-wide':''}><dt>{label}</dt><dd>{value||'—'}</dd></div>;
 }
 
-export default function CompanyDetailOverview({company,companies=[],otherYears=[],onOpenRecord,notes,internalNotes,consultant,consultantNode,admin,canMail,session,canReveal=admin,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR,onDesignated,onCompanyChanged,onToast}){
+export default function CompanyDetailOverview({company,companies=[],otherYears=[],onOpenRecord,notes,internalNotes,consultant,consultantNode,admin,canMail,session,canReveal=admin,materials,emails,busy,onAssign,onEdit,onAbandon,onFiles,onMail,onEditIR,onDesignated,onCompanyChanged,onToast,onStatus}){
+  const [stagePick,setStagePick]=useState(false);
   const [designate,setDesignate]=useState(null); // 경영체 지정 컨설턴트 창: 이미 등록된 지정 컨설턴트 목록
   const openDesignate=async()=>{let list=[];try{const team=await apiRequest(session,'/team');list=(team.consultants||[]).filter(item=>item.source==='company');}catch{/* 목록을 못 읽어도 새로 등록은 된다 */}setDesignate(list);};
   const [notice,setNotice]=useState(categories[0][0]);
@@ -93,9 +94,9 @@ export default function CompanyDetailOverview({company,companies=[],otherYears=[
         </dl></details>}
       </section>
       {admin&&session&&<PhoneConsultPanel company={company} companies={companies} session={session} onChanged={onCompanyChanged} onToast={onToast}/>}
-      <section className="overview-card"><header><h2>진행 단계</h2>{admin&&<div className="overview-buttons"><button type="button" onClick={onEdit} disabled={busy||active<0}>단계 변경</button><button type="button" className="abandon-button" disabled={busy} onClick={onAbandon}>{active<0?'포기 해제':'포기 처리'}</button></div>}</header>
-        {active<0?<p>포기 처리됨</p>:<ol className="detail-stepper" aria-label="진행 단계">{stages.map((stage,index)=><li key={stage} className={index<active?'done':index===active?'current':''} aria-current={index===active?'step':undefined}><span>{index<active?'✓':''}</span><b>{stage}</b></li>)}</ol>}
-        {company.status&&<small className="fine-print">현재 상태 · {company.status}</small>}
+      <section className="overview-card"><header><h2>진행 단계</h2>{admin&&<div className="overview-buttons"><button type="button" className={stagePick?'primary':undefined} onClick={()=>onStatus?setStagePick(v=>!v):onEdit()} disabled={busy||active<0}>{stagePick?'다 바꿨어요':'단계 변경'}</button><button type="button" className="abandon-button" disabled={busy} onClick={onAbandon}>{active<0?'포기 해제':'포기 처리'}</button></div>}</header>
+        {active<0?<p>포기 처리됨</p>:<ol className="detail-stepper" aria-label="진행 단계">{stages.map((stage,index)=><li key={stage} className={(index<active?'done':index===active?'current':'')+(stagePick?' pickable':'')} aria-current={index===active?'step':undefined}>{stagePick&&index!==active?<button type="button" className="stage-pick" disabled={busy} onClick={async()=>{if(!window.confirm(`단계를 '${stage}'(으)로 바꿀까요?`))return;await onStatus(stage);setStagePick(false);}} aria-label={`'${stage}'(으)로 바꾸기`}><span>{index<active?'✓':''}</span><b>{stage}</b></button>:<><span>{index<active?'✓':''}</span><b>{stage}</b></>}</li>)}</ol>}
+        {stagePick?<small className="fine-print stage-pick-hint">바꿀 단계를 눌러 주세요. 배정·보고서 업로드·월간 보고서 처리 때는 자동으로 바뀌어요.</small>:company.status&&<small className="fine-print">현재 상태 · {company.status} · 배정하면 진단 중, 진단 보고서가 오면 컨설팅 중, 3회차 보고서가 오면 보고서 검수로 자동으로 바뀌어요.</small>}
       </section>
       {admin&&<section className="overview-card"><header><h2>유선상담 메모 · 비고</h2></header>
         <h3>유선상담 메모 (초기 사전 진단)</h3><p className="overview-note">{internalNotes||'아직 없어요. 위 유선상담 칸에서 적을 수 있어요.'}</p>

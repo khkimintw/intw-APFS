@@ -61,6 +61,17 @@ export default function PhoneConsultPanel({ company, companies = [], session, on
     } catch (problem) { setError(problem.message || '저장하지 못했습니다.'); }
     finally { setBusy(''); }
   }
+  async function removeLog(item, no) {
+    if (busy || !window.confirm(`유선상담 ${no}회 기록을 지울까요?${logs?.length === 1 ? ' 마지막 기록이라 완료 체크도 함께 풀려요.' : ''}`)) return;
+    setBusy('remove'); setError('');
+    try {
+      await apiRequest(session, `/companies/${company.id}/call-logs/${item.id}`, { method: 'DELETE' });
+      setLogs(current => (current || []).filter(log => log.id !== item.id));
+      onToast?.(`유선상담 ${no}회 기록을 지웠어요.`);
+      await onChanged?.();
+    } catch (problem) { setError(problem.message || '지우지 못했습니다.'); }
+    finally { setBusy(''); }
+  }
   async function undoDone() {
     if (busy || !window.confirm('유선상담 완료 체크를 취소할까요? 횟수 기록은 그대로 남아요.')) return;
     setBusy('undo'); setError('');
@@ -111,6 +122,6 @@ export default function PhoneConsultPanel({ company, companies = [], session, on
         : <button type="button" className="primary phone-check" disabled={!!busy} onClick={() => save('done')}>{busy === 'done' ? '저장 중…' : '☑ 유선상담 완료 체크'}</button>}
       {state.done && !state.legacy && <button type="button" className="text-button" disabled={!!busy} onClick={undoDone}>완료 취소</button>}
     </div>
-    {logs === null ? null : logs.length > 0 && <p className="phone-count"><b>유선상담 {logs.length}회</b>{[...logs].reverse().map((item, index) => <span key={item.id} className="phone-count-chip">{index + 1}회 {formatDateTime(item.called_at)} · <PersonName type="profile" id={item.actor_id} name={item.actor_name} fallback="업무 계정" /></span>)}</p>}
+    {logs === null ? null : logs.length > 0 && <p className="phone-count"><b>유선상담 {logs.length}회</b>{[...logs].reverse().map((item, index) => <span key={item.id} className="phone-count-chip">{index + 1}회 {formatDateTime(item.called_at)} · <PersonName type="profile" id={item.actor_id} name={item.actor_name} fallback="업무 계정" /><button type="button" className="chip-delete" disabled={!!busy} aria-label={`유선상담 ${index + 1}회 기록 삭제`} title="이 기록 삭제" onClick={() => removeLog(item, index + 1)}>×</button></span>)}</p>}
   </section>;
 }
