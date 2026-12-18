@@ -586,3 +586,18 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .team-col-head.person-drag{cursor:grab}
 .team-col-head.person-drag:active{cursor:grabbing}
 .team-group.person-over{outline:2px dashed var(--brand);outline-offset:4px;background:var(--brand-soft)}
+
+/* 관리자 > 가상 화면 관리 */
+.pseudo-admin{margin-bottom:16px}
+.pseudo-counts{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.pseudo-counts li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line,#e5e7eb);border-radius:10px}
+.pseudo-counts span{font-size:12px;color:var(--muted,#6b7280)}
+.pseudo-counts b{font-size:20px}
+.pseudo-actions{display:grid;gap:10px;margin-top:12px}
+.pseudo-action,.pseudo-backup-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line,#e5e7eb);border-radius:10px}
+.pseudo-action>div,.pseudo-backup-list li>span:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pseudo-action small,.pseudo-backup-list small{color:var(--muted,#6b7280);font-size:12.5px}
+.pseudo-confirm{display:flex;gap:6px;flex-shrink:0}
+.pseudo-action>button,.pseudo-backup-list li>button{flex-shrink:0}
+.pseudo-backup-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+@media (max-width:640px){.pseudo-action,.pseudo-backup-list li{flex-direction:column;align-items:stretch}}

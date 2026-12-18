@@ -8,6 +8,7 @@ import { hasRealRoster, stripRealRoster } from '../../modules/pseudoRealRoster';
 import { apiRequest } from '../../modules/api';
 
 const LABEL = { admin: '관리자', user: '사용자' };
+const UNDO_REASONS = new Set(['예시로 되돌리기', '더미 데이터 비우기', '더미 데이터 다시 넣기']);
 // 가상 화면 미리보기 전환. 실제 데이터와 분리된 브라우저 전용 모드다.
 // '보는 사람'을 고르면(관리자 · 팀장 · 컨설턴트 · 경영체 계정) 그 사람이 보는 화면 그대로 그린다. 실제 계정으로 들어가는 것이 아니다.
 // 업무 중 실수로 눌리지 않도록 작은 버튼 하나만 보이고, 눌러서 펼친 뒤에 고른다.
@@ -19,7 +20,7 @@ export default function PseudoSwitch({ pseudoMode, setPseudoMode, canExit = true
   const [backups, setBackups] = useState(null);
   useEffect(() => { if (open && shared && backups === null) listPseudoBackups().then(rows => setBackups(rows || [])).catch(() => setBackups([])); }, [open, shared, backups]);
   const recent = (backups || []).filter(row => Date.now() - Date.parse(row.created_at) < 7 * 86400000).slice(0, 5);
-  const undoable = recent.find(row => row.reason === '예시로 되돌리기' && Date.now() - Date.parse(row.created_at) < 86400000);
+  const undoable = recent.find(row => UNDO_REASONS.has(row.reason) && Date.now() - Date.parse(row.created_at) < 86400000);
   async function restore(row) {
     if (!window.confirm(`${new Date(row.created_at).toLocaleString('ko-KR')} 백업(${row.record_count}건)으로 공유 가상 데이터를 되살릴까요?\n모든 관리자 가상 화면이 그때 상태로 바뀌어요. 지금 상태도 먼저 백업해 둬요.`)) return;
     setBusy(true); setNote('');

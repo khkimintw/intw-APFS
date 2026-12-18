@@ -300,7 +300,7 @@ export function subscribePseudoSync(fn) { state.listeners.add(fn); fn(state.stat
 export const isPseudoShared = () => hasWindow() && !!readMeta()?.synced;
 
 async function call(path, { method = 'GET', body } = {}) {
-  const token = state.session?.access_token;
+  const token = state.session?.access_token || state.admin?.access_token;
   if (!token) throw Object.assign(new Error('로그인이 필요합니다.'), { offline: true });
   let response;
   try { response = await fetch('/api/v1' + path, { method, cache: 'no-store', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); }
@@ -418,10 +418,10 @@ export function updatePseudoSyncSession(session) { if (state.session && session?
 export const syncPseudoNow = () => syncOnce();
 
 /** 관리자: 공유 가상 데이터를 예시로 되돌리기(서버가 먼저 백업). seed: 새 예시 데이터(지문 포함) */
-export async function resetSharedPseudo(seed) {
+export async function resetSharedPseudo(seed, reason = '예시로 되돌리기') {
   const rows = [...toRecords(seed).values()].map(record => ({ collection: record.collection, id: record.id, data: record.data, deleted: false }));
   const [first, ...rest] = chunkRows(rows);
-  const out = await call('/pseudo-sync/reset', { method: 'POST', body: { rows: first || [], reason: '예시로 되돌리기' } });
+  const out = await call('/pseudo-sync/reset', { method: 'POST', body: { rows: first || [], reason } });
   for (const chunk of rest) await call('/pseudo-sync', { method: 'POST', body: { rows: chunk } });
   await replaceFromServer();
   return out;
@@ -433,6 +433,15 @@ export async function restoreSharedPseudo(backupId) {
   return out;
 }
 export const listPseudoBackups = () => call('/pseudo-sync/backups');
+/** 관리자 페이지(운영 화면)에서 가상 데이터를 다룰 때 쓰는 실제 로그인. 가상 화면 맞추기(startPseudoSync)가 꺼져 있어도 부를 수 있게. */
+export function setPseudoAdminSession(session) { state.admin = session?.access_token ? session : null; }
+/** 공유 가상 데이터 현황: 묶음별 기록 수(지운 것 제외) */
+export async function sharedPseudoCounts() {
+  const { rows } = await pullAll(0);
+  const counts = {};
+  for (const row of rows) if (!row.deleted) counts[row.collection] = (counts[row.collection] || 0) + 1;
+  return counts;
+}
 /** 서버 상태 그대로 이 브라우저 사본을 다시 만든다(되돌리기 뒤). */
 async function replaceFromServer() {
   state.epoch++; // 지금 도는 맞추기가 끝나며 옛 기준을 쓰지 않게
