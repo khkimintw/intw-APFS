@@ -308,7 +308,7 @@ export function SettlementView({ sessions, companies, peopleById = {}, rounds = 
   const money=useSettlementMoney(session,quarter);
   const [internalMessage,setInternalMessage]=useState('');
   const quarterSessions=rows.flatMap(([,items])=>items);
-  const summary=quarterSummary({sessions:quarterSessions,companyOf:item=>byId[item.company_id],table:money.table,items:money.items,presentations:presentationDays});
+  const summary=quarterSummary({sessions:quarterSessions,companyOf:item=>byId[item.company_id],table:money.table,items:money.items,presentations:presentationDays,irDecks:Object.values(byId).filter(company=>/^\d{4}-\d{2}-\d{2}$/.test(company.ir_deck_on||'')&&reportQuarter(company.ir_deck_on)===quarter).map(company=>({company,day:company.ir_deck_on}))});
   const internalOn=money.ready&&(internalReady(money.table)||money.items.length>0);
   const period=findPeriod(withDefaultPeriods(settlement.periods,[Number(quarter.slice(0,4))]),quarter);
   const targets=settlementTargets({companies:settleCompanies,sessions,peopleById,submissions:settlement.submissions,period});

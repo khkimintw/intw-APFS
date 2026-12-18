@@ -43,7 +43,7 @@ export function buildClaimRows({ companies = [], sessions = [], rounds = [], peo
     .map((session, index) => {
       const company = byId.get(session.company_id), ir = irOf(company);
       return { month: monthOf(session.scheduled_on), values: [index + 1, `${monthOf(session.scheduled_on)}월`, excelSerial(ir) ?? '', ir ? company.theme || '' : '',
-        company.business_name, consultant(company), excelSerial(session.scheduled_on), capitalArea(province(company))] };
+        company.business_name, consultant(company), excelSerial(session.scheduled_on), [capitalArea(province(company)), session.remote ? '(비대면)' : ''].filter(Boolean).join(' ')], remote: !!session.remote };
     });
 
   const groups = new Map();
@@ -51,12 +51,15 @@ export function buildClaimRows({ companies = [], sessions = [], rounds = [], peo
     if (!groups.has(session.company_id)) groups.set(session.company_id, []);
     groups.get(session.company_id).push(session);
   }
-  const first = list => list.map(item => item.scheduled_on).sort()[0];
-  const consulting = [...groups].sort(([, a], [, b]) => first(a).localeCompare(first(b))).map(([id, list], index) => {
+  // IR-DECK(디자인): 진행일이 기간 안이면 O열에 날짜(COUNTA로 횟수·청구금액이 잡힌다). 컨설팅 회차가 없던 경영체도 행을 만든다.
+  const deckIn = company => isDay(company.ir_deck_on) && company.ir_deck_on >= range.start && company.ir_deck_on <= end;
+  for (const company of companies) if (deckIn(company) && !groups.has(company.id)) groups.set(company.id, []);
+  const first = (id, list) => [...list.map(item => item.scheduled_on), deckIn(byId.get(id)) ? byId.get(id).ir_deck_on : null].filter(Boolean).sort()[0];
+  const consulting = [...groups].sort(([a, x], [b, y]) => first(a, x).localeCompare(first(b, y))).map(([id, list], index) => {
     const company = byId.get(id), ir = irOf(company), area = province(company);
     const visits = Array(8).fill('');
     for (const session of list) visits[(session.round_number - 1) * 2 + (session.remote ? 1 : 0)] = excelSerial(session.scheduled_on);
-    return [index + 1, excelSerial(ir) ?? '', ir ? company.theme || '' : '', area ? `${capitalArea(area)}(${area})` : '', company.business_name, consultant(company), ...visits, ''];
+    return [index + 1, excelSerial(ir) ?? '', ir ? company.theme || '' : '', area ? `${capitalArea(area)}(${area})` : '', company.business_name, consultant(company), ...visits, deckIn(company) ? excelSerial(company.ir_deck_on) : ''];
   });
 
   const presentations = rounds.filter(event => event.kind === 'presentation' && event.starts_at)
@@ -126,11 +129,28 @@ function fillWithFooter(sheet, { sample, footerFrom, footerTo, width }, rows, pe
   return last;
 }
 
-export async function writeSettlementClaim(XlsxPopulate, template, data) {
+/**
+ * 탭별 청구금액 계산(미리보기 요약용). 엑셀 수식과 같은 규칙: 단가 × 횟수, 비대면은 대면 단가의 절반(템플릿 수식 =F11/2).
+ * prices: 템플릿에 적힌 단가(관리자가 양식을 바꾸면 그 값).
+ */
+export function claimTotals(data, prices = {}) {
+  const p = { diagnosis: CLAIM_PRICES.diagnosis, consulting: CLAIM_PRICES.consulting, irDeck: CLAIM_PRICES.irDeck, presentation: CLAIM_PRICES.presentation, ...prices };
+  const filled = value => value !== '' && value != null;
+  let face = 0, remote = 0, deck = 0;
+  for (const row of data.consulting) { row.slice(6, 14).forEach((value, i) => { if (filled(value)) i % 2 ? remote++ : face++; }); if (filled(row[14])) deck++; }
+  const counts = { diagnosis: data.diagnosis.length, face, remote, deck, presentations: data.presentations.length };
+  const amounts = { diagnosis: counts.diagnosis * p.diagnosis, face: face * p.consulting, remote: remote * (p.consultingRemote ?? p.consulting / 2), deck: deck * p.irDeck, presentations: counts.presentations * p.presentation };
+  return { counts, amounts, prices: p, total: Object.values(amounts).reduce((sum, value) => sum + value, 0) };
+}
+const priceOf = (sheet, ref) => { const value = Number(sheet?.cell(ref).value()); return Number.isFinite(value) && value > 0 ? value : undefined; };
+
+export async function writeSettlementClaim(XlsxPopulate, template, data, summary = null) {
   const workbook = await XlsxPopulate.fromDataAsync(template);
   const { year, q } = data.range;
   const label = `(${year}년 ${q}/4분기) ${year} 투자 전 지원사업`;
   const [diag, cons, ir] = SHEETS.map(name => workbook.sheet(name));
+  // 단가는 데이터를 넣기 전 템플릿 위치에서 읽는다(행이 밀리기 전).
+  if (summary) Object.assign(summary, claimTotals(data, Object.fromEntries(Object.entries({ diagnosis: priceOf(diag, 'F11'), consulting: priceOf(cons, 'F11'), irDeck: priceOf(cons, 'J11'), presentation: priceOf(ir, 'C8') }).filter(([, value]) => value !== undefined))));
 
   diag.cell('A1').value(`${label}_기업진단(현장코칭) 기업별 청구내역`);
   // 진단일(G)은 원본에서 위원 이름 칸이라 글자 서식이다. IR 날짜(C)와 같은 날짜 서식을 쓴다.
@@ -146,7 +166,8 @@ export async function writeSettlementClaim(XlsxPopulate, template, data) {
   });
 
   cons.cell('A1').value(`${label}_맞춤형 컨설팅 기업별 청구내역`);
-  fillWithFooter(cons, { sample: 5, footerFrom: 6, footerTo: 14, width: 16 }, data.consulting, row => cons.range(`O${row}:P${row}`).merged(true));
+  const visitStyle = cons.cell('G5')._styleId;
+  fillWithFooter(cons, { sample: 5, footerFrom: 6, footerTo: 14, width: 16 }, data.consulting, row => { cons.range(`O${row}:P${row}`).merged(true); if (cons.cell(row, 15).value() !== undefined) cons.cell(row, 15)._styleId = visitStyle; });
 
   ir.cell('A1').value(`(${year}년 ${q}/4분기) 투자 전 지원사업_사업설명회 청구내역`);
   // 사업설명회 탭: 행사 목록(3행~) → 총계·단가(4~8행) → 행사별 금액(9행, 행사 수만큼) → 횟수·청구금액(10~11행)
@@ -165,6 +186,10 @@ export async function writeSettlementClaim(XlsxPopulate, template, data) {
     ir.cell(eventFrom + i, 3).formula(`$C$${unitRow}`);
   }
   place(ir, partB, offset + n - 1, map);
+  // 횟수·청구금액은 수식이라 다시 저장하면 계산값이 비어 있다 → 엑셀이 열 때 전부 다시 계산하게 한다.
+  const calc = (workbook._node?.children || []).find(child => child?.name === 'calcPr');
+  if (calc) calc.attributes = { ...(calc.attributes || {}), fullCalcOnLoad: 1 };
+  else workbook._node?.children?.push({ name: 'calcPr', attributes: { fullCalcOnLoad: 1 }, children: [] });
   return workbook.outputAsync();
 }
 

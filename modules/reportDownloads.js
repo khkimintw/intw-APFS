@@ -66,10 +66,20 @@ export async function downloadManagementLog(session, asOf) {
   return { name, counts: String(locked.headers.get('X-Row-Counts') || '').split(',').map(Number).filter(Number.isFinite), report };
 }
 
+/** 미리보기 위 요약: 탭별 건수·금액(엑셀 수식과 같은 계산). 미리보기에는 수식 결과가 안 보여서 여기서 보여 준다. */
+export function claimNote(data, totals) {
+  const won = value => value.toLocaleString('ko-KR') + '원';
+  const { counts: c, amounts: a } = totals;
+  const diagRemote = data.diagnosis.filter(item => item.remote).length;
+  return `청구 합계 ${won(totals.total)} · 기업진단 ${c.diagnosis}건${diagRemote ? `(비대면 ${diagRemote})` : ''} ${won(a.diagnosis)} · 컨설팅 대면 ${c.face}회 ${won(a.face)} · 비대면 ${c.remote}회 ${won(a.remote)} · IR-DECK ${c.deck}건 ${won(a.deck)} · 사업설명회 ${c.presentations}회 ${won(a.presentations)}. 표 아래 횟수·청구금액 칸은 엑셀에서 열면 계산돼요.`;
+}
+
 /** 분기 세부 청구내역 XLSX 내려받기. 반환: 행 수 요약 */
 export async function downloadSettlementClaim(input) {
   const data = buildClaimRows(input);
   const [XlsxPopulate, template] = await Promise.all([loadXlsxPopulate(), input.session ? resolveTemplate(input.session, 'settlement_claim') : fetchTemplate(CLAIM_TEMPLATE_URL)]);
-  downloadBlob(asBlob(await writeSettlementClaim(XlsxPopulate, template, data)), settlementClaimFilename(data.range), { note: `기업진단 ${data.diagnosis.length}건 · 컨설팅 ${data.consulting.length}건 · 사업설명회 ${data.presentations.length}건` });
+  const totals = {};
+  const output = await writeSettlementClaim(XlsxPopulate, template, data, totals);
+  downloadBlob(asBlob(output), settlementClaimFilename(data.range), { note: claimNote(data, totals) });
   return { diagnosis: data.diagnosis.length, consulting: data.consulting.length, presentations: data.presentations.length };
 }

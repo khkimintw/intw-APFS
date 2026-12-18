@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../modules/api';
 import { sessionError } from '../modules/workflow';
+import { setIrDeck } from '../modules/irDeck';
+import { koreaDate } from '../modules/operationsDashboard';
 
 // 유선상담 중에 바로 잡는 일정: 기업진단 1회 + 맞춤형 컨설팅 최대 3회.
 // 기존 상담 회차(consultation_sessions)를 그대로 쓰므로 캘린더·컨설턴트 일정·보고 현황에 같이 나온다.
@@ -27,6 +29,24 @@ function SlotRow({ label, session, kind, round, busy, onSave, onRemove, canAdd }
         {session && <button type="button" className="text-button danger-text" disabled={busy} onClick={() => onRemove(session, label, hasReport)}>삭제</button>}
       </span>
     </> : <span className="plan-wait fine-print">앞 회차를 먼저 등록하세요</span>}
+  </li>;
+}
+
+// IR-DECK(디자인): 진행했으면 날짜와 함께 체크 → 청구내역 '2. 컨설팅' 탭 IR-DECK 칸으로 청구된다.
+function DeckRow({ company, busy, onSave }) {
+  const saved = company.ir_deck_on || '';
+  const [done, setDone] = useState(!!saved), [date, setDate] = useState(saved);
+  useEffect(() => { setDone(!!saved); setDate(saved); }, [saved]);
+  const next = done ? date : '';
+  const dirty = next !== saved && (!done || !!date);
+  return <li className={'plan-slot deck' + (saved ? ' set' : '')}>
+    <span className="plan-slot-label"><b>IR-DECK 디자인</b><small>{saved ? `${saved} (${weekday(saved)}) 진행 · 청구 대상` : '아직 안 함'}</small></span>
+    <input type="date" aria-label="IR-DECK 디자인 진행일" value={date} onChange={event => { setDate(event.target.value); if (event.target.value) setDone(true); }} disabled={busy} />
+    <span className="plan-deck-note fine-print">디자인을 진행했으면 체크</span>
+    <label className="plan-remote"><input type="checkbox" checked={done} onChange={event => { setDone(event.target.checked); if (event.target.checked && !date) setDate(koreaDate()); }} disabled={busy} /> 진행함</label>
+    <span className="plan-actions">
+      <button type="button" className={dirty ? 'primary small' : 'ghost-button small'} disabled={busy || !dirty} onClick={() => onSave(next || null)}>저장</button>
+    </span>
   </li>;
 }
 
@@ -62,13 +82,20 @@ export default function SessionPlanner({ company, session: auth, onToast, onChan
     finally { setBusy(false); }
   }
 
+  async function saveDeck(day) {
+    setBusy(true); setError('');
+    try { await setIrDeck(auth, company.id, day); await onChanged?.(); onToast?.(day ? `IR-DECK 디자인 진행(${day})을 저장했어요. 보고·정산 청구내역에 들어가요.` : 'IR-DECK 디자인 진행을 지웠어요.'); }
+    catch (problem) { setError(problem.message || '저장하지 못했어요.'); }
+    finally { setBusy(false); }
+  }
   const abandoned = company.status === '포기';
   return <div className="session-planner">
-    <div className="plan-head"><h3>기업진단 · 맞춤형 컨설팅 일정</h3><small>여기서 잡으면 캘린더·컨설턴트 일정에 바로 들어가요. 진단 내용은 담당 컨설턴트가 작성해요.</small></div>
+    <div className="plan-head"><h3>기업진단 · 맞춤형 컨설팅 일정</h3><small>여기서 잡으면 캘린더·컨설턴트 일정에 바로 들어가요. 비대면·IR-DECK 디자인 체크는 보고·정산 청구내역에 그대로 반영돼요.</small></div>
     {abandoned ? <p className="fine-print">포기 처리된 경영체라 일정을 잡을 수 없어요.</p>
       : sessions === null ? <p className="fine-print">일정 불러오는 중…</p>
       : <ul className="plan-slots">{SLOTS.map(([kind, round, label]) => <SlotRow key={slotKey(kind, round)} label={label} kind={kind} round={round} session={find(kind, round)} busy={busy}
-          canAdd={kind === 'diagnosis' || round === 1 || !!find(kind, round - 1)} onSave={save} onRemove={remove} />)}</ul>}
+          canAdd={kind === 'diagnosis' || round === 1 || !!find(kind, round - 1)} onSave={save} onRemove={remove} />)}
+          <DeckRow company={company} busy={busy} onSave={saveDeck} /></ul>}
     {error && <p className="alert error" role="alert">{error}</p>}
   </div>;
 }

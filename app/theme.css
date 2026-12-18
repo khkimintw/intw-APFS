@@ -463,14 +463,26 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .session-planner{border:1px solid var(--line,#d9dfdb);border-radius:12px;padding:12px 14px;background:#fbfcfb}
 .plan-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px}.plan-head h3{margin:0;font-size:15px}.plan-head small{color:var(--muted)}
 .plan-slots{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.plan-slot{display:grid;grid-template-columns:minmax(140px,1.2fr) 150px 110px auto auto;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid transparent}
+.plan-slot{display:grid;grid-template-columns:minmax(120px,1fr) minmax(130px,150px) minmax(104px,120px) auto minmax(118px,auto);gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid transparent;min-width:0}
+.plan-slot>*{min-width:0}.plan-slot input[type=date],.plan-slot input[type=time]{width:100%;min-width:0}
 .plan-slot.set{border-color:var(--brand,#2f5d46)}
 .plan-slot.diagnosis b{color:#8a5a00}
 .plan-slot-label{display:grid;gap:2px}.plan-slot-label small{color:var(--muted);font-size:12px}
 .plan-slot input[type=date],.plan-slot input[type=time]{height:34px}
-.plan-remote{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}
-.plan-actions{display:flex;gap:6px;align-items:center}
+.plan-remote{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}.plan-remote input{width:16px!important;height:16px;margin:0;accent-color:var(--brand,#2f5d46)}
+.plan-actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;white-space:nowrap}.plan-actions button{white-space:nowrap}
+.plan-slot.deck{border-style:dashed;border-color:#cfd8d3}.plan-slot.deck.set{border-style:solid;border-color:var(--brand,#2f5d46)}.plan-slot.deck b{color:#1f4f8a}.plan-deck-note{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plan-wait{grid-column:2/-1}
+.session-planner{container-type:inline-size}
+@container (max-width:720px){
+  .plan-slot{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:8px}
+  .plan-slot-label{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+  .plan-remote{justify-self:start}
+  .plan-actions{justify-self:end}
+  .plan-deck-note{display:none}
+  .plan-slot.deck .plan-actions{grid-column:1/-1}
+  .plan-wait{grid-column:1/-1}
+}
 @media (max-width:760px){.plan-slot{grid-template-columns:1fr 1fr}.plan-slot-label{grid-column:1/-1}}
 .phone-save-bar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 12px;margin:8px -12px 0;background:rgba(255,255,255,.96);border-top:1px solid var(--line,#d9dfdb)}
 .phone-save-bar .save-state{margin-right:auto;font-size:13px;color:var(--muted)}
