@@ -601,3 +601,14 @@ body:has(.toast,.assign-followup,.batch-toolbar,.modal-back,.modal-backdrop) .fb
 .pseudo-action>button,.pseudo-backup-list li>button{flex-shrink:0}
 .pseudo-backup-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 @media (max-width:640px){.pseudo-action,.pseudo-backup-list li{flex-direction:column;align-items:stretch}}
+
+/* 자료함 삭제 메뉴: 파일만 / 링크 버전만 / 통째로 */
+.cd-del{position:relative}
+.cd-del>summary{list-style:none;cursor:pointer;white-space:nowrap}
+.cd-del>summary::-webkit-details-marker{display:none}
+.cd-del-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:250px;display:grid;gap:2px;padding:6px;background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:12px;box-shadow:0 12px 30px rgba(15,23,42,.14)}
+.cd-del-menu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 10px;border:0;border-radius:8px;background:none;cursor:pointer;font:inherit}
+.cd-del-menu button:hover:not(:disabled){background:var(--soft,#f3f4f6)}
+.cd-del-menu button b{font-size:13.5px}
+.cd-del-menu button small{font-size:12px;color:var(--muted,#6b7280)}
+.cd-del-menu button.danger b{color:var(--bad,#b4382c)}

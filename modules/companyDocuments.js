@@ -63,6 +63,12 @@ export async function deleteCompanyDocument(path) {
   const { error } = await requireStorage().move(path, trashPathFor(path));
   if (error) throw new Error('자료를 빼지 못했습니다. 관리자에게 권한을 확인해 주세요.');
 }
+// 파일만 삭제: Drive 링크 버전이 붙은 파일을 저장소에서 아예 지운다(휴지통 아님 → 용량이 줄어든다). 링크 버전은 그대로 남는다.
+// 권한이 없으면 저장소가 오류 없이 빈 결과를 돌려주므로 지운 개수로 확인한다.
+export async function removeCompanyDocumentFile(path) {
+  const { data, error } = await requireStorage().remove([path]);
+  if (error || !data?.length) throw new Error('파일을 지우지 못했어요. Drive 링크 버전이 있는 파일만 담당자가 지울 수 있고, 링크가 없으면 관리자나 올린 사람만 지울 수 있어요.');
+}
 // 자료 구분을 바꾼다 = 같은 회사 폴더 안에서 구분 폴더로 옮긴다. 활동 기록에서 되돌릴 수 있다.
 export async function moveCompanyDocument(path, category) {
   if (!COMPANY_DOCUMENT_CATEGORIES.some(item => item.id === category)) throw new Error('자료 구분을 확인하세요.');

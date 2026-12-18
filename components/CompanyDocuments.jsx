@@ -1,7 +1,7 @@
 'use client';
 import { downloadBlob } from '../modules/exportXlsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { COMPANY_DOCUMENT_CATEGORIES, companyDocumentCategoryLabel, deleteCompanyDocument, downloadCompanyDocument, listCompanyDocuments, moveCompanyDocument, uploadCompanyDocument, validateCompanyDocument } from '../modules/companyDocuments';
+import { COMPANY_DOCUMENT_CATEGORIES, companyDocumentCategoryLabel, deleteCompanyDocument, removeCompanyDocumentFile, downloadCompanyDocument, listCompanyDocuments, moveCompanyDocument, uploadCompanyDocument, validateCompanyDocument } from '../modules/companyDocuments';
 import { addPseudoSampleFiles, changePseudoFileCategory, listPseudoFiles, readPseudoFile, removePseudoFile, savePseudoFile } from '../modules/pseudoCompanyFiles';
 import { OUTPUT_CATEGORIES, SHARE_GUIDE, addLink, deleteLink, groupVersions, listLinks, updateLink } from '../modules/fileLinks';
 import { DragItem, DropZone, Grip } from './dnd';
@@ -38,6 +38,16 @@ function VersionChips({ versions, canDelete, onDelete, busy, showLatest = true }
       <a href={link.url} target="_blank" rel="noopener noreferrer">V{link.version || 1} · {formatDateTime(link.created_at, '')}</a>
       {canDelete(link) && <button type="button" className="text-button danger" disabled={busy} onClick={() => onDelete(link)}>지우기</button>}</span>)}</div></details>}
   </span>;
+}
+
+// 삭제는 묶음 전체가 아니라 항목별로: 파일만 / 링크 버전 하나만 / (관리자) 통째로.
+function DeleteMenu({ options, busy, name }) {
+  if (!options.length) return null;
+  return <details className="cd-del">
+    <summary className="ghost-button danger-button" aria-label={name + ' 삭제 메뉴'}>삭제 ▾</summary>
+    <div className="cd-del-menu" role="menu">{options.map(option => <button key={option.key} type="button" role="menuitem" className={option.danger ? 'danger' : ''} disabled={busy}
+      onClick={event => { event.currentTarget.closest('details').open = false; option.onClick(); }}><b>{option.label}</b><small>{option.hint}</small></button>)}</div>
+  </details>;
 }
 
 export default function CompanyDocuments({ company, session, profile }) {
@@ -161,9 +171,35 @@ export default function CompanyDocuments({ company, session, profile }) {
       setReplacing(null);
     }, admin ? 'Drive 링크를 새 버전으로 붙였어요. 저장소 파일은 관리자 › 자료·산출물 관리에서 정리할 수 있어요.' : 'Drive 링크를 새 버전으로 붙였어요.');
   }
-  async function removeLinkVersion(link) {
-    if (!window.confirm(`V${link.version || 1} 링크를 지울까요? Drive 원본 파일은 그대로 남아요.`)) return;
-    await run(() => deleteLink(session, link.id), '링크 버전을 지웠어요.');
+  async function removeLinkVersion(link, rest) {
+    if (!window.confirm(`Drive 링크 V${link.version || 1}만 지울까요?\n\nDrive 원본 파일은 그대로 남고, ${rest ? '이 자료의 다른 버전·파일도 그대로예요.' : '이 자료에 남는 버전이 없으면 목록에서 빠져요.'}`)) return;
+    await run(() => deleteLink(session, link.id), `링크 V${link.version || 1}만 지웠어요.`);
+  }
+  // 파일만 삭제: Drive 링크 버전이 있는 파일을 저장소에서 아예 지운다(용량 줄이기). 링크는 남아 같은 자료로 계속 보인다.
+  async function removeFileOnly(doc, versions) {
+    const name = displayFileName(doc.name);
+    if (!window.confirm(`‘${name}’ 파일만 저장소에서 지울까요?\n\nDrive 링크 ${versions.map(link => 'V' + (link.version || 1)).join('·')}는 그대로 남고 자료함에도 계속 보여요.\n지운 파일은 되돌릴 수 없어요(내용은 Drive에 있어요).`)) return;
+    await run(() => doc.pseudo ? removePseudoFile(session, company.id, doc.id) : removeCompanyDocumentFile(doc.path), `파일만 지웠어요(${bytesLabel(doc.size)} 비움). Drive 링크는 그대로예요.`);
+  }
+  // 통째로 삭제(관리자): 파일과 모든 링크 버전
+  async function removeAll(doc, versions) {
+    const name = displayFileName(doc.name);
+    if (!window.confirm(`‘${name}’ 자료를 통째로 지울까요?\n\n${doc.link ? '' : '파일(휴지통으로) + '}Drive 링크 ${versions.length}개가 모두 빠져요. Drive 원본은 그대로 남아요.`)) return;
+    await run(async () => {
+      await Promise.all(versions.map(link => deleteLink(session, link.id)));
+      if (!doc.link) await (doc.pseudo ? removePseudoFile(session, company.id, doc.id) : deleteCompanyDocument(doc.path));
+    }, '자료를 통째로 지웠어요.');
+  }
+  function deleteOptions(doc, versions = []) {
+    const options = [], name = displayFileName(doc.name);
+    if (!doc.link) {
+      if (versions.length && (canEditLinks || profile?.user_kind === 'client')) options.push({ key: 'file', label: '파일만 삭제', hint: `저장소 파일만 지워 용량을 줄여요 · 링크 ${versions.length}개는 남아요`, onClick: () => removeFileOnly(doc, versions) });
+      else if (!versions.length && (admin || doc.pseudo)) options.push({ key: 'file', label: '파일 삭제', hint: '휴지통으로 옮겨요(관리자가 되돌릴 수 있어요)', onClick: () => remove(doc) });
+    }
+    for (const link of versions) if (canDeleteLink(link)) options.push({ key: link.id, label: `링크 V${link.version || 1}만 삭제`, hint: `${formatDateTime(link.created_at, '')} · Drive 원본은 그대로`, onClick: () => removeLinkVersion(link, versions.length - 1 + (doc.link ? 0 : 1)) });
+    const parts = versions.length + (doc.link ? 0 : 1);
+    if (parts > 1 && (admin || pseudo)) options.push({ key: 'all', label: '통째로 삭제', hint: `${doc.link ? '' : '파일 + '}링크 ${versions.length}개 모두`, danger: true, onClick: () => removeAll(doc, versions) });
+    return options.length ? options : [];
   }
   async function remove(doc) {
     if (doc.link) {
@@ -243,8 +279,8 @@ export default function CompanyDocuments({ company, session, profile }) {
         <div className="company-document-meta"><b title={displayFileName(doc.name)}>{displayFileName(doc.name)}</b>
           <span>{movable(doc) ? <select className="document-category-select" aria-label={displayFileName(doc.name) + ' 자료 구분'} value={doc.category} disabled={busy} onChange={event => moveDoc(doc, event.target.value)}>{COMPANY_DOCUMENT_CATEGORIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select> : <i>{companyDocumentCategoryLabel(doc.category)}</i>}
             {doc.link ? <><em className={'document-basis' + (doc.needs_review ? ' warn' : '')}>{doc.needs_review ? '분류 확인 필요' : BASIS_LABEL[doc.basis] || '링크'}</em>{doc.note && <em title={doc.note}>{doc.note}</em>}<em className="doc-drive-chip">Drive V{doc.version || 1}</em>
-              <VersionChips versions={versions} canDelete={canDeleteLink} onDelete={removeLinkVersion} busy={busy} showLatest={false}/></>
-              : <><time>{dateLabel(doc.created_at)}</time><em className={Number(doc.size) > BIG_FILE ? 'cd-big' : ''}>{bytesLabel(doc.size)}</em><VersionChips versions={versions} canDelete={canDeleteLink} onDelete={removeLinkVersion} busy={busy}/></>}</span>
+              <VersionChips versions={versions} canDelete={() => false} onDelete={removeLinkVersion} busy={busy} showLatest={false}/></>
+              : <><time>{dateLabel(doc.created_at)}</time><em className={Number(doc.size) > BIG_FILE ? 'cd-big' : ''}>{bytesLabel(doc.size)}</em><VersionChips versions={versions} canDelete={() => false} onDelete={removeLinkVersion} busy={busy}/></>}</span>
           {replacing?.key === key && <form className="cd-replace" onSubmit={saveReplacement}>
             <input type="url" value={replacing.url} onChange={event => setReplacing({ ...replacing, url: event.target.value })} placeholder="https://drive.google.com/file/d/…" required autoFocus aria-label="Drive 링크"/>
             <label className="cd-check"><input type="checkbox" checked={replacing.shared} onChange={event => setReplacing({ ...replacing, shared: event.target.checked })}/> 전체공유로 바꿨어요</label>
@@ -255,7 +291,7 @@ export default function CompanyDocuments({ company, session, profile }) {
           {doc.link ? <><a className="ghost-button" href={doc.url} target="_blank" rel="noopener noreferrer">열기</a>{canEditLinks && doc.needs_review && <button type="button" className="ghost-button" disabled={busy} onClick={() => run(() => updateLink(session, doc.id, { needs_review: false }), '분류를 확인했어요.')}>분류 맞음</button>}</>
             : <button type="button" className="ghost-button" onClick={() => download(doc)}>보기·내려받기</button>}
           {canEditLinks && <button type="button" className="ghost-button" disabled={busy} title="Drive에 올린 새 파일 링크를 다음 버전으로 넣어요" onClick={() => setReplacing(replacing?.key === key ? null : { key, doc, url: '', shared: false })}>{versions?.length ? `V${nextVersion} 링크` : 'Drive 링크로'}</button>}
-          {((doc.link && doc.versions?.some(canDeleteLink)) || (!doc.link && (admin || doc.pseudo))) && <button type="button" className="ghost-button danger-button" disabled={busy} onClick={() => remove(doc)}>{doc.link ? '빼기' : '삭제'}</button>}
+          <DeleteMenu options={deleteOptions(doc, versions || [])} busy={busy} name={displayFileName(doc.name)}/>
         </div></DragItem>;
     })}</div> : <div className="empty-state document-empty">{filter === 'all' ? '아직 등록된 자료가 없어요. 위에서 구분을 고르고 파일을 올려 주세요.' : companyDocumentCategoryLabel(filter) + ' 자료가 없어요.'}</div>}
   </section>;
