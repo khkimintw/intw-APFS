@@ -1,7 +1,31 @@
 import { pseudoRequest } from './pseudoApi';
 import { hasPseudoId } from './idGuard.js';
 
+// 로그인 토큰은 1시간마다 바뀐다. 화면이 들고 있던 토큰이 막 만료됐으면(401) 새 토큰을 받아 한 번만 다시 보낸다.
+const EXPIRED = new Set(['INVALID_SESSION', 'SESSION_EXPIRED']);
+async function freshToken(current) {
+  try {
+    const { supabase } = await import('../lib/supabase');
+    const { data } = await supabase.auth.getSession();
+    let token = data?.session?.access_token;
+    if (!token || token === current) token = (await supabase.auth.refreshSession())?.data?.session?.access_token;
+    return token && token !== current ? token : null;
+  } catch { return null; }
+}
+
 async function liveRequest(session, path, options = {}) {
+  try { return await sendLive(session, path, options); }
+  catch (problem) {
+    // 읽기는 두 경우 모두, 쓰기는 서버가 아무것도 하기 전(로그인 확인 단계)에 막힌 경우만 다시 보낸다.
+    const reading = !options.method || options.method === 'GET';
+    if (options._retried || !(reading ? EXPIRED.has(problem.code) : problem.code === 'INVALID_SESSION')) throw problem;
+    const token = await freshToken(session?.access_token);
+    if (!token) throw problem;
+    return sendLive({ ...session, access_token: token }, path, { ...options, _retried: true });
+  }
+}
+
+async function sendLive(session, path, options = {}) {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   if (!session?.access_token) throw new Error('로그인이 필요합니다. 다시 로그인해 주세요.');
   // '/pseudo-…' 엔드포인트는 원래 가상 경영체 id를 받는다(예: /pseudo-ai-status/p-company-…). 예전엔 이것까지 막혀 AI 결과 목록이 비어 보였다.

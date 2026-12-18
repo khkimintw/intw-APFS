@@ -18,3 +18,7 @@ end;
 $$;
 revoke all on function public.set_company_ir_deck(uuid, date) from public, anon;
 grant execute on function public.set_company_ir_deck(uuid, date) to authenticated;
+
+-- companies는 열 단위 SELECT 권한을 쓴다. 새 열을 COMPANY_COLUMNS에 넣으면 꼭 같이 열어야 한다
+-- (빠뜨리면 경영체 목록 전체가 '데이터 접근 권한이 없거나…'로 막힌다).
+grant select (ir_deck_on) on public.companies to authenticated;
